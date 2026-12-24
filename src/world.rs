@@ -152,6 +152,15 @@ pub struct ChunkMap {
 }
 
 impl ChunkMap {
+    /// Redraws everything loaded (the content it's drawn from changed). Marking chunks
+    /// dirty isn't enough on its own: `stream_chunks` only looks when told to.
+    pub fn remesh_all(&mut self) {
+        for chunk in self.chunks.values_mut() {
+            chunk.dirty = true;
+        }
+        self.needs_scan = true;
+    }
+
     #[inline]
     fn chunk_coord(wx: i32, wz: i32) -> IVec2 {
         IVec2::new(wx.div_euclid(CHUNK_SIZE), wz.div_euclid(CHUNK_SIZE))
@@ -1037,9 +1046,7 @@ pub fn refresh_content_live(
             install_content(&mut commands, content, &mut report);
             loaded.block_textures = report.names().into_iter().filter(|n| !before.contains(n)).collect();
             loaded.generation += 1;
-            for chunk in map.chunks.values_mut() {
-                chunk.dirty = true;
-            }
+            map.remesh_all();
             hotbar.set_changed();
         }
         Err(why) => {

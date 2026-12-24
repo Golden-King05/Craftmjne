@@ -213,7 +213,16 @@ fn smoke_test(
 
 /// The `shader` screenshot: once the world has had time to appear, opens the dev editor on
 /// grass and picks a colour, so the picture shows the change live.
-fn open_shader_editor(time: Res<Time>, mut done: Local<bool>, mut editor: ResMut<craftmjne::shader_editor::ShaderEditor>) {
+fn open_shader_editor(
+    time: Res<Time>,
+    mut done: Local<bool>,
+    mut editor: ResMut<craftmjne::shader_editor::ShaderEditor>,
+    mut players: Query<&mut craftmjne::player::Player>,
+) {
+    // Look down at the ground, where the grass is.
+    for mut player in &mut players {
+        player.pitch = -0.9;
+    }
     if *done || time.elapsed_secs() < 6.0 {
         return;
     }

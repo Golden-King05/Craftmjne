@@ -3936,3 +3936,7 @@ etc.) instead of inventing a new approach:
     closing it doesn't also open the pause menu in the same frame.
   - Dev-tool text is plain English on purpose (only the control's name is translated).
   - "World" shading mode was mentioned by the user as later work.
+  - **Marking chunks dirty doesn't redraw them.** `stream_chunks` only scans when `needs_scan`
+    is set (or the player changes chunk), so use `ChunkMap::remesh_all`. The live resource
+    pack refresh had set only `dirty`, and the editor copied it: every unit test passed and
+    only the `CRAFT_SHOT=shader` screenshot showed the grass unchanged.

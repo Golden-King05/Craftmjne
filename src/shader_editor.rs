@@ -627,9 +627,7 @@ fn apply_draft(
         let mut next = (*tables.0).clone();
         next.shaders = compiled;
         tables.0 = Arc::new(next);
-        for chunk in map.chunks.values_mut() {
-            chunk.dirty = true;
-        }
+        map.remesh_all();
     }
     *applied = Some((tables.0.clone(), editor.revision));
     *waited = 0.0;
@@ -772,8 +770,10 @@ mod tests {
             editor.block = "grass".into();
             editor.change(|t| t.color = Some("#00ff00".into()));
         }
+        app.world_mut().resource_mut::<ChunkMap>().needs_scan = false;
         settle(&mut app);
         assert!(shaded(&app));
+        assert!(app.world().resource::<ChunkMap>().needs_scan, "the world has to be told to redraw");
         let path = draft_path(app.world().resource::<SaveStore>());
         assert!(std::fs::read_to_string(&path).unwrap().contains("#00ff00"));
         app.world_mut().resource_mut::<ShaderEditor>().reset_all();
