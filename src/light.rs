@@ -202,14 +202,14 @@ fn attenuate(value: u8, transmit: u8) -> u8 {
 /// Absorption comes *after* the straight-down rule on purpose. Applying it
 /// first would let full-strength sky light pass through any depth of water
 /// unattenuated, since the rule keys on the value still being `MAX_LIGHT`.
-fn offered(from: LightCell, toward_down: bool, transmit: [u8; 3]) -> LightCell {
+fn offered(from: LightCell, toward_down: bool, transmit: [u8; 3], step: u8) -> LightCell {
     let mut out = LightCell::DARK;
     for c in 0..3 {
-        out.block[c] = attenuate(from.block[c].saturating_sub(LEVEL_STEP), transmit[c]);
+        out.block[c] = attenuate(from.block[c].saturating_sub(step), transmit[c]);
         out.sky[c] = if toward_down {
-            sky_falling_into(from.sky, transmit)[c]
+            sky_falling_into(from.sky, transmit, step)[c]
         } else {
-            attenuate(from.sky[c].saturating_sub(LEVEL_STEP), transmit[c])
+            attenuate(from.sky[c].saturating_sub(step), transmit[c])
         };
     }
     out
@@ -221,9 +221,9 @@ fn offered(from: LightCell, toward_down: bool, transmit: [u8; 3]) -> LightCell {
 /// every cell the propagation queue revisits would settle to a different
 /// value than the untouched cells beside it, which is what drew a dark line
 /// along every chunk border under the sea.
-pub fn sky_falling_into(above: [u8; 3], transmit: [u8; 3]) -> [u8; 3] {
+pub fn sky_falling_into(above: [u8; 3], transmit: [u8; 3], step: u8) -> [u8; 3] {
     std::array::from_fn(|c| {
-        let travelled = if above[c] == MAX_LIGHT { MAX_LIGHT } else { above[c].saturating_sub(LEVEL_STEP) };
+        let travelled = if above[c] == MAX_LIGHT { MAX_LIGHT } else { above[c].saturating_sub(step) };
         attenuate(travelled, transmit[c])
     })
 }
@@ -258,7 +258,7 @@ pub fn recompute_light_cell(
         // neighbour.
         let transmit = tables.transmission[id as usize];
         for (i, d) in LIGHT_NEIGHBORS.iter().enumerate() {
-            let offer = offered(map.get_light(pos + *d), i == NEIGHBOR_UP, transmit);
+            let offer = offered(map.get_light(pos + *d), i == NEIGHBOR_UP, transmit, tables.light_step);
             for c in 0..3 {
                 candidate.block[c] = candidate.block[c].max(offer.block[c]);
                 candidate.sky[c] = candidate.sky[c].max(offer.sky[c]);
@@ -515,7 +515,7 @@ pub fn seed_new_chunk(map: &ChunkMap, tables: &Tables, coord: IVec2, lights: &mu
                         } else {
                             outside(nx, y, nz).1
                         };
-                        (0..3).any(|c| n.sky[c] > own[c] || n.block[c] > LEVEL_STEP)
+                        (0..3).any(|c| n.sky[c] > own[c] || n.block[c] > tables.light_step)
                     });
                     if !brighter {
                         continue;
@@ -566,7 +566,7 @@ pub fn seed_new_chunk(map: &ChunkMap, tables: &Tables, coord: IVec2, lights: &mu
                     continue;
                 }
                 let here = light[block_index(inside.x as usize, y as usize, inside.z as usize)];
-                let offer = offered(here, false, tables.transmission[id as usize]);
+                let offer = offered(here, false, tables.transmission[id as usize], tables.light_step);
                 if (0..3).any(|c| there.block[c] < offer.block[c] || there.sky[c] < offer.sky[c]) {
                     lights.push(origin + out);
                 }
@@ -575,11 +575,79 @@ pub fn seed_new_chunk(map: &ChunkMap, tables: &Tables, coord: IVec2, lights: &mu
     }
 }
 
+/// Every column's sky light filled straight down, as the terrain generator does it
+/// (`TerrainGenerator::sky_columns`) but with the light rules in force now.
+pub fn initial_sky(tables: &Tables, blocks: &[crate::blocks::BlockId]) -> Vec<LightCell> {
+    use crate::config::{block_index, CS, H};
+    let mut light = vec![LightCell::DARK; blocks.len()];
+    for z in 0..CS {
+        for x in 0..CS {
+            let base = block_index(x, 0, z);
+            let mut sky = [MAX_LIGHT; 3];
+            for y in (0..H).rev() {
+                let id = blocks[base + y] as usize;
+                if tables.opaque[id] {
+                    break;
+                }
+                sky = sky_falling_into(sky, tables.transmission[id], tables.light_step);
+                if sky == [0; 3] {
+                    break;
+                }
+                light[base + y].sky = sky;
+            }
+        }
+    }
+    light
+}
+
+/// Starts all loaded chunks' light over, nearest to `near` first, after the rules change.
+/// The sky fill is immediate; the spread is worked off by the queue over the next frames.
+pub fn relight_all(map: &mut ChunkMap, tables: &Tables, lights: &mut LightQueue, near: IVec2) {
+    let mut coords: Vec<IVec2> = map.chunks.iter().filter(|(_, c)| c.blocks.is_some()).map(|(&c, _)| c).collect();
+    coords.sort_by_key(|&c| (c - near).length_squared());
+    for coord in &coords {
+        let chunk = map.chunks.get_mut(coord).expect("just listed");
+        chunk.light = chunk.blocks.as_deref().map(|b| initial_sky(tables, b));
+    }
+    for coord in coords {
+        seed_new_chunk(map, tables, coord, lights);
+    }
+    map.remesh_all();
+}
+
+/// When the light rules change (the dev editor, or a different pack), loaded chunks are lit
+/// again from scratch.
+fn relight_on_change(
+    tables: Res<crate::blocks::BlockTables>,
+    mut map: ResMut<ChunkMap>,
+    mut lights: ResMut<LightQueue>,
+    players: Query<&crate::player::Player>,
+    mut last: Local<Option<std::sync::Arc<Tables>>>,
+) {
+    let changed = last.as_ref().is_some_and(|old| {
+        old.light != tables.0.light || old.transmission != tables.0.transmission || old.light_step != tables.0.light_step
+    });
+    *last = Some(tables.0.clone());
+    if changed {
+        let near = players.single().map_or(IVec2::ZERO, |p| {
+            IVec2::new((p.pos.x.floor() as i32).div_euclid(CHUNK_SIZE), (p.pos.z.floor() as i32).div_euclid(CHUNK_SIZE))
+        });
+        relight_all(&mut map, &tables.0, &mut lights, near);
+    }
+}
+
 pub struct LightPlugin;
 
 impl Plugin for LightPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<LightQueue>().add_systems(
+        app.init_resource::<LightQueue>()
+            .add_systems(
+                Update,
+                relight_on_change
+                    .before(ChunkPipelineSet::Stream)
+                    .run_if(resource_exists::<crate::blocks::BlockTables>.and(in_state(AppState::InGame))),
+            )
+            .add_systems(
             Update,
             (enqueue_light_updates, process_light_updates)
                 .chain()

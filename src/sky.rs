@@ -93,7 +93,7 @@ use std::f32::consts::{PI, TAU};
 use std::path::{Path, PathBuf};
 
 use crate::atlas::TextureStatus;
-use crate::config::{WorldSettings, CHUNK_SIZE, SKY_COLOR};
+use crate::config::{WorldSettings, CHUNK_SIZE};
 use crate::noise::{hash_str, mulberry32};
 use crate::player::Player;
 use crate::render::{ChunkMaterial, ChunkMaterials};
@@ -120,7 +120,7 @@ pub const CYCLE_SECONDS: f32 = DAY_SECONDS + NIGHT_SECONDS;
 /// the entire cycle happens in a new world's very first few real minutes).
 ///
 /// `0.2` puts the sun 36 degrees above the horizon (`daylight() ≈ 0.59`,
-/// chunk brightness ≈0.68 of the way from `NIGHT_LIGHT` to `DAY_LIGHT`) -
+/// chunk brightness ≈0.68 of the way from the night's brightness to the day's) -
 /// clearly still morning, not yet approaching the `PI/2` (`0.5`) zenith a
 /// real "1pm" would need, but bright and blue-skied immediately rather than
 /// needing several real minutes to stop looking like night.
@@ -195,18 +195,65 @@ const MOON_EVENTS: &[MoonEventDef] = &[
     },
 ];
 
-/// Night's sky/fog color and the world's darkest brightness floor - never
-/// fully black, matching the softly-lit look everything else in this
-/// renderer already has.
-const NIGHT_SKY: Color = Color::srgb(0.03, 0.04, 0.09);
-const NIGHT_LIGHT: f32 = 0.22;
-const DAY_LIGHT: f32 = 1.0;
-
 /// The sun/moon's orbit radius and quad size, both expressed as a fraction
 /// of the camera's far clip plane - sits comfortably inside it (so it's
 /// never culled) regardless of `render_distance`.
 const ORBIT_FRAC_OF_FAR: f32 = 0.85;
 const SIZE_FRAC_OF_RADIUS: f32 = 0.12;
+/// The sky sphere's radius: behind the sun and moon, inside the far plane.
+const DOME_FRAC_OF_FAR: f32 = 0.95;
+
+/// Holds the clock still (the dev editor, while it previews a time of day).
+#[derive(Resource, Default)]
+pub struct TimeFrozen(pub bool);
+
+#[derive(Clone, ShaderType, Default)]
+#[allow(dead_code)]
+struct SkyDomeParams {
+    zenith: LinearRgba,
+    horizon: LinearRgba,
+    sun: Vec4,
+    glow: LinearRgba,
+    grade: Vec4,
+    filter_color: LinearRgba,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+struct SkyDomeMaterial {
+    #[uniform(0)]
+    params: SkyDomeParams,
+}
+
+impl Material for SkyDomeMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://craftmjne/skydome.wgsl".into()
+    }
+
+    fn specialize(
+        _pipeline: &MaterialPipeline<Self>,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        // Seen from inside.
+        descriptor.primitive.cull_mode = None;
+        Ok(())
+    }
+}
+
+#[derive(Component)]
+struct SkyDome;
+
+fn spawn_dome(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<SkyDomeMaterial>>) {
+    let material = materials.add(SkyDomeMaterial { params: SkyDomeParams::default() });
+    commands.spawn((SkyDome, Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(48, 24))), MeshMaterial3d(material), Visibility::Hidden));
+}
+
+fn hide_dome(mut dome: Query<&mut Visibility, With<SkyDome>>) {
+    for mut visibility in &mut dome {
+        *visibility = Visibility::Hidden;
+    }
+}
 
 /// Native resolution of a procedurally generated sun/moon texture. A custom
 /// `textures/sky/*.png` overrides this with its own size instead.
@@ -939,7 +986,10 @@ fn advance(elapsed: f32, day_count: u32, delta: f32) -> (f32, u32) {
     (next, day_count)
 }
 
-fn advance_clock(time: Res<Time>, mut clock: ResMut<DayNightClock>) {
+fn advance_clock(time: Res<Time>, frozen: Res<TimeFrozen>, mut clock: ResMut<DayNightClock>) {
+    if frozen.0 {
+        return;
+    }
     let (elapsed, day_count) = advance(clock.elapsed, clock.day_count, time.delta_secs());
     clock.elapsed = elapsed;
     clock.day_count = day_count;
@@ -967,7 +1017,11 @@ fn update_sky(
     mut celestial_assets: ResMut<Assets<CelestialMaterial>>,
     mut chunk_assets: ResMut<Assets<ChunkMaterial>>,
     mut moon_schedule_cache: ResMut<MoonScheduleCache>,
+    tables: Option<Res<crate::blocks::BlockTables>>,
+    mut dome: Query<(&mut Transform, &mut Visibility, &MeshMaterial3d<SkyDomeMaterial>), (With<SkyDome>, Without<Sun>, Without<Moon>, Without<Player>)>,
+    mut dome_assets: ResMut<Assets<SkyDomeMaterial>>,
 ) {
+    let look = tables.map(|t| t.0.look.clone()).unwrap_or_default();
     let Ok(camera_tf) = camera.single() else { return };
     let Ok((mut sun_tf, mut sun_vis)) = sun.single_mut() else { return };
     let Ok((mut moon_tf, mut moon_vis, mut moon_material)) = moon.single_mut() else { return };
@@ -981,6 +1035,8 @@ fn update_sky(
     let far = (settings.render_distance * CHUNK_SIZE) as f32 * 2.0;
     let radius = far * ORBIT_FRAC_OF_FAR;
     let size = radius * SIZE_FRAC_OF_RADIUS;
+    let sun_size = size * look.number("sun.size");
+    let moon_size = size * look.number("moon.size");
 
     let offset = celestial_offset(clock.phase_angle(), radius);
     let pos = camera_tf.translation + offset;
@@ -999,58 +1055,83 @@ fn update_sky(
     *sun_vis = if is_day { Visibility::Visible } else { Visibility::Hidden };
     if is_day {
         sun_tf.translation = pos;
-        sun_tf.scale = Vec3::splat(size);
+        sun_tf.scale = Vec3::splat(sun_size);
         sun_tf.rotation = facing;
     }
+    let graded = |c: LinearRgba| look.grade([c.red, c.green, c.blue]);
+    let named = |key: &str| {
+        let [r, g, b] = look.color(key).unwrap_or([1.0; 3]);
+        LinearRgba::from(Color::srgb(r, g, b))
+    };
     if let Some(mat) = celestial_assets.get_mut(&sky_materials.sun) {
-        mat.params.tint.alpha = if is_day { fade } else { 0.0 };
+        let [r, g, b] = graded(named("sun.tint"));
+        mat.params.tint = LinearRgba::new(r, g, b, if is_day { fade } else { 0.0 });
     }
 
     *moon_vis = if is_day { Visibility::Hidden } else { Visibility::Visible };
     if !is_day {
         moon_tf.translation = pos;
-        moon_tf.scale = Vec3::splat(size);
+        moon_tf.scale = Vec3::splat(moon_size);
         moon_tf.rotation = facing;
     }
     // Tonight's special moon, if any - it colors both the moon disc itself
-    // and (via `sky_light_color`) the light the whole world receives.
+    // and (`look.rs`) the light the whole world receives.
     let schedule = cached_year_schedule(&mut moon_schedule_cache, settings.seed, clock.year());
     let event = clock.moon_event_in(&schedule);
     if let Some(mat) = celestial_assets.get_mut(moon_phase_material) {
+        let own = named("moon.tint");
         let color = moon_event_tint(event);
-        let alpha = if !is_day { fade } else { 0.0 };
-        mat.params.tint = LinearRgba::new(color.red, color.green, color.blue, alpha);
+        let [r, g, b] = graded(LinearRgba::new(color.red * own.red, color.green * own.green, color.blue * own.blue, 1.0));
+        mat.params.tint = LinearRgba::new(r, g, b, if !is_day { fade } else { 0.0 });
     }
 
-    let daylight = clock.daylight();
-    let sky_color = NIGHT_SKY.mix(&SKY_COLOR, daylight);
-    clear_color.0 = sky_color;
-    let fog_color = LinearRgba::from(sky_color);
-    for handle in [&chunk_materials.solid, &chunk_materials.water] {
+    // A special moon tints the night's light as well as the disc.
+    let moon_light = moon_event_tint(event);
+    let sky = look.sky_at(clock.elapsed, clock.daylight(), [moon_light.red, moon_light.green, moon_light.blue]);
+    let linear = |c: [f32; 3]| LinearRgba::from(Color::srgb(c[0], c[1], c[2]));
+    let (horizon, zenith) = (linear(sky.horizon), linear(sky.zenith));
+    let [r, g, b] = graded(horizon);
+    clear_color.0 = Color::LinearRgba(LinearRgba::new(r, g, b, 1.0));
+    let number = |key: &str| look.number(key);
+    let grade = Vec4::new(number("grade.brightness"), number("grade.contrast"), number("grade.saturation"), 0.0);
+    let filter_color = named("grade.filter");
+    let [br, bg, bb] = look.block_light();
+    let view_dist = (settings.render_distance * CHUNK_SIZE) as f32;
+    let fog_start = view_dist * number("view.fog_start");
+    let fog_end = (view_dist * number("view.fog_end")).max(fog_start + 1.0);
+    for (handle, water) in [(&chunk_materials.solid, false), (&chunk_materials.water, true)] {
         if let Some(mat) = chunk_assets.get_mut(handle) {
-            mat.params.fog_color = fog_color;
-            mat.params.sky_light = sky_light_color(daylight, event);
+            mat.params.fog_color = horizon;
+            mat.params.sky_light = LinearRgba::new(sky.light[0], sky.light[1], sky.light[2], 1.0);
+            mat.params.grade = grade;
+            mat.params.filter_color = filter_color;
+            mat.params.block_light = LinearRgba::new(br, bg, bb, 1.0);
+            mat.params.fog_start = fog_start;
+            mat.params.fog_end = fog_end;
+            if water {
+                mat.params.base_alpha = number("view.water_opacity");
+            }
         }
     }
-}
 
-/// The color and brightness the open sky is currently casting on the world -
-/// what every cell's stored sky-light level gets multiplied by (see
-/// `light.rs`, and `render::ChunkMaterialParams::sky_light`).
-///
-/// Brightness runs from [`NIGHT_LIGHT`] to [`DAY_LIGHT`] with the sun's
-/// height, exactly as the old scalar multiplier did. The color is white
-/// through the day and fades to whatever a special moon is tinting the night
-/// - so a red moon doesn't just *look* red overhead, it actually lights
-/// everything outdoors red, while a torch-lit interior stays its own warm
-/// color. Interpolating on `daylight` rather than switching at the day/night
-/// boundary means the tint arrives and leaves across dusk and dawn instead of
-/// snapping on.
-fn sky_light_color(daylight: f32, event: Option<MoonEvent>) -> LinearRgba {
-    let brightness = NIGHT_LIGHT + (DAY_LIGHT - NIGHT_LIGHT) * daylight;
-    let tint = moon_event_tint(event);
-    let mix = |night: f32| (night + (1.0 - night) * daylight) * brightness;
-    LinearRgba::new(mix(tint.red), mix(tint.green), mix(tint.blue), 1.0)
+    if let Ok((mut dome_tf, mut dome_vis, material)) = dome.single_mut() {
+        *dome_vis = Visibility::Visible;
+        dome_tf.translation = camera_tf.translation;
+        dome_tf.scale = Vec3::splat(far * DOME_FRAC_OF_FAR);
+        if let Some(mat) = dome_assets.get_mut(&material.0) {
+            // The sun's place round its whole circle: under the horizon at night.
+            let around = if is_day { clock.phase_angle() } else { PI + clock.phase_angle() };
+            let towards = celestial_offset(around, 1.0).normalize_or_zero();
+            mat.params = SkyDomeParams {
+                zenith,
+                horizon,
+                sun: towards.extend(0.0),
+                glow: LinearRgba::new(sky.glow[0], sky.glow[1], sky.glow[2], 1.0),
+                grade: grade.truncate().extend(sky.stars),
+                filter_color,
+            };
+        }
+    }
 }
 
 pub struct SkyPlugin;
@@ -1058,7 +1139,11 @@ pub struct SkyPlugin;
 impl Plugin for SkyPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "celestial.wgsl");
-        app.add_plugins(MaterialPlugin::<CelestialMaterial>::default())
+        embedded_asset!(app, "skydome.wgsl");
+        app.add_plugins((MaterialPlugin::<CelestialMaterial>::default(), MaterialPlugin::<SkyDomeMaterial>::default()))
+            .init_resource::<TimeFrozen>()
+            .add_systems(Startup, spawn_dome)
+            .add_systems(OnExit(AppState::InGame), hide_dome)
             .init_resource::<DayNightClock>()
             .init_resource::<MoonScheduleCache>()
             .add_systems(Startup, spawn_sky)
@@ -1283,29 +1368,26 @@ mod tests {
         assert_eq!(moon_event_tint(None), LinearRgba::WHITE);
     }
 
+    /// The light the open sky casts, with nothing set in any shader file.
+    fn sky_light(daylight: f32, event: Option<MoonEvent>) -> [f32; 3] {
+        let moon = moon_event_tint(event);
+        crate::look::WorldLook::default().sky_at(DAY_SECONDS * 0.5, daylight, [moon.red, moon.green, moon.blue]).light
+    }
+
     #[test]
     fn the_worlds_sky_light_is_full_white_at_noon_and_dim_at_midnight() {
-        let noon = sky_light_color(1.0, None);
-        assert_eq!((noon.red, noon.green, noon.blue), (DAY_LIGHT, DAY_LIGHT, DAY_LIGHT));
-
-        let midnight = sky_light_color(0.0, None);
-        assert_eq!((midnight.red, midnight.green, midnight.blue), (NIGHT_LIGHT, NIGHT_LIGHT, NIGHT_LIGHT));
-        assert!(midnight.red < noon.red, "night must actually be darker than day");
+        assert_eq!(sky_light(1.0, None), [1.0; 3]);
+        let midnight = sky_light(0.0, None);
+        assert!(midnight.iter().all(|v| (v - 0.22).abs() < 1e-6), "{midnight:?}");
     }
 
     #[test]
     fn a_special_moon_colors_the_light_the_whole_world_receives_at_night_only() {
-        let night = sky_light_color(0.0, Some(MoonEvent::Red));
-        assert!(
-            night.red > night.blue,
-            "a red moon should cast red light over the world, got {night:?}"
-        );
-        assert!(night.red <= NIGHT_LIGHT, "and still be night-dim, got {night:?}");
-
-        // By full daylight the sun has completely washed the tint out - the
-        // moon isn't up, so it has no business coloring anything.
-        let noon = sky_light_color(1.0, Some(MoonEvent::Red));
-        assert_eq!((noon.red, noon.green, noon.blue), (DAY_LIGHT, DAY_LIGHT, DAY_LIGHT));
+        let [red, _, blue] = sky_light(0.0, Some(MoonEvent::Red));
+        assert!(red > blue, "a red moon should cast red light over the world");
+        assert!(red <= 0.22 + 1e-6, "and still be night-dim, got {red}");
+        // By full daylight the sun has completely washed the tint out.
+        assert_eq!(sky_light(1.0, Some(MoonEvent::Red)), [1.0; 3]);
     }
 
     #[test]

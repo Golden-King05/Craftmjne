@@ -5,6 +5,9 @@
 //! are the *draft*: laid over whatever the packs say, kept in `shader_draft.json` beside the
 //! keybinds, and written out as a resource pack with "Export".
 //!
+//! The panel has two sides: **Block** (this file) and **World** (`world_editor.rs`): sky,
+//! sunrise and sunset, night, light and colour grade.
+//!
 //! Its text is deliberately English only: it is a tool for making content, not part of the game.
 
 use std::path::{Path, PathBuf};
@@ -20,10 +23,12 @@ use crate::blocks::{BlockId, BlockRegistry, BlockTables, Tables};
 use crate::interact::Target;
 use crate::keybinds::{Action, Actions};
 use crate::save::SaveStore;
-use crate::shaders::{self, compile_shaders, PackShaders, Part, ShaderSet, Tint, SHADER_BIOMES};
+use crate::shaders::{self, PackShaders, Part, ShaderSet, Tint, SHADER_BIOMES};
 use crate::state::{AppState, DeathState, PauseState};
 use crate::ui_theme::{self as theme, ButtonOpts, ButtonStyle};
+use crate::sky::{DayNightClock, TimeFrozen};
 use crate::world::{ChunkMap, WorldClimate};
+use crate::world_editor::{self, Bar, BarFill, BarValue, Colour, ColourHex, ColourSwatch, HelpText, Page, View};
 
 /// Whether the game was started with `--dev`.
 #[derive(Resource, Clone, Copy, Default)]
@@ -31,10 +36,10 @@ pub struct DevMode(pub bool);
 
 /// The folder (and file) name an export is written as.
 pub const EXPORT_NAME: &str = "dev-shaders";
-const PANEL_WIDTH: f32 = 380.0;
+pub(crate) const PANEL_WIDTH: f32 = 400.0;
 const SLIDER_WIDTH: f32 = 220.0;
 const MAX_BRIGHTNESS: f32 = 2.0;
-/// The least time between two remeshes while a slider is being dragged.
+/// The least time between two redraws while a slider is being dragged.
 const APPLY_EVERY: f32 = 0.15;
 
 #[derive(Resource, Default)]
@@ -48,6 +53,17 @@ pub struct ShaderEditor {
     /// `None` is every biome.
     pub biome: Option<Biome>,
     pub draft: ShaderSet,
+    /// Which side is showing: blocks, or the world.
+    pub world: bool,
+    pub page: Page,
+    /// The colour the RGB bars are working on.
+    pub(crate) picked: Option<Colour>,
+    /// The last world setting touched, for its help line and "Reset this".
+    pub(crate) touched: Option<&'static str>,
+    /// The block the Block light page is on.
+    pub light_block: String,
+    /// Hold the clock while the World side is open.
+    pub freeze: bool,
     /// Bumped on every change to the draft.
     revision: u64,
     status: String,
@@ -63,6 +79,27 @@ impl ShaderEditor {
         self.draft.edit(&block, part, biome, change);
         self.revision += 1;
         self.status.clear();
+    }
+
+    fn edit_draft(&mut self, change: impl FnOnce(&mut ShaderSet, &str)) {
+        let block = self.light_block.clone();
+        change(&mut self.draft, &block);
+        self.revision += 1;
+        self.status.clear();
+    }
+
+    /// Turns to a page of the World side.
+    pub fn show_page(&mut self, page: Page) {
+        self.world = true;
+        self.page = page;
+        self.picked = world_editor::first_colour(page);
+        self.touched = None;
+    }
+
+    /// Changes one world setting, as dragging its bar would (the screenshot mode).
+    pub fn set_world(&mut self, key: &str, value: crate::look::Value) {
+        self.draft.world.insert(key.to_string(), value);
+        self.revision += 1;
     }
 
     /// Opens on a block with a colour already set (the `CRAFT_SHOT=shader` preview).
@@ -138,11 +175,12 @@ impl Plugin for ShaderEditorPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DevMode>()
             .init_resource::<ShaderEditor>()
+            .init_resource::<TimeFrozen>()
             .add_systems(Startup, load_draft)
             // After every `Update` system has seen the frame the way it started.
             .add_systems(PostUpdate, toggle_editor.run_if(in_state(AppState::InGame)).before(bevy::ui::UiSystem::Prepare))
-            .add_systems(Update, (editor_buttons, editor_sliders, editor_look, apply_draft).chain().run_if(in_state(AppState::InGame)))
-            .add_systems(PostUpdate, (rebuild_panel, sync_panel).chain().after(toggle_editor).before(bevy::ui::UiSystem::Prepare))
+            .add_systems(Update, (editor_buttons, editor_sliders, world_sliders, editor_look, hold_time, apply_draft).chain().run_if(in_state(AppState::InGame)))
+            .add_systems(PostUpdate, (rebuild_panel, sync_panel, sync_world).chain().after(toggle_editor).before(bevy::ui::UiSystem::Prepare))
             .add_systems(OnExit(AppState::InGame), close_on_exit);
     }
 }
@@ -213,6 +251,12 @@ fn toggle_editor(
     if registry.by_name(&editor.block).is_err() {
         editor.block = blocks.first().map(|&id| registry.defs[id as usize].id.clone()).unwrap_or_default();
     }
+    if registry.by_name(&editor.light_block).is_err() {
+        editor.light_block = "torch".into();
+    }
+    if editor.picked.is_none() {
+        editor.picked = world_editor::first_colour(editor.page);
+    }
     editor.open = true;
     editor.status.clear();
     if let Ok(mut window) = windows.single_mut() {
@@ -252,7 +296,13 @@ struct EditorRoot;
 struct EditorPanel;
 
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
-enum EditorButton {
+pub(crate) enum EditorButton {
+    Side(bool),
+    Page(Page),
+    Jump(crate::look::Tab),
+    Freeze,
+    Pick(Colour),
+    ResetPage,
     PreviousBlock,
     NextBlock,
     Part(Option<Part>),
@@ -307,20 +357,22 @@ struct HexText;
 #[derive(Component)]
 struct StatusText;
 
-fn text(parent: &mut ChildSpawnerCommands, s: &str, size: f32, color: Color, extra: impl Bundle) {
+pub(crate) fn text(parent: &mut ChildSpawnerCommands, s: &str, size: f32, color: Color, extra: impl Bundle) {
     parent.spawn((Text::new(s.to_string()), TextFont { font_size: size, ..default() }, TextColor(color), extra));
 }
 
-fn dev_button(parent: &mut ChildSpawnerCommands, action: EditorButton, label: &str, width: f32, selected: bool) {
+pub(crate) fn dev_button(parent: &mut ChildSpawnerCommands, action: EditorButton, label: &str, width: f32, selected: bool) {
     let style = match action {
-        EditorButton::Part(_) | EditorButton::Biome(_) => ButtonStyle::Choice,
+        EditorButton::Part(_) | EditorButton::Biome(_) | EditorButton::Side(_) | EditorButton::Page(_) | EditorButton::Pick(_) | EditorButton::Freeze => {
+            ButtonStyle::Choice
+        }
         _ => ButtonStyle::Normal,
     };
     let opts = ButtonOpts::new(style).size(width, 28.0).font(12.0).selected(selected).grow();
     theme::button(parent, action, label, opts);
 }
 
-fn row() -> Node {
+pub(crate) fn row() -> Node {
     Node { column_gap: Val::Px(4.0), row_gap: Val::Px(4.0), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, ..default() }
 }
 
@@ -336,10 +388,13 @@ fn rebuild_panel(
     registry: Option<Res<BlockRegistry>>,
     tables: Option<Res<BlockTables>>,
     roots: Query<Entity, With<EditorRoot>>,
-    mut built: Local<Option<(String, Option<Part>, Option<Biome>)>>,
+    mut built: Local<Option<String>>,
 ) {
     let (Some(registry), Some(tables)) = (registry, tables) else { return };
-    let want = editor.open.then(|| (editor.block.clone(), editor.part, editor.biome));
+    let e = &*editor;
+    let want = e.open.then(|| {
+        format!("{} {:?} {:?} {} {:?} {:?} {} {}", e.block, e.part, e.biome, e.world, e.page, e.picked, e.light_block, e.freeze)
+    });
     if *built == want && (want.is_none() || !roots.is_empty()) {
         return;
     }
@@ -347,10 +402,15 @@ fn rebuild_panel(
         commands.entity(root).despawn();
     }
     *built = want.clone();
-    let Some((block, part, biome)) = want else { return };
-    let Ok(id) = registry.by_name(&block) else { return };
-    let has_overlay = shaders::part_is_tinted(&tables.0, id, Part::Overlay);
-    let biome_tinted = Part::ALL.iter().any(|&p| shaders::part_is_tinted(&tables.0, id, p));
+    if want.is_none() {
+        return;
+    }
+    let (block, part, biome) = (editor.block.clone(), editor.part, editor.biome);
+    // (The World side doesn't care which block the Block side is on.)
+    let id = registry.by_name(&block).ok();
+    let tinted = |part| id.is_some_and(|id| shaders::part_is_tinted(&tables.0, id, part));
+    let has_overlay = tinted(Part::Overlay);
+    let biome_tinted = Part::ALL.into_iter().any(tinted);
 
     commands
         .spawn((
@@ -367,7 +427,16 @@ fn rebuild_panel(
                 BackgroundColor(Color::srgba(0.07, 0.05, 0.035, 0.93)),
             ))
             .with_children(|p| {
-                text(p, "Block shader (dev mode)", 17.0, theme::ACCENT, ());
+                p.spawn(row()).with_children(|r| {
+                    text(r, "Shaders (dev mode)", 16.0, theme::ACCENT, Node { margin: UiRect::right(Val::Px(12.0)), ..default() });
+                    dev_button(r, EditorButton::Side(false), "Block", 70.0, !editor.world);
+                    dev_button(r, EditorButton::Side(true), "World", 70.0, editor.world);
+                });
+                if editor.world {
+                    world_editor::build(p, &editor, &registry, &tables.0);
+                    footer(p, true);
+                    return;
+                }
                 p.spawn(row()).with_children(|r| {
                     dev_button(r, EditorButton::PreviousBlock, "<", 34.0, false);
                     text(r, &block, 14.0, theme::TEXT, Node { width: Val::Px(PANEL_WIDTH - 130.0), ..default() });
@@ -417,20 +486,28 @@ fn rebuild_panel(
                         text(r, "", 12.0, theme::TEXT, Value(channel));
                     });
                 }
-                p.spawn(row()).with_children(|r| {
-                    dev_button(r, EditorButton::ClearColor, "Clear colour", 100.0, false);
-                    dev_button(r, EditorButton::Reset, "Reset this", 90.0, false);
-                    dev_button(r, EditorButton::ResetAll, "Reset all", 80.0, false);
-                });
-                p.spawn(row()).with_children(|r| {
-                    dev_button(r, EditorButton::Export, "Export pack", 110.0, false);
-                    dev_button(r, EditorButton::Copy, "Copy JSON", 100.0, false);
-                    dev_button(r, EditorButton::Close, "Close", 70.0, false);
-                });
-                text(p, "", 12.0, theme::WARN, (StatusText, Node { max_width: Val::Px(PANEL_WIDTH - 24.0), ..default() }));
-                text(p, "Hold the right mouse button outside this panel to look around. F8 closes.", 11.0, theme::TEXT_DIM, ());
+                footer(p, false);
             });
         });
+}
+
+/// The buttons both sides end with.
+fn footer(p: &mut ChildSpawnerCommands, world: bool) {
+    p.spawn(row()).with_children(|r| {
+        dev_button(r, EditorButton::ClearColor, "Clear colour", 100.0, false);
+        dev_button(r, EditorButton::Reset, "Reset this", 90.0, false);
+        if world {
+            dev_button(r, EditorButton::ResetPage, "Reset page", 90.0, false);
+        }
+        dev_button(r, EditorButton::ResetAll, "Reset all", 80.0, false);
+    });
+    p.spawn(row()).with_children(|r| {
+        dev_button(r, EditorButton::Export, "Export pack", 110.0, false);
+        dev_button(r, EditorButton::Copy, "Copy JSON", 100.0, false);
+        dev_button(r, EditorButton::Close, "Close", 70.0, false);
+    });
+    text(p, "", 12.0, theme::WARN, (StatusText, Node { max_width: Val::Px(PANEL_WIDTH - 24.0), ..default() }));
+    text(p, "Right-drag outside this panel to look around. F8 closes.", 11.0, theme::TEXT_DIM, ());
 }
 
 /// The colour shown for the selection: what is set, else what the game would use here.
@@ -476,7 +553,14 @@ fn sync_panel(
     mut texts: Query<(&mut Text, Option<&Value>, Has<HexText>, Has<StatusText>)>,
     mut swatch: Query<&mut BackgroundColor, With<Swatch>>,
 ) {
-    let (true, Some(registry), Some(tables)) = (editor.open, registry, tables) else { return };
+    if editor.open {
+        for (mut text, _, _, status) in &mut texts {
+            if status && text.0 != editor.status {
+                text.0.clone_from(&editor.status);
+            }
+        }
+    }
+    let (true, Some(registry), Some(tables)) = (editor.open && !editor.world, registry, tables) else { return };
     let at = column_of(&players);
     let (color, brightness, set) = shown(&editor, pack.as_deref(), &registry, &tables.0, climate.as_deref(), at);
     for (fill, mut node) in &mut fills {
@@ -490,7 +574,7 @@ fn sync_panel(
         background.set_if_neq(BackgroundColor(Color::srgb_u8(r, g, b)));
     }
     let here = climate.map(|c| biome_label(region_biome_at(&c.0, at.0, at.1))).unwrap_or_default();
-    for (mut text, value, hex, status) in &mut texts {
+    for (mut text, value, hex, _) in &mut texts {
         let new = if let Some(Value(channel)) = value {
             match channel {
                 Channel::Red => color[0].to_string(),
@@ -501,8 +585,6 @@ fn sync_panel(
         } else if hex {
             let from = if set { "set" } else { "game's own" };
             format!("{}  ({from})   you're in: {here}", shaders::format_color(color))
-        } else if status {
-            editor.status.clone()
         } else {
             continue;
         };
@@ -522,7 +604,7 @@ fn editor_sliders(
     players: Query<&crate::player::Player>,
     sliders: Query<(&Channel, &Interaction, &RelativeCursorPosition)>,
 ) {
-    let (true, Some(registry), Some(tables)) = (editor.open, registry, tables) else { return };
+    let (true, Some(registry), Some(tables)) = (editor.open && !editor.world, registry, tables) else { return };
     for (&channel, interaction, cursor) in &sliders {
         let (Interaction::Pressed, Some(at)) = (interaction, cursor.normalized) else { continue };
         let f = at.x.clamp(0.0, 1.0);
@@ -549,11 +631,50 @@ fn editor_buttons(
     registry: Option<Res<BlockRegistry>>,
     tables: Option<Res<BlockTables>>,
     buttons: Query<(&Interaction, &EditorButton), Changed<Interaction>>,
+    mut clock: Option<ResMut<DayNightClock>>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
 ) {
     let (true, Some(registry), Some(tables)) = (editor.open, registry, tables) else { return };
     for (_, &button) in buttons.iter().filter(|(i, _)| **i == Interaction::Pressed) {
         match button {
+            EditorButton::Side(world) => {
+                editor.world = world;
+                editor.touched = None;
+            }
+            EditorButton::Page(page) => {
+                editor.show_page(page);
+                // Looking at a time of day's settings shows that time, held still.
+                if let Page::Look(tab) = page {
+                    if let (Some(time), Some(clock)) = (tab.time(), clock.as_mut()) {
+                        clock.elapsed = time;
+                        editor.freeze = true;
+                    }
+                }
+            }
+            EditorButton::Jump(tab) => {
+                if let (Some(time), Some(clock)) = (tab.time(), clock.as_mut()) {
+                    clock.elapsed = time;
+                    editor.freeze = true;
+                }
+            }
+            EditorButton::Freeze => editor.freeze = !editor.freeze,
+            EditorButton::Pick(colour) => {
+                editor.picked = Some(colour);
+                editor.touched = match colour {
+                    Colour::Knob(key) => Some(key),
+                    _ => None,
+                };
+            }
+            EditorButton::PreviousBlock | EditorButton::NextBlock if editor.world => {
+                // Every block can glow, whatever draws it.
+                let blocks: Vec<_> = (1..registry.defs.len()).filter(|&i| registry.defs[i].layered.is_none()).collect();
+                let now = blocks.iter().position(|&i| registry.defs[i].id == editor.light_block).unwrap_or(0);
+                let step = if button == EditorButton::NextBlock { 1 } else { blocks.len().saturating_sub(1) };
+                if let Some(&i) = blocks.get((now + step) % blocks.len().max(1)) {
+                    editor.light_block = registry.defs[i].id.clone();
+                    editor.picked = Some(Colour::Light);
+                }
+            }
             EditorButton::PreviousBlock | EditorButton::NextBlock => {
                 let blocks = editable_blocks(&registry, &tables.0);
                 let now = registry.by_name(&editor.block).ok().and_then(|id| blocks.iter().position(|&b| b == id)).unwrap_or(0);
@@ -565,8 +686,32 @@ fn editor_buttons(
             }
             EditorButton::Part(part) => editor.part = part,
             EditorButton::Biome(biome) => editor.biome = biome,
+            EditorButton::ClearColor if editor.world => {
+                if let Some(colour) = editor.picked {
+                    editor.edit_draft(|d, block| world_editor::set_colour(d, block, colour, None));
+                }
+            }
             EditorButton::ClearColor => editor.change(|t| t.color = None),
+            EditorButton::Reset if editor.world => {
+                let (page, touched) = (editor.page, editor.touched);
+                editor.edit_draft(|d, block| match (page, touched) {
+                    (Page::Blocks, _) => {
+                        d.lights.remove(block);
+                    }
+                    (_, Some(key)) => {
+                        d.world.remove(key);
+                    }
+                    _ => {}
+                });
+            }
             EditorButton::Reset => editor.change(|t| *t = Tint::default()),
+            EditorButton::ResetPage => {
+                let page = editor.page;
+                editor.edit_draft(|d, _| match page {
+                    Page::Look(tab) => d.world.retain(|k, _| crate::look::knob(k).is_none_or(|k| k.tab != tab)),
+                    Page::Blocks => d.lights.clear(),
+                });
+            }
             EditorButton::ResetAll => editor.reset_all(),
             EditorButton::Export => {
                 editor.status = if editor.draft.is_empty() {
@@ -597,6 +742,86 @@ fn editor_buttons(
     }
 }
 
+/// The World side's bars.
+#[allow(clippy::too_many_arguments)]
+fn world_sliders(
+    mut editor: ResMut<ShaderEditor>,
+    pack: Option<Res<PackShaders>>,
+    registry: Option<Res<BlockRegistry>>,
+    mut clock: Option<ResMut<DayNightClock>>,
+    bars: Query<(&Bar, &Interaction, &RelativeCursorPosition)>,
+) {
+    let (true, Some(registry)) = (editor.open && editor.world, registry) else { return };
+    for (&bar, interaction, cursor) in &bars {
+        let (Interaction::Pressed, Some(at)) = (interaction, cursor.normalized) else { continue };
+        let f = at.x.clamp(0.0, 1.0);
+        let block = editor.light_block.clone();
+        let view = world_view(&editor, pack.as_deref(), &registry, &block, clock.as_deref());
+        match bar {
+            Bar::Time => {
+                if let Some(clock) = clock.as_mut() {
+                    clock.elapsed = f * (crate::sky::CYCLE_SECONDS - 1.0);
+                    editor.freeze = true;
+                }
+            }
+            Bar::Channel(i) => {
+                let Some(which) = editor.picked else { continue };
+                let mut colour = view.colour(which).0;
+                let value = (f * 255.0).round() as u8;
+                if colour[i] != value {
+                    colour[i] = value;
+                    editor.edit_draft(|d, block| world_editor::set_colour(d, block, which, Some(colour)));
+                }
+            }
+            _ => {
+                let (now, min, max) = view.number(bar);
+                let value = min + (max - min) * f;
+                if let Bar::Number(key) = bar {
+                    editor.touched = Some(key);
+                }
+                if (value - now).abs() > (max - min) * 0.004 {
+                    editor.edit_draft(|d, block| world_editor::set_number(d, block, bar, value));
+                }
+            }
+        }
+    }
+}
+
+fn world_view<'a>(
+    editor: &ShaderEditor,
+    pack: Option<&PackShaders>,
+    registry: &'a BlockRegistry,
+    block: &'a str,
+    clock: Option<&DayNightClock>,
+) -> View<'a> {
+    let mut set = pack.map(|p| p.0.clone()).unwrap_or_default();
+    set.merge(&editor.draft);
+    View { set, registry, block, elapsed: clock.map_or(0.0, |c| c.elapsed), daylight: clock.map_or(1.0, DayNightClock::daylight) }
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn sync_world(
+    editor: Res<ShaderEditor>,
+    pack: Option<Res<PackShaders>>,
+    registry: Option<Res<BlockRegistry>>,
+    clock: Option<Res<DayNightClock>>,
+    mut fills: Query<(&BarFill, &mut Node)>,
+    mut texts: Query<(&mut Text, Option<&BarValue>, Option<&ColourHex>, Has<HelpText>)>,
+    mut swatches: Query<(&ColourSwatch, &mut BackgroundColor)>,
+) {
+    let (true, Some(registry)) = (editor.open && editor.world, registry) else { return };
+    let view = world_view(&editor, pack.as_deref(), &registry, &editor.light_block, clock.as_deref());
+    world_editor::sync(&view, &editor, clock.as_deref(), &mut fills, &mut texts, &mut swatches);
+}
+
+/// The clock stands still only while the World side is open with "Stop time" on.
+fn hold_time(editor: Res<ShaderEditor>, mut frozen: ResMut<TimeFrozen>) {
+    let hold = editor.open && editor.world && editor.freeze;
+    if frozen.0 != hold {
+        frozen.0 = hold;
+    }
+}
+
 /// Puts pack shaders plus the draft into the tables the mesher reads, and remeshes. Also
 /// after the tables are replaced (entering a world, changing packs).
 #[allow(clippy::too_many_arguments)]
@@ -608,6 +833,7 @@ fn apply_draft(
     registry: Option<Res<BlockRegistry>>,
     tables: Option<ResMut<BlockTables>>,
     store: Option<Res<SaveStore>>,
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
     mut map: ResMut<ChunkMap>,
     mut applied: Local<Option<(Arc<Tables>, u64)>>,
     mut waited: Local<f32>,
@@ -622,12 +848,23 @@ fn apply_draft(
     }
     let mut set = pack.map(|p| p.0.clone()).unwrap_or_default();
     set.merge(&editor.draft);
-    let compiled = compile_shaders(&set, &registry, &tables.0);
-    if compiled != tables.0.shaders {
-        let mut next = (*tables.0).clone();
-        next.shaders = compiled;
+    let old = &tables.0;
+    let mut next = (**old).clone();
+    shaders::apply(&set, &registry, &mut next);
+    let light = next.light != old.light || next.transmission != old.transmission || next.light_step != old.light_step;
+    // Starting every chunk's light over is too slow to do while a bar is moving.
+    if light && !new_tables && mouse.is_some_and(|m| m.pressed(MouseButton::Left)) {
+        return;
+    }
+    let (a, b) = (&next.look, &old.look);
+    let meshes = next.shaders != old.shaders
+        || (a.ambient, a.corner_shadow, a.side_shadow) != (b.ambient, b.corner_shadow, b.side_shadow);
+    if light || meshes || next.look != old.look {
         tables.0 = Arc::new(next);
-        map.remesh_all();
+        // (Light is started over by `light::relight_on_change`.)
+        if meshes {
+            map.remesh_all();
+        }
     }
     *applied = Some((tables.0.clone(), editor.revision));
     *waited = 0.0;
@@ -646,6 +883,7 @@ fn apply_draft(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shaders::compile_shaders;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -752,6 +990,42 @@ mod tests {
         assert!(!dev.world().resource::<ShaderEditor>().open);
         assert_eq!(dev.world_mut().query::<&EditorRoot>().iter(dev.world()).count(), 0);
         let _ = (std::fs::remove_dir_all(a), std::fs::remove_dir_all(b));
+    }
+
+    #[test]
+    fn the_world_side_builds_whatever_block_the_block_side_is_on() {
+        let (mut app, dir) = app(true);
+        {
+            let mut editor = app.world_mut().resource_mut::<ShaderEditor>();
+            editor.open = true;
+            editor.show_page(Page::Look(crate::look::Tab::Night));
+        }
+        app.update();
+        let bars = app.world_mut().query::<&Bar>().iter(app.world()).count();
+        assert!(bars > 3, "the night page's bars: {bars}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_world_setting_reaches_the_tables_and_stop_time_holds_the_clock() {
+        let (mut app, dir) = app(true);
+        {
+            let mut editor = app.world_mut().resource_mut::<ShaderEditor>();
+            editor.open = true;
+            editor.show_page(Page::Look(crate::look::Tab::Night));
+            editor.freeze = true;
+            editor.set_world("night.stars", crate::look::Value::Number(1.0));
+        }
+        for _ in 0..3 {
+            std::thread::sleep(std::time::Duration::from_secs_f32(APPLY_EVERY));
+            app.update();
+        }
+        assert_eq!(app.world().resource::<BlockTables>().0.look.number("night.stars"), 1.0);
+        assert!(app.world().resource::<TimeFrozen>().0);
+        app.world_mut().resource_mut::<ShaderEditor>().open = false;
+        app.update();
+        assert!(!app.world().resource::<TimeFrozen>().0, "closing lets time run again");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

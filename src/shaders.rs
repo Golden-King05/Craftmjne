@@ -19,6 +19,9 @@
 //! block's sides), plus `all`, which means "every layer the biome colours" (grass: its
 //! top and its overlay, not the dirt), or every face for a block the biome doesn't colour.
 //!
+//! A file can also hold `"world"` (how the sky, light and colour grade look: `look.rs`) and
+//! `"lights"` (what particular blocks give off and let through: [`BlockLight`]).
+//!
 //! - `color` (`#rrggbb`) **replaces** the biome colour on a layer the biome colours, and
 //!   **multiplies** the texture on any other.
 //! - `brightness` multiplies on top (1.0 leaves it as it is).
@@ -36,6 +39,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::biome::{region_biome_at, Biome, ClimateMaps};
 use crate::blocks::{BlockId, BlockRegistry, Tables};
+use crate::light::MAX_LEVEL;
+use crate::look::{Value, WorldLook};
 use crate::overlay::KindDir;
 
 /// The biomes a shader can tell apart: the ones a column's *region* can be. (Mountains
@@ -120,17 +125,60 @@ pub type BlockShader = BTreeMap<String, PartStyle>;
 /// Every block's shader, by block id as written (`grass`, `mymod:granite`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ShaderSet {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub blocks: BTreeMap<String, BlockShader>,
+    /// The world's look (`look.rs`): setting name to value.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub world: BTreeMap<String, Value>,
+    /// How particular blocks give off and let through light.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub lights: BTreeMap<String, BlockLight>,
+}
+
+/// A change to one block's light. What isn't set stays as the block's own file has it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BlockLight {
+    /// Brightness it gives off, `0..=16`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<u32>,
+    /// The colour of that light.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// How much of each colour passes through the block (`#ffffff` is all of it). Opaque
+    /// blocks stop light whatever this says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub through: Option<String>,
+}
+
+impl BlockLight {
+    pub fn is_empty(&self) -> bool {
+        self.level.is_none() && self.color.is_none() && self.through.is_none()
+    }
+
+    fn merge(&mut self, over: &BlockLight) {
+        self.level = over.level.or(self.level);
+        if over.color.is_some() {
+            self.color.clone_from(&over.color);
+        }
+        if over.through.is_some() {
+            self.through.clone_from(&over.through);
+        }
+    }
 }
 
 impl ShaderSet {
     pub fn is_empty(&self) -> bool {
         self.blocks.values().all(|b| b.values().all(PartStyle::is_empty))
+            && self.world.is_empty()
+            && self.lights.values().all(BlockLight::is_empty)
     }
 
     /// Lays `over` on top: a field it sets wins, one it doesn't keeps what was there.
     pub fn merge(&mut self, over: &ShaderSet) {
+        self.world.extend(over.world.clone());
+        for (block, light) in &over.lights {
+            self.lights.entry(block.clone()).or_default().merge(light);
+        }
         for (block, parts) in &over.blocks {
             let mine = self.blocks.entry(block.clone()).or_default();
             for (part, style) in parts {
@@ -155,6 +203,13 @@ impl ShaderSet {
         style.biomes.retain(|_, t| !t.is_empty());
         parts.retain(|_, s| !s.is_empty());
         self.blocks.retain(|_, p| !p.is_empty());
+    }
+
+    /// Changes one block's light, dropping the entry if nothing is left.
+    pub fn edit_light(&mut self, block: &str, change: impl FnOnce(&mut BlockLight)) {
+        let entry = self.lights.entry(block.to_string()).or_default();
+        change(entry);
+        self.lights.retain(|_, l| !l.is_empty());
     }
 
     /// What is set for exactly this block, part and biome choice (not what it falls back to).
@@ -214,7 +269,16 @@ pub fn load_shaders(dirs: &[KindDir]) -> (ShaderSet, Vec<String>) {
         paths.sort();
         for path in paths {
             match read_file(&path) {
-                Ok(file) => set.merge(&qualify(file, dir)),
+                Ok(mut file) => {
+                    file.world.retain(|key, _| {
+                        let known = crate::look::knob(key).is_some();
+                        if !known {
+                            notes.push(format!("{}: unknown world setting {key:?}", path.display()));
+                        }
+                        known
+                    });
+                    set.merge(&qualify(file, dir))
+                }
                 Err(why) => notes.push(format!("{}: {why}", path.display())),
             }
         }
@@ -228,8 +292,10 @@ fn read_file(path: &Path) -> Result<ShaderSet, String> {
 }
 
 fn qualify(file: ShaderSet, dir: &KindDir) -> ShaderSet {
-    let blocks = file.blocks.into_iter().map(|(name, v)| (dir.qualify_ref(&name, |l| &l.things), v)).collect();
-    ShaderSet { blocks }
+    let qualify = |name: String| dir.qualify_ref(&name, |l| &l.things);
+    let blocks = file.blocks.into_iter().map(|(name, v)| (qualify(name), v)).collect();
+    let lights = file.lights.into_iter().map(|(name, v)| (qualify(name), v)).collect();
+    ShaderSet { blocks, lights, world: file.world }
 }
 
 /// What the packs in force say, kept so the dev editor can lay its changes over it.
@@ -321,6 +387,41 @@ pub fn compile_shaders(set: &ShaderSet, registry: &BlockRegistry, tables: &Table
         }
     }
     out
+}
+
+/// Puts everything a set says into the tables: block colours, the world's look and block
+/// light. Settings the set doesn't mention go back to the blocks' own.
+pub fn apply(set: &ShaderSet, registry: &BlockRegistry, tables: &mut Tables) {
+    tables.shaders = compile_shaders(set, registry, tables);
+    tables.look = WorldLook::new(&set.world);
+    tables.light_step = tables.look.light_step;
+    let mut custom = tables.light_step != crate::light::LEVEL_STEP;
+    for (id, def) in registry.defs.iter().enumerate() {
+        let opaque = tables.opaque[id];
+        let edit = set.lights.get(&def.id).or_else(|| {
+            let base = tables.base_of[id] as usize;
+            (tables.layer_of[id] != 0).then(|| set.lights.get(&registry.defs[base].id)).flatten()
+        });
+        let mut emission = def.light.emission();
+        let mut through = if opaque { [0; 3] } else { def.transmission.to_fixed() };
+        if let Some(edit) = edit {
+            if edit.level.is_some() || edit.color.is_some() {
+                let mut spec = def.light;
+                spec.level = edit.level.map_or(spec.level, |l| l.min(MAX_LEVEL));
+                if let Some(c) = edit.color.as_deref().and_then(parse_color) {
+                    spec.color = c;
+                }
+                emission = spec.emission();
+            }
+            if let (false, Some(c)) = (opaque, edit.through.as_deref().and_then(parse_color)) {
+                custom |= c != through;
+                through = c;
+            }
+        }
+        tables.light[id] = emission;
+        tables.transmission[id] = through;
+    }
+    tables.custom_light = custom;
 }
 
 fn part_index(part: Part) -> usize {
@@ -480,6 +581,26 @@ mod tests {
         assert_eq!(again, base);
     }
 
+    #[test]
+    fn world_and_light_settings_layer_field_by_field_and_come_back_off() {
+        let mut set: ShaderSet = serde_json::from_str(r##"{"world":{"night.stars":1.0},"lights":{"stone":{"level":5}}}"##).unwrap();
+        set.merge(&serde_json::from_str(r##"{"world":{"night.strength":0.1},"lights":{"stone":{"color":"#ff0000"},"water":{"through":"#000000"}}}"##).unwrap());
+        assert!(!set.is_empty());
+        let mut reg = BlockRegistry::with_defaults();
+        let atlas = crate::atlas::build_atlas(&crate::atlas::default_painters());
+        let mut tables = (*reg.compile(&atlas.indices, atlas.tile_size)).clone();
+        let (stone, water) = (reg.id("stone") as usize, reg.id("water") as usize);
+        let normal = tables.transmission[water];
+        apply(&set, &reg, &mut tables);
+        assert_eq!(tables.look.number("night.stars"), 1.0);
+        assert_eq!(tables.look.number("night.strength"), 0.1);
+        assert!(tables.light[stone][0] > 0 && tables.light[stone][1] == 0, "{:?}", tables.light[stone]);
+        assert_eq!(tables.transmission[water], [0; 3]);
+        assert!(tables.custom_light);
+        apply(&ShaderSet::default(), &reg, &mut tables);
+        assert_eq!((tables.light[stone], tables.transmission[water], tables.custom_light), ([0; 3], normal, false));
+    }
+
     static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     #[test]
@@ -488,13 +609,15 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.json"), r##"{"blocks":{"granite":{"top":{"brightness":2}},"grass":{"top":{"brightness":3}}}}"##).unwrap();
         std::fs::write(dir.join("b.json"), "{ broken").unwrap();
+        std::fs::write(dir.join("c.json"), r##"{"world":{"night.stars":1,"night.sparkles":2},"lights":{"granite":{"level":3}}}"##).unwrap();
         let mut locals = Locals::default();
         locals.things.insert("granite".into());
         let kd = KindDir { ns: "m".into(), dir: dir.clone(), locals: Arc::new(locals), extends: true };
         let (set, notes) = load_shaders(&[kd]);
         assert!(set.blocks.contains_key("m:granite"), "{set:?}");
         assert!(set.blocks.contains_key("grass"), "a name the mod doesn't define is the core's");
-        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert_eq!(notes.len(), 2, "a broken file and an unknown setting: {notes:?}");
+        assert!(set.lights.contains_key("m:granite") && set.world.len() == 1, "{set:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

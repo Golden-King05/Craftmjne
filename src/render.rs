@@ -52,6 +52,12 @@ pub struct ChunkMaterialParams {
     pub base_alpha: f32,
     /// Fragments below this alpha are discarded (leaf/glass cutouts).
     pub alpha_cutoff: f32,
+    /// Exposure, contrast and saturation (`look.rs`'s colour grade); w unused.
+    pub grade: Vec4,
+    /// The grade's colour filter.
+    pub filter_color: LinearRgba,
+    /// Multiplied into all light from blocks.
+    pub block_light: LinearRgba,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
@@ -185,6 +191,9 @@ fn setup_render(
         fog_end: view_dist * 0.95,
         base_alpha,
         alpha_cutoff,
+        grade: Vec4::new(1.0, 1.0, 1.0, 0.0),
+        filter_color: LinearRgba::WHITE,
+        block_light: LinearRgba::WHITE,
     };
 
     // Chunks already on screen hold these materials, so a re-upload (new packs, a world's mods)
@@ -236,10 +245,10 @@ mod tests {
         // to `ChunkMaterialParams`, and a mismatch shows up only as a GPU
         // binding error at runtime - which no test here can reach without a
         // real device. Pinning the size is the part that *can* be checked
-        // automatically: two vec4s (fog_color, sky_light) then four f32s.
+        // automatically: two vec4s (fog_color, sky_light), four f32s, three more vec4s.
         // If this fails, the shader's struct needs the same edit the Rust
         // one just got.
-        assert_eq!(ChunkMaterialParams::SHADER_SIZE.get(), 16 + 16 + 4 * 4);
+        assert_eq!(ChunkMaterialParams::SHADER_SIZE.get(), 16 + 16 + 4 * 4 + 3 * 16);
     }
 }
 

@@ -154,14 +154,14 @@ fn main() {
             let store = app.world().resource::<SaveStore>().clone();
             let _ = store.create_world(world, 100 + i as u32, if i == 1 { GameMode::Creative } else { GameMode::Survival });
         }
-        if name == "pause" || name == "game" || name == "inventory" || name == "shader" {
+        if name == "pause" || name == "game" || name == "inventory" || (name == "shader" || name.starts_with("shader-")) {
             app.add_systems(Update, enter_smoke_world.run_if(in_state(AppState::MainMenu)));
         }
         // `CRAFT_CJK=ja|zh-Hans|zh-Hant` picks the regional forms of the Chinese/Japanese screen.
         if let Some(style) = std::env::var("CRAFT_CJK").ok().and_then(|l| craftmjne::cjk::Style::from_language(&l)) {
             app.insert_resource(craftmjne::cjk::CjkStyle(style));
         }
-        if name == "shader" {
+        if name == "shader" || name.starts_with("shader-") {
             app.insert_resource(craftmjne::shader_editor::DevMode(true)).add_systems(Update, open_shader_editor.run_if(in_state(AppState::InGame)));
         }
         app.insert_resource(ShotScreen(name)).add_systems(Update, ui_shot);
@@ -218,16 +218,59 @@ fn open_shader_editor(
     mut done: Local<bool>,
     mut editor: ResMut<craftmjne::shader_editor::ShaderEditor>,
     mut players: Query<&mut craftmjne::player::Player>,
+    shot: Res<ShotScreen>,
+    mut clock: ResMut<craftmjne::sky::DayNightClock>,
 ) {
-    // Look down at the ground, where the grass is.
+    use craftmjne::look::{Tab, Value};
+    use craftmjne::world_editor::Page;
+    // `shader-day|sunset|night|light` open the World side on that page.
+    let page = match shot.0.as_str() {
+        "shader-day" => Some(Tab::Day),
+        "shader-sunset" => Some(Tab::Sunset),
+        "shader-night" => Some(Tab::Night),
+        "shader-light" => Some(Tab::Light),
+        _ => None,
+    };
+    // Look down at the grass for the block side, out at the sky for the world side.
     for mut player in &mut players {
-        player.pitch = -0.9;
+        match page {
+            None => player.pitch = -0.9,
+            // Due west, where the sun sets.
+            Some(Tab::Sunset) => (player.pitch, player.yaw) = (0.15, std::f32::consts::FRAC_PI_2),
+            Some(Tab::Light) => player.pitch = -0.4,
+            Some(_) => player.pitch = 0.25,
+        }
     }
     if *done || time.elapsed_secs() < 6.0 {
         return;
     }
     *done = true;
-    editor.open_on("grass", "#d98030");
+    let Some(page) = page else {
+        editor.open_on("grass", "#d98030");
+        return;
+    };
+    editor.open = true;
+    editor.light_block = "torch".into();
+    editor.show_page(Page::Look(page));
+    if let Some(time) = page.time() {
+        clock.elapsed = time;
+        editor.freeze = true;
+    }
+    let colour = |c: &str| Value::Color(c.to_string());
+    match page {
+        Tab::Sunset => {
+            editor.set_world("sunset.sky", colour("#3b3a6e"));
+            editor.set_world("sunset.horizon", colour("#ff8a3c"));
+            editor.set_world("sunset.light", colour("#ffb27a"));
+            editor.set_world("sunset.glow_strength", Value::Number(1.0));
+        }
+        Tab::Night => editor.set_world("night.stars", Value::Number(1.2)),
+        Tab::Light => {
+            editor.set_world("grade.saturation", Value::Number(1.0));
+            editor.set_world("light.ambient", Value::Number(0.055));
+        }
+        _ => {}
+    }
 }
 
 /// Which screen `CRAFT_SHOT` asked for.
@@ -257,7 +300,7 @@ fn ui_shot(
     use craftmjne::settings::{ControlsTab, Section};
     let t = time.elapsed_secs();
     let name = shot.0.as_str();
-    let in_game = name == "pause" || name == "game" || name == "inventory" || name == "shader";
+    let in_game = name == "pause" || name == "game" || name == "inventory" || (name == "shader" || name.starts_with("shader-"));
     let out = std::env::var("CRAFT_SHOT_OUT").unwrap_or_else(|_| "shot.png".to_string());
     match *phase {
         0 if t > 1.0 => {

@@ -1902,7 +1902,10 @@ fn collect_gen_tasks(
         chunk.base_fluid = Some(base_fluid);
         chunk.blocks = Some(generated.blocks);
         chunk.state = Some(generated.fluid.iter().zip(&generated.axis).map(|(&f, &a)| pack_state(f, a)).collect());
-        chunk.light = Some(generated.light);
+        chunk.light = Some(match &chunk.blocks {
+            Some(blocks) if tables.0.custom_light => crate::light::initial_sky(&tables.0, blocks),
+            _ => generated.light,
+        });
         // Re-apply any saved edits for this chunk on top of the fresh terrain.
         if let Some(edits) = pending.0.remove(&gen_task.coord) {
             for (pos, id, word, ext) in edits {

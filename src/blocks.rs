@@ -1199,6 +1199,13 @@ pub struct Tables {
     /// Each block's shader, if any (`shaders.rs`): filled by `content.rs` from the
     /// packs, and replaced live by the dev-mode editor.
     pub shaders: Vec<Option<Arc<crate::shaders::CompiledShader>>>,
+    /// The world half of the shaders (`look.rs`), likewise.
+    pub look: crate::look::WorldLook,
+    /// Stored light lost per block travelled.
+    pub light_step: u8,
+    /// Whether light moves differently from the terrain generator's own sky fill, so a
+    /// new chunk's has to be filled again (`light::initial_sky`).
+    pub custom_light: bool,
     pub solid: Vec<bool>,
     pub opaque: Vec<bool>,
     pub translucent: Vec<bool>,
@@ -1704,6 +1711,9 @@ impl BlockRegistry {
         let uv_pad = 0.5 / (crate::config::ATLAS_TILES * tile_size) as f32;
         let mut tables = Tables {
             shaders: vec![None; n],
+            look: Default::default(),
+            light_step: crate::light::LEVEL_STEP,
+            custom_light: false,
             solid: vec![false; n],
             opaque: vec![false; n],
             translucent: vec![false; n],

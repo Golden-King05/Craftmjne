@@ -3935,8 +3935,30 @@ etc.) instead of inventing a new approach:
     that reacts to clicks needs the same. The editor toggles in `PostUpdate`, so Escape
     closing it doesn't also open the pause menu in the same frame.
   - Dev-tool text is plain English on purpose (only the control's name is translated).
-  - "World" shading mode was mentioned by the user as later work.
   - **Marking chunks dirty doesn't redraw them.** `stream_chunks` only scans when `needs_scan`
     is set (or the player changes chunk), so use `ChunkMap::remesh_all`. The live resource
     pack refresh had set only `dirty`, and the editor copied it: every unit test passed and
     only the `CRAFT_SHOT=shader` screenshot showed the grass unchanged.
+- **World shaders are one table of knobs, and "nothing set" must draw exactly what the game
+  drew before.** `look.rs`'s `KNOBS` drives the file format, the editor's rows and help
+  text, and `WorldLook`; a new setting is one row plus the place that reads it. The user
+  tunes by eye and said so, so defaults were left as they were (checked with before/after
+  screenshots) and no new art direction was chosen for them.
+  - `shaders::apply` is the one place a set turns into `Tables` (colours, look, block
+    emission and transmission), used by content loading and by the editor's live preview.
+    It always starts from the block definitions, so removing a setting restores them.
+  - Light rules changing means every loaded chunk is lit again from scratch
+    (`light::relight_on_change` watches the tables, so pack changes get it too). Relaxing
+    in place can't do it: cells holding old light would feed each other. New chunks get
+    `initial_sky` when `Tables::custom_light`, because the terrain generator's sky fill
+    holds the original rules. The per-block falloff is `Tables::light_step`, not the
+    `LEVEL_STEP` constant.
+  - The sky is a dome (`skydome.wgsl`), since a flat clear colour can't have a horizon or a
+    sunset glow. The colour grade is written three times (`skydome.wgsl`, `chunk.wgsl`,
+    `WorldLook::grade` for the clear colour and sun/moon); change all three together.
+  - Sunrise and sunset colours have no default on purpose: unset means "whatever the
+    day/night blend is doing", so setting one doesn't require setting the others.
+  - A panel's World side must not depend on anything the Block side selected. The first
+    version returned early with no block chosen, and only the screenshot showed the panel
+    was missing. `CRAFT_SHOT=shader-day|sunset|night|light` draws those pages.
+  - Not measured: how long relighting takes on a large loaded world, on real hardware.

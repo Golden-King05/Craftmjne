@@ -18,7 +18,7 @@
 //!
 //! `RGB` is the colored **block** light for that vertex (torches and the
 //! like), already multiplied by face shading and ambient occlusion, and
-//! already floored at [`AMBIENT_LIGHT`].
+//! already floored at the ambient minimum (`look.rs`).
 //!
 //! **Sky** light for the same vertex needs three channels of its own, since
 //! media tint what passes through them (`light.rs`), and it is spread across
@@ -37,7 +37,7 @@ use std::sync::LazyLock;
 use crate::atlas::BASE_TILE_SIZE;
 use crate::blocks::{BlockId, Tables, AIR, AXIS_X, AXIS_Y, AXIS_Z, FLUID_FALLING, FLUID_SOURCE};
 use crate::config::{ATLAS_TILES, CHUNK_SIZE, CS, H, WORLD_HEIGHT};
-use crate::light::{LightCell, AMBIENT_LIGHT, MAX_LIGHT};
+use crate::light::{LightCell, MAX_LIGHT};
 use crate::shaders::{tint_at, Part};
 
 // Padded array layout: x,z in [-1, CHUNK_SIZE], y in [-1, WORLD_HEIGHT].
@@ -56,6 +56,11 @@ pub fn padded_index(x: i32, y: i32, z: i32) -> usize {
 
 /// AO brightness for 0..3 occluders touching a vertex.
 const AO_BRIGHT: [f32; 4] = [1.0, 0.82, 0.64, 0.46];
+
+/// A shading factor with its darkness scaled: `strength` 0 removes it, 1 keeps it.
+fn softened(factor: f32, strength: f32) -> f32 {
+    (1.0 - (1.0 - factor) * strength).clamp(0.0, 1.0)
+}
 
 /// How far to nudge a face inward, along its own outward normal, when its
 /// neighbour is a *different*, non-opaque block (glass next to water, say).
@@ -396,9 +401,9 @@ fn push_floor(bucket: &mut MeshBucket, padded: &PaddedChunk, tables: &Tables, at
         bucket.positions.push([at[0] + c.pos[0], at[1] + FLOOR_HEIGHT, at[2] + c.pos[2]]);
         bucket.uvs.push([tu + tables.uv_pad + c.uv[0] * tables.uv_span, tv + tables.uv_pad + (1.0 - c.uv[1]) * tables.uv_span]);
         bucket.colors.push([
-            block_rgb[0].max(AMBIENT_LIGHT) * m,
-            block_rgb[1].max(AMBIENT_LIGHT) * m,
-            block_rgb[2].max(AMBIENT_LIGHT) * m,
+            block_rgb[0].max(tables.look.ambient) * m,
+            block_rgb[1].max(tables.look.ambient) * m,
+            block_rgb[2].max(tables.look.ambient) * m,
             sky_rgb[0] * m,
         ]);
         bucket.sky_gb.push([sky_rgb[1] * m, sky_rgb[2] * m]);
@@ -446,9 +451,9 @@ fn push_plant(
             let v = if top { 1.0 - height } else { 1.0 };
             bucket.uvs.push([tu + tables.uv_pad + u * tables.uv_span, tv + tables.uv_pad + v * tables.uv_span]);
             bucket.colors.push([
-                block_rgb[0].max(AMBIENT_LIGHT) * m,
-                block_rgb[1].max(AMBIENT_LIGHT) * m,
-                block_rgb[2].max(AMBIENT_LIGHT) * m,
+                block_rgb[0].max(tables.look.ambient) * m,
+                block_rgb[1].max(tables.look.ambient) * m,
+                block_rgb[2].max(tables.look.ambient) * m,
                 sky_rgb[0] * m,
             ]);
             bucket.sky_gb.push([sky_rgb[1] * m, sky_rgb[2] * m]);
@@ -488,6 +493,7 @@ fn push_pack_model(
                 // neighbour above so the top reads as lit rather than black.
                 vertex_light(padded, tables, [(cell as i32 + SY) as usize; 4])
             };
+            let face_shade = softened(face.shade, tables.look.side_shadow);
             let tu = (tile as usize % ATLAS_TILES) as f32 * UV_TILE;
             let tv = (tile as usize / ATLAS_TILES) as f32 * UV_TILE;
             let vi = bucket.positions.len() as u32;
@@ -501,12 +507,12 @@ fn push_pack_model(
                 bucket.positions.push([at[0] + p[0], at[1] + p[1], at[2] + p[2]]);
                 bucket.uvs.push([tu + tables.uv_pad + uv[0] * tables.uv_span, tv + tables.uv_pad + (1.0 - uv[1]) * tables.uv_span]);
                 bucket.colors.push([
-                    block_rgb[0].max(AMBIENT_LIGHT) * face.shade,
-                    block_rgb[1].max(AMBIENT_LIGHT) * face.shade,
-                    block_rgb[2].max(AMBIENT_LIGHT) * face.shade,
-                    sky_rgb[0] * face.shade,
+                    block_rgb[0].max(tables.look.ambient) * face_shade,
+                    block_rgb[1].max(tables.look.ambient) * face_shade,
+                    block_rgb[2].max(tables.look.ambient) * face_shade,
+                    sky_rgb[0] * face_shade,
                 ]);
-                bucket.sky_gb.push([sky_rgb[1] * face.shade, sky_rgb[2] * face.shade]);
+                bucket.sky_gb.push([sky_rgb[1] * face_shade, sky_rgb[2] * face_shade]);
                 bucket.tint.push([1.0; 3]);
             }
             bucket.indices.extend([vi, vi + 1, vi + 2, vi + 2, vi + 1, vi + 3]);
@@ -805,11 +811,11 @@ pub fn mesh_chunk_styled(
                             tables,
                             [n_cell, at(c.ao[0]), at(c.ao[1]), at(c.ao[2])],
                         );
-                        let shade = face.shade * bright;
+                        let shade = softened(face.shade, tables.look.side_shadow) * softened(bright, tables.look.corner_shadow);
                         corner_color[ci] = [
-                            block_rgb[0].max(AMBIENT_LIGHT) * shade,
-                            block_rgb[1].max(AMBIENT_LIGHT) * shade,
-                            block_rgb[2].max(AMBIENT_LIGHT) * shade,
+                            block_rgb[0].max(tables.look.ambient) * shade,
+                            block_rgb[1].max(tables.look.ambient) * shade,
+                            block_rgb[2].max(tables.look.ambient) * shade,
                             sky_rgb[0] * shade,
                         ];
                         // Sky green/blue ride in UV_1 - see `MeshBucket::
@@ -884,7 +890,7 @@ pub fn mesh_chunk_styled(
 /// material draws both sides). Lit like `cube_mesh`, untinted the same way.
 pub fn sprite_mesh(tables: &Tables, size: f32, light: LightCell, tile: u16) -> MeshBucket {
     let inv = 1.0 / MAX_LIGHT as f32;
-    let block = light.block.map(|v| (v as f32 * inv).max(AMBIENT_LIGHT));
+    let block = light.block.map(|v| (v as f32 * inv).max(tables.look.ambient));
     let sky = light.sky.map(|v| v as f32 * inv);
     let tu = (tile as usize % ATLAS_TILES) as f32 * UV_TILE;
     let tv = (tile as usize / ATLAS_TILES) as f32 * UV_TILE;
@@ -929,14 +935,14 @@ fn tint_brightness(tint: [f32; 3]) -> f32 {
 /// never tinted.)
 pub fn cube_mesh(tables: &Tables, size: f32, light: LightCell, tile_of: impl Fn(usize) -> u16) -> MeshBucket {
     let inv = 1.0 / MAX_LIGHT as f32;
-    let block = light.block.map(|v| (v as f32 * inv).max(AMBIENT_LIGHT));
+    let block = light.block.map(|v| (v as f32 * inv).max(tables.look.ambient));
     let sky = light.sky.map(|v| v as f32 * inv);
     let mut bucket = MeshBucket::default();
     for (f, face) in FACES.iter().enumerate() {
         let tile = tile_of(f) as usize;
         let tu = (tile % ATLAS_TILES) as f32 * UV_TILE;
         let tv = (tile / ATLAS_TILES) as f32 * UV_TILE;
-        let shade = face.shade;
+        let shade = softened(face.shade, tables.look.side_shadow);
         let vi = bucket.positions.len() as u32;
         for c in &face.corners {
             bucket.positions.push(c.pos.map(|p| (p - 0.5) * size));
@@ -956,6 +962,7 @@ pub fn cube_mesh(tables: &Tables, size: f32, light: LightCell, tile_of: impl Fn(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::light::AMBIENT_LIGHT;
     use crate::blocks::BlockRegistry;
     use crate::config::block_index;
 

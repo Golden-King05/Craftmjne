@@ -653,6 +653,43 @@ fn a_placed_torch_lights_the_cells_around_it_in_its_own_color() {
     assert!(further[0] < beside[0] && further[0] > 0, "expected falloff, got {further:?}");
 }
 
+/// Swaps in tables with a shader set applied, as the dev editor and a pack change do.
+fn apply_shaders(app: &mut App, json: &str) {
+    let set: craftmjne::shaders::ShaderSet = serde_json::from_str(json).unwrap();
+    let mut tables = (*app.world().resource::<craftmjne::blocks::BlockTables>().0).clone();
+    craftmjne::shaders::apply(&set, app.world().resource::<BlockRegistry>(), &mut tables);
+    app.world_mut().resource_mut::<craftmjne::blocks::BlockTables>().0 = std::sync::Arc::new(tables);
+    app.update();
+    run_until_lit(app);
+}
+
+#[test]
+fn changing_what_a_torch_gives_off_relights_the_loaded_world_both_ways() {
+    let temp = temp_saves();
+    let mut app = headless_app(&temp);
+    run_until_lit(&mut app);
+    let torch_pos = open_air_run(&app, 4);
+    let torch = app.world().resource::<BlockRegistry>().id("torch");
+    app.world_mut().resource_mut::<ChunkMap>().set_block(torch_pos, torch);
+    app.world_mut().send_event(BlockSetEvent { pos: torch_pos, id: torch, prev: 0 });
+    app.update();
+    run_until_lit(&mut app);
+    let beside = |app: &App| app.world().resource::<ChunkMap>().get_light(torch_pos + IVec3::X).block;
+    let normal = beside(&app);
+    assert_eq!(normal[0], MAX_LIGHT - LEVEL_STEP);
+
+    apply_shaders(&mut app, r##"{"lights":{"torch":{"level":8,"color":"#0000ff"}}}"##);
+    let dim = beside(&app);
+    assert!(dim[0] == 0 && dim[2] > 0 && dim[2] < normal[0], "half as bright and blue: {dim:?}");
+
+    // The range setting is how much is lost per block.
+    apply_shaders(&mut app, r##"{"world":{"light.range":8}}"##);
+    assert_eq!(beside(&app)[0], MAX_LIGHT - 32);
+
+    apply_shaders(&mut app, "{}");
+    assert_eq!(beside(&app), normal, "and taking it all off puts it back");
+}
+
 #[test]
 fn breaking_a_torch_takes_its_light_back_out_of_the_world() {
     let temp = temp_saves();

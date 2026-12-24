@@ -41,12 +41,21 @@ struct ChunkParams {
     fog_end: f32,
     base_alpha: f32,
     alpha_cutoff: f32,
+    // x: exposure, y: contrast, z: saturation. w: unused.
+    grade: vec4<f32>,
+    filter_color: vec4<f32>,
+    // Multiplies all light from blocks.
+    block_light: vec4<f32>,
+}
+
+// The same grade as `skydome.wgsl` (and `look::WorldLook::grade`).
+fn grade(color: vec3<f32>) -> vec3<f32> {
+    let c = (color * params.grade.x * params.filter_color.rgb - vec3<f32>(0.18)) * params.grade.y + vec3<f32>(0.18);
+    let luma = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+    return max(mix(vec3<f32>(luma), c, params.grade.z), vec3<f32>(0.0));
 }
 
 const SQRT_3: f32 = 1.7320508;
-// Overall brightness. 1.0 shows a texture at its true colors in full
-// daylight; lower it to dim the whole world in one place.
-const EXPOSURE: f32 = 1.0;
 
 @group(2) @binding(0) var atlas_texture: texture_2d<f32>;
 @group(2) @binding(1) var atlas_sampler: sampler;
@@ -59,7 +68,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         discard;
     }
     let sky = vec3<f32>(in.color.a, in.uv_b.x, in.uv_b.y) * params.sky_light.rgb;
-    let light = max(in.color.rgb, sky);
+    let light = max(in.color.rgb * params.block_light.rgb, sky);
     // Bevy's vertex shader normalizes world_normal, so a tint arrives at
     // unit length: scaling by sqrt(3) turns an untinted face's [1, 1, 1]
     // back into exactly white. A tint's own brightness was folded into the
@@ -69,8 +78,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // which rotate, and a rotated [1, 1, 1] would no longer be grey).
     let untinted = all(in.world_normal == vec3<f32>(0.0));
     let tint = select(normalize(in.world_normal) * SQRT_3, vec3<f32>(1.0), untinted);
-    let lit = color.rgb * light * tint * EXPOSURE;
+    let lit = color.rgb * light * tint;
     let dist = distance(view.world_position, in.world_position.xyz);
     let fog = smoothstep(params.fog_start, params.fog_end, dist);
-    return vec4<f32>(mix(lit, params.fog_color.rgb, fog), color.a * params.base_alpha);
+    return vec4<f32>(grade(mix(lit, params.fog_color.rgb, fog)), color.a * params.base_alpha);
 }

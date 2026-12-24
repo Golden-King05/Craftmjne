@@ -1808,7 +1808,7 @@ impl TerrainGenerator {
                     if self.opaque[id] {
                         break;
                     }
-                    sky = sky_falling_into(sky, self.transmission[id]);
+                    sky = sky_falling_into(sky, self.transmission[id], crate::light::LEVEL_STEP);
                     if sky == [0; 3] {
                         break;
                     }

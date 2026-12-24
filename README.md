@@ -82,7 +82,7 @@ screen conventions can be changed in **Settings → Controls → Keybinds** (see
 | / | open chat with `/` already typed (command shortcut) |
 | Ctrl+A / Ctrl+C / Ctrl+V | select all / copy / paste, while chat is open |
 | F3 | debug overlay |
-| F8 | block shader editor (dev mode only; see *Dev mode and block shaders*) |
+| F8 | shader editor (dev mode only; see *Dev mode and shaders*) |
 | Esc | pause (Resume / Quit to Menu / Quit Game); Esc again resumes; also closes the inventory/chat if one is open |
 
 Swimming toward a shoreline climbs you out automatically — no need to hold
@@ -870,11 +870,13 @@ across one Bevy `Text` root entity plus `TextSpan` children (Bevy's
 multi-colored-text API), one call reused for anything a player or a command
 sends to chat.
 
-## Dev mode and block shaders
+## Dev mode and shaders
 
 In the launcher, tick **Dev mode** on an instance (or start the game with `--dev`). In a
-world, press **F8** (rebindable) to open the block shader editor. It starts on the block
-you were looking at.
+world, press **F8** (rebindable) to open the shader editor. It has two sides, **Block** and
+**World**, and both are tuned by eye: the game behind the panel updates as you drag.
+
+**Block** starts on the block you were looking at.
 
 - Pick a **part** (`all`, `top`, `side`, `bottom`, and `overlay` for the grass on a grass
   block's sides) and a **biome** (every biome, plains, forest, alpha plains or snow).
@@ -886,6 +888,29 @@ you were looking at.
 - **Export pack** writes `resourcepacks/dev-shaders/` (the file is
   `shaders/dev-shaders.json`). **Copy JSON** puts the same text on the clipboard. Your
   unexported changes are also kept for next time, per launcher instance, while in dev mode.
+
+### The World side
+
+The buttons at the top jump to **sunrise, noon, sunset or night** and can **stop time**; the
+bar under them scrubs through the day. (This really is the world's clock, so a world you
+tune in keeps the time you leave it at.) Then pick a page. Each control explains itself in a
+line at the bottom of the panel.
+
+| Page | What it changes |
+|---|---|
+| Day | sky overhead and horizon colours, sunlight colour and power, the sun's colour and size |
+| Sunrise, Sunset | sky, horizon and light colours at those times, a glow around the sun, how long twilight lasts |
+| Night | sky and horizon, moonlight colour and power, stars, the moon's colour and size |
+| Light | how far light reaches, how dark "no light" is, power and tint of block light, corner and face shading |
+| Color | exposure, contrast, saturation and a colour filter over the whole world |
+| View | where fog starts and ends, water opacity |
+| Block light | for any block: how much light it gives off, in what colour, and what passes through it |
+
+Block light and range changes take effect when you let go of the mouse, since the loaded
+world has to be lit again. Nothing changes until you change it: with no settings the game
+looks as it did before. The grade covers the world and sky, not menus, the HUD or mobs' own
+colours. Light settings work from any resource pack, so a player can use them to make
+blocks glow.
 
 ### Using a shader file
 
@@ -899,9 +924,8 @@ A shader file is JSON in any `shaders/` folder; the format is in
 | `resourcepacks/<pack>/shaders/` | players who turn the pack on |
 
 Later layers win value by value. A top half (tall grass) follows its bottom half unless it
-is given its own. Limits: this is colour and brightness only; blocks drawn by a pack model
-aren't affected, nor are icons; biomes are the region's (mountains and seas have no
-separate entry). A second mode for shading the **world** (sky, light) is not built yet.
+is given its own. Limits of block colouring: blocks drawn by a pack model aren't affected,
+nor are icons; biomes are the region's (mountains and seas have no separate entry).
 
 ## The launcher
 
@@ -927,7 +951,7 @@ copy half-updated. None of that applies now.
   removing one is just deleting that folder.
 - **Instances tab** — named launch configurations. Each pins a version and
   optionally overrides render distance, world seed, and any extra command
-  line arguments, and can turn on **Dev mode** (see *Dev mode and block
+  line arguments, and can turn on **Dev mode** (see *Dev mode and
   shaders*). Editing one is immediate; they're stored in
   `launcher/instances.json`. Every instance also has a permanent, hidden `id`
   (made when it is created, or the first time an older launcher's list is

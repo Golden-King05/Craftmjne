@@ -170,8 +170,7 @@ pub fn build_content(paths: &ContentPaths) -> Content {
     let collision = models.collision.iter().map(|(id, m)| (*id, collision_boxes(m))).collect();
     Arc::get_mut(&mut tables).expect("the tables aren't shared yet").apply_models(visual, collision);
     let (shaders, shader_notes) = crate::shaders::load_shaders(&paths.shaders());
-    let compiled = crate::shaders::compile_shaders(&shaders, &registry, &tables);
-    Arc::get_mut(&mut tables).expect("the tables aren't shared yet").shaders = compiled;
+    crate::shaders::apply(&shaders, &registry, Arc::get_mut(&mut tables).expect("the tables aren't shared yet"));
     let mut model_notes = models.notes;
     model_notes.extend(shader_notes);
     let groups: Vec<String> = registry.defs.iter().map(|d| d.sound.clone()).collect();
@@ -562,10 +561,12 @@ mod tests {
     #[test]
     fn a_mods_shader_reaches_the_tables_and_is_gone_without_the_mod() {
         let m = Scratch::new();
-        m.file("resourcepack/shaders/mine.json", r##"{"blocks":{"grass":{"top":{"color":"#ff0000"}}}}"##);
+        m.file("resourcepack/shaders/mine.json", r##"{"blocks":{"grass":{"top":{"color":"#ff0000"}}},"world":{"night.stars":1},"lights":{"stone":{"level":4}}}"##);
         let c = build_content(&with(&[m.source("m")]));
         let grass = c.registry.id("grass") as usize;
         assert!(c.tables.shaders[grass].is_some());
+        assert_eq!(c.tables.look.number("night.stars"), 1.0, "world settings need no dev mode");
+        assert!(c.tables.light[c.registry.id("stone") as usize][0] > 0);
         assert_eq!(c.shaders.get("grass", "top", None).color.as_deref(), Some("#ff0000"));
         assert!(build_content(&ContentPaths::vanilla()).tables.shaders[grass].is_none());
     }
