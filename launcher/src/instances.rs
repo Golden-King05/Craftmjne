@@ -52,6 +52,10 @@ pub struct Instance {
     /// Fixed world seed for new worlds, if this instance wants one.
     #[serde(default)]
     pub seed: Option<u32>,
+    /// Starts the game with `--dev`: its content-making tools (the block shader
+    /// editor). Needs a game version that has them; an older one ignores the flag.
+    #[serde(default)]
+    pub dev_mode: bool,
     /// Anything else to pass through on the command line, split on
     /// whitespace. An escape hatch for flags the launcher doesn't model.
     #[serde(default)]
@@ -66,6 +70,7 @@ impl Instance {
             version: version.into(),
             render_distance: None,
             seed: None,
+            dev_mode: false,
             extra_args: String::new(),
         }
     }
@@ -84,6 +89,9 @@ impl Instance {
         if let Some(seed) = self.seed {
             args.push("--seed".to_string());
             args.push(seed.to_string());
+        }
+        if self.dev_mode {
+            args.push("--dev".to_string());
         }
         args.extend(self.extra_args.split_whitespace().map(str::to_string));
         args
@@ -188,6 +196,15 @@ mod tests {
             instance.launch_args(),
             vec!["--instance", instance.id.as_str(), "--render-distance", "12", "--seed", "42"]
         );
+    }
+
+    #[test]
+    fn dev_mode_is_passed_to_the_game_only_when_ticked() {
+        let mut instance = Instance::new("Dev", "1.0.0");
+        assert!(!instance.launch_args().iter().any(|a| a == "--dev"));
+        instance.dev_mode = true;
+        instance.extra_args = "--extra".to_string();
+        assert_eq!(instance.launch_args()[2..], ["--dev", "--extra"]);
     }
 
     #[test]

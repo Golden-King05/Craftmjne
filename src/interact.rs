@@ -839,7 +839,15 @@ impl Plugin for InteractPlugin {
             .add_systems(OnExit(AppState::InGame), reset_mining)
             .add_systems(
                 Update,
-                (select_slot, throw_on_click, interact, projectile_impacts, pop_unsupported, open_station, sync_crack_overlay)
+                (
+                    select_slot.run_if(crate::shader_editor::editor_closed),
+                    throw_on_click.run_if(crate::shader_editor::editor_closed),
+                    interact.run_if(crate::shader_editor::editor_closed),
+                    projectile_impacts,
+                    pop_unsupported,
+                    open_station.run_if(crate::shader_editor::editor_closed),
+                    sync_crack_overlay,
+                )
                     .chain()
                     .after(crate::player::PlayerSet)
                     .run_if(in_state(AppState::InGame)),

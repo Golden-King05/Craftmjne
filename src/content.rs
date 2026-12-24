@@ -66,6 +66,11 @@ impl ContentPaths {
         self.stack.dirs("sounds")
     }
 
+    /// The directories of block shaders, lowest priority first.
+    pub fn shaders(&self) -> Vec<KindDir> {
+        self.stack.dirs("shaders")
+    }
+
     /// The player's enabled resource packs on top (given lowest priority first). Call this
     /// after [`ContentPaths::with_mods`] so a player's pack outranks a mod's.
     pub fn with_packs(mut self, packs: &[PathBuf]) -> Self {
@@ -119,6 +124,8 @@ pub struct Content {
     pub model_notes: Vec<String>,
     /// Every sound, from the defaults and the packs.
     pub sounds: crate::sound::SoundSet,
+    /// What the packs' shader files say, before the dev editor's own changes.
+    pub shaders: crate::shaders::ShaderSet,
 }
 
 /// Builds content from `paths`. Panics, naming the file, on malformed content,
@@ -162,9 +169,14 @@ pub fn build_content(paths: &ContentPaths) -> Content {
     let visual = models.visual.iter().map(|(id, m)| (*id, compile_model(m, &atlas.indices))).collect();
     let collision = models.collision.iter().map(|(id, m)| (*id, collision_boxes(m))).collect();
     Arc::get_mut(&mut tables).expect("the tables aren't shared yet").apply_models(visual, collision);
+    let (shaders, shader_notes) = crate::shaders::load_shaders(&paths.shaders());
+    let compiled = crate::shaders::compile_shaders(&shaders, &registry, &tables);
+    Arc::get_mut(&mut tables).expect("the tables aren't shared yet").shaders = compiled;
+    let mut model_notes = models.notes;
+    model_notes.extend(shader_notes);
     let groups: Vec<String> = registry.defs.iter().map(|d| d.sound.clone()).collect();
     let sounds = crate::sound::build_sound_set(&paths.sounds(), &groups);
-    Content { registry, items, recipes, atlas, icons, tables, texture_status, missing_textures, model_notes: models.notes, sounds }
+    Content { registry, items, recipes, atlas, icons, tables, texture_status, missing_textures, model_notes, sounds, shaders }
 }
 
 /// [`build_content`], reporting a problem as an `Err` instead of panicking - for
@@ -517,6 +529,8 @@ mod tests {
             }
         }
         assert!(wanted.contains("blocks") && wanted.contains("rarities"), "the scan found the folders: {wanted:?}");
+        // Found next to the textures (`packs::core_root`) rather than by name.
+        wanted.insert("shaders".to_string());
         for workflow in [".github/workflows/release.yml", ".github/workflows/dev-build.yml"] {
             let yaml = std::fs::read_to_string(workflow).unwrap();
             for name in &wanted {
@@ -543,6 +557,17 @@ mod tests {
         assert_eq!(c.items.tiers.get("stone").unwrap().mining_speed, 9.0, "the core tier was changed...");
         assert_eq!(vanilla.items.tiers.get("stone").unwrap().mining_speed, 3.0, "...only while the mod is on");
         assert!(vanilla.items.tiers.get("metals:copper").is_none());
+    }
+
+    #[test]
+    fn a_mods_shader_reaches_the_tables_and_is_gone_without_the_mod() {
+        let m = Scratch::new();
+        m.file("resourcepack/shaders/mine.json", r##"{"blocks":{"grass":{"top":{"color":"#ff0000"}}}}"##);
+        let c = build_content(&with(&[m.source("m")]));
+        let grass = c.registry.id("grass") as usize;
+        assert!(c.tables.shaders[grass].is_some());
+        assert_eq!(c.shaders.get("grass", "top", None).color.as_deref(), Some("#ff0000"));
+        assert!(build_content(&ContentPaths::vanilla()).tables.shaders[grass].is_none());
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! the built-in ones; register blocks/painters from your plugin's `build()`
 //! (see README "Extending the framework").
 //!
-//! CLI: `craftmjne [--seed N] [--render-distance N] [--instance ID] [--version]`
+//! CLI: `craftmjne [--seed N] [--render-distance N] [--instance ID] [--dev] [--version]`
 //!
 //! There is no update flag any more: versions are managed by the launcher
 //! (`launcher/`), which installs each build into its own folder rather than
@@ -30,12 +30,15 @@ struct Args {
     /// Set by the launcher: which of its instances this is. Controls are saved per
     /// instance, so they follow it through a rename or a game update.
     instance: Option<String>,
+    /// The launcher's "Dev mode": content-making tools (`shader_editor.rs`).
+    dev: bool,
 }
 
 fn parse_args() -> Args {
     let mut seed = WorldSettings::default().seed;
     let mut render_distance = None;
     let mut instance = None;
+    let mut dev = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -50,6 +53,7 @@ fn parse_args() -> Args {
                 }
             }
             "--instance" => instance = args.next(),
+            "--dev" => dev = true,
             "--version" | "-V" => {
                 println!("craftmjne {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
@@ -57,7 +61,7 @@ fn parse_args() -> Args {
             other => eprintln!("unknown argument: {other}"),
         }
     }
-    Args { seed, render_distance, instance }
+    Args { seed, render_distance, instance, dev }
 }
 
 /// Reconnects stdout/stderr to whatever terminal launched this process, if
@@ -106,7 +110,8 @@ fn main() {
     };
 
     let mut app = App::new();
-    app.insert_resource(settings)
+    app.insert_resource(craftmjne::shader_editor::DevMode(args.dev))
+        .insert_resource(settings)
         .insert_resource(store)
         .add_plugins(
             // Bevy's default window handling is back: nothing needs to
@@ -139,7 +144,7 @@ fn main() {
             menu::MenuPlugin,
         ))
         .add_plugins((entities::EntitiesPlugin, block_models::BlockModelsPlugin, particles::ParticlesPlugin, damage::DamagePlugin, states::StatesPlugin))
-        .add_plugins((craftmjne::packs::PackPlugin, craftmjne::pack_panel::PackPanelPlugin, craftmjne::fonts::FontPlugin, craftmjne::keybinds::KeybindPlugin, craftmjne::mod_controls::ModControlsPlugin, craftmjne::lang::LanguagePlugin, craftmjne::settings::SettingsPlugin, craftmjne::sound::SoundPlugin));
+        .add_plugins((craftmjne::packs::PackPlugin, craftmjne::pack_panel::PackPanelPlugin, craftmjne::fonts::FontPlugin, craftmjne::keybinds::KeybindPlugin, craftmjne::mod_controls::ModControlsPlugin, craftmjne::lang::LanguagePlugin, craftmjne::settings::SettingsPlugin, craftmjne::sound::SoundPlugin, craftmjne::shader_editor::ShaderEditorPlugin));
 
     // CI / smoke mode: skip the menu, drop straight into a throwaway world,
     // let it stream in, save a screenshot, and exit. Run with:
@@ -149,12 +154,15 @@ fn main() {
             let store = app.world().resource::<SaveStore>().clone();
             let _ = store.create_world(world, 100 + i as u32, if i == 1 { GameMode::Creative } else { GameMode::Survival });
         }
-        if name == "pause" || name == "game" || name == "inventory" {
+        if name == "pause" || name == "game" || name == "inventory" || name == "shader" {
             app.add_systems(Update, enter_smoke_world.run_if(in_state(AppState::MainMenu)));
         }
         // `CRAFT_CJK=ja|zh-Hans|zh-Hant` picks the regional forms of the Chinese/Japanese screen.
         if let Some(style) = std::env::var("CRAFT_CJK").ok().and_then(|l| craftmjne::cjk::Style::from_language(&l)) {
             app.insert_resource(craftmjne::cjk::CjkStyle(style));
+        }
+        if name == "shader" {
+            app.insert_resource(craftmjne::shader_editor::DevMode(true)).add_systems(Update, open_shader_editor.run_if(in_state(AppState::InGame)));
         }
         app.insert_resource(ShotScreen(name)).add_systems(Update, ui_shot);
     }
@@ -203,13 +211,23 @@ fn smoke_test(
     }
 }
 
+/// The `shader` screenshot: once the world has had time to appear, opens the dev editor on
+/// grass and picks a colour, so the picture shows the change live.
+fn open_shader_editor(time: Res<Time>, mut done: Local<bool>, mut editor: ResMut<craftmjne::shader_editor::ShaderEditor>) {
+    if *done || time.elapsed_secs() < 6.0 {
+        return;
+    }
+    *done = true;
+    editor.open_on("grass", "#d98030");
+}
+
 /// Which screen `CRAFT_SHOT` asked for.
 #[derive(Resource)]
 struct ShotScreen(String);
 
 /// Opens the requested screen, waits for it to draw, saves a screenshot and exits.
 /// Screens: `main`, `worlds`, `create`, `mods`, `settings-<player|rendering|sound|
-/// controls|options|mods>`, `pause`, and `game` (the world with nothing over it). There is no other way to look at the UI from a
+/// controls|options|mods>`, `pause`, `shader` (the dev editor), and `game` (the world with nothing over it). There is no other way to look at the UI from a
 /// machine with no screen, so this is how menu changes get checked by eye.
 fn ui_shot(
     mut commands: Commands,
@@ -230,7 +248,7 @@ fn ui_shot(
     use craftmjne::settings::{ControlsTab, Section};
     let t = time.elapsed_secs();
     let name = shot.0.as_str();
-    let in_game = name == "pause" || name == "game" || name == "inventory";
+    let in_game = name == "pause" || name == "game" || name == "inventory" || name == "shader";
     let out = std::env::var("CRAFT_SHOT_OUT").unwrap_or_else(|_| "shot.png".to_string());
     match *phase {
         0 if t > 1.0 => {

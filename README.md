@@ -82,6 +82,7 @@ screen conventions can be changed in **Settings → Controls → Keybinds** (see
 | / | open chat with `/` already typed (command shortcut) |
 | Ctrl+A / Ctrl+C / Ctrl+V | select all / copy / paste, while chat is open |
 | F3 | debug overlay |
+| F8 | block shader editor (dev mode only; see *Dev mode and block shaders*) |
 | Esc | pause (Resume / Quit to Menu / Quit Game); Esc again resumes; also closes the inventory/chat if one is open |
 
 Swimming toward a shoreline climbs you out automatically — no need to hold
@@ -869,6 +870,39 @@ across one Bevy `Text` root entity plus `TextSpan` children (Bevy's
 multi-colored-text API), one call reused for anything a player or a command
 sends to chat.
 
+## Dev mode and block shaders
+
+In the launcher, tick **Dev mode** on an instance (or start the game with `--dev`). In a
+world, press **F8** (rebindable) to open the block shader editor. It starts on the block
+you were looking at.
+
+- Pick a **part** (`all`, `top`, `side`, `bottom`, and `overlay` for the grass on a grass
+  block's sides) and a **biome** (every biome, plains, forest, alpha plains or snow).
+- Drag the colour and brightness bars. The world updates as you drag. Hold the right mouse
+  button outside the panel to look around.
+- A colour **replaces** the biome colour where the biome colours a layer (grass, grass
+  plants), and **multiplies** the texture everywhere else. Setting a colour makes that layer
+  one flat colour there; brightness alone keeps the gentle variation.
+- **Export pack** writes `resourcepacks/dev-shaders/` (the file is
+  `shaders/dev-shaders.json`). **Copy JSON** puts the same text on the clipboard. Your
+  unexported changes are also kept for next time, per launcher instance, while in dev mode.
+
+### Using a shader file
+
+A shader file is JSON in any `shaders/` folder; the format is in
+[`shaders/README.md`](shaders/README.md).
+
+| Where | Who gets it |
+|---|---|
+| `shaders/` in the game folder or this repository | everyone |
+| `mods/<mod>/resourcepack/shaders/` | worlds using the mod, including shaders for its own blocks |
+| `resourcepacks/<pack>/shaders/` | players who turn the pack on |
+
+Later layers win value by value. A top half (tall grass) follows its bottom half unless it
+is given its own. Limits: this is colour and brightness only; blocks drawn by a pack model
+aren't affected, nor are icons; biomes are the region's (mountains and seas have no
+separate entry). A second mode for shading the **world** (sky, light) is not built yet.
+
 ## The launcher
 
 `launcher/` is a separate small app (its own workspace member, egui rather
@@ -893,7 +927,8 @@ copy half-updated. None of that applies now.
   removing one is just deleting that folder.
 - **Instances tab** — named launch configurations. Each pins a version and
   optionally overrides render distance, world seed, and any extra command
-  line arguments. Editing one is immediate; they're stored in
+  line arguments, and can turn on **Dev mode** (see *Dev mode and block
+  shaders*). Editing one is immediate; they're stored in
   `launcher/instances.json`. Every instance also has a permanent, hidden `id`
   (made when it is created, or the first time an older launcher's list is
   opened) that the game is started with, `--instance <id>`. The player's

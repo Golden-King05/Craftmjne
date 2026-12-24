@@ -3912,3 +3912,27 @@ etc.) instead of inventing a new approach:
     biome tint is applied only by the mesher. Water replaces a plant (they aren't waterloggable).
   - Not done: seeds/drops other than the item itself, shears, flowers, plants growing back, plants on dirt, a
     plant-specific sound beyond the `grass` group, wind sway.
+
+- **Dev mode and block shaders: one format, one compile step, and the editor is just one more
+  layer of it.** `shaders.rs` (format, pack loading, merge, compile, `tint_at`),
+  `shader_editor.rs` (the F8 panel, only with `--dev`; the launcher's `Instance::dev_mode`
+  adds the flag). Things to keep:
+  - The editor's draft is merged over `PackShaders` (what the packs say) and compiled into
+    `Tables::shaders`; the live preview clones `Tables`, swaps the `Arc` and marks chunks
+    dirty, at most every 0.15 s. It re-applies whenever the `Arc` is replaced (world entry,
+    pack reload), detected with `Arc::ptr_eq`.
+  - A shader colour replaces the biome tint on a tinted layer and multiplies the texture
+    elsewhere. It is clamped above zero because all-zero reads as "untinted" in
+    `chunk.wgsl`. Hex is sRGB, the mesher's tint is linear.
+  - `all` means the tinted layers of a block that has any (so "grass" doesn't recolour its
+    dirt), every face otherwise. `editor::effective` must fall back in the same order as
+    `compile_shaders`.
+  - Upper halves inherit the lower half's shader; `block@layer` variants inherit the base.
+  - The core `shaders/` folder is found next to the textures (`packs::core_root`), not by
+    `find_data_dir`, so both release workflows copy it by hand and the packaging test adds
+    it to its list. **When the user sends an exported file, it goes in `shaders/`.**
+  - Systems that take the mouse or keys are gated with `run_if(editor_closed)`; a new one
+    that reacts to clicks needs the same. The editor toggles in `PostUpdate`, so Escape
+    closing it doesn't also open the pause menu in the same frame.
+  - Dev-tool text is plain English on purpose (only the control's name is translated).
+  - "World" shading mode was mentioned by the user as later work.

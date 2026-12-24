@@ -60,6 +60,7 @@
  "Debug overlay": "除錯資訊",
  "Pause menu": "暫停選單",
  "Reload resource packs": "重新載入資源包",
+ "Shader editor (dev mode)": "著色器編輯器（開發人員模式）",
  "Keyboard & Mouse": "鍵盤和滑鼠",
  "Press the \"Toggle flying\" key (F by default) to start flying, and again to stop.": "按“切換飛行”鍵（預設 F）開始飛行，再按一次停止。",
  "Unknown biome {name}. Try: {list}": "未知群系 {name}。試試：{list}",

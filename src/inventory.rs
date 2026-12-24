@@ -888,7 +888,7 @@ impl Plugin for InventoryPlugin {
             .add_systems(
                 Update,
                 (
-                    toggle_inventory,
+                    toggle_inventory.run_if(crate::shader_editor::editor_closed),
                     inventory_escape,
                     return_held_stack,
                     scroll_creative_list,

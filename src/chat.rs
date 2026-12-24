@@ -224,7 +224,7 @@ fn restore_grab(chat: &ChatState, windows: &mut Query<&mut Window, With<PrimaryW
 /// clipboard to talk to (e.g. a headless/CI environment) - matches this
 /// project's general "never crash on an external environment failure"
 /// stance elsewhere (save loading, texture loading).
-fn clipboard_copy(text: &str) {
+pub(crate) fn clipboard_copy(text: &str) {
     if let Ok(mut cb) = arboard::Clipboard::new() {
         let _ = cb.set_text(text.to_string());
     }
@@ -648,7 +648,7 @@ impl Plugin for ChatPlugin {
             .add_systems(
                 Update,
                 (
-                    toggle_chat,
+                    toggle_chat.run_if(crate::shader_editor::editor_closed),
                     run_bound_commands,
                     chat_text_input,
                     click_suggestion,

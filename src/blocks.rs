@@ -1194,7 +1194,11 @@ impl BlockFile {
 }
 
 /// Flat lookup tables baked from the registry; shared with worldgen/mesh tasks.
+#[derive(Clone)]
 pub struct Tables {
+    /// Each block's shader, if any (`shaders.rs`): filled by `content.rs` from the
+    /// packs, and replaced live by the dev-mode editor.
+    pub shaders: Vec<Option<Arc<crate::shaders::CompiledShader>>>,
     pub solid: Vec<bool>,
     pub opaque: Vec<bool>,
     pub translucent: Vec<bool>,
@@ -1699,6 +1703,7 @@ impl BlockRegistry {
         let uv_tile = 1.0 / crate::config::ATLAS_TILES as f32;
         let uv_pad = 0.5 / (crate::config::ATLAS_TILES * tile_size) as f32;
         let mut tables = Tables {
+            shaders: vec![None; n],
             solid: vec![false; n],
             opaque: vec![false; n],
             translucent: vec![false; n],

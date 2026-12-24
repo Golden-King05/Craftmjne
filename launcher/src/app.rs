@@ -514,6 +514,11 @@ impl LauncherApp {
                 }
             });
 
+            changed |= ui
+                .checkbox(&mut instance.dev_mode, "Dev mode")
+                .on_hover_text("Play with the game's content-making tools (F8 opens the block shader editor). Needs a game version that has them.")
+                .changed();
+
             ui.horizontal(|ui| {
                 ui.label("Extra arguments");
                 changed |= ui.text_edit_singleline(&mut instance.extra_args).changed();

@@ -478,6 +478,7 @@ fn player_update(
     death: Res<DeathState>,
     colliders: Res<EntityColliders>,
     options: Option<Res<ControlOptions>>,
+    editor: Option<Res<crate::shader_editor::ShaderEditor>>,
     mut jump_taps: Local<DoubleTap>,
     mut players: Query<(&mut Player, &mut Transform)>,
 ) {
@@ -494,7 +495,7 @@ fn player_update(
         if !player.spawned {
             player.try_spawn(&map, &tables.0);
         } else {
-            let frozen = chat.open || inventory.open;
+            let frozen = chat.open || inventory.open || editor.is_some_and(|e| e.open);
 
             // Flying is a creative-only convenience; survival always keeps
             // both feet (eventually) on the ground.
@@ -543,7 +544,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(OnExit(AppState::InGame), exit_game_release_cursor)
             .add_systems(
                 Update,
-                (cursor_grab, mouse_look, player_update)
+                (cursor_grab.run_if(crate::shader_editor::editor_closed), mouse_look, player_update)
                     .chain()
                     .in_set(PlayerSet)
                     .run_if(in_state(AppState::InGame)),

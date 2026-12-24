@@ -446,6 +446,7 @@ actions! {
     DebugOverlay => ("debug_overlay", "Debug overlay", Category::Interface, key(KeyCode::F3)),
     Pause => ("pause", "Pause menu", Category::Interface, key(KeyCode::Escape)),
     ReloadPacks => ("reload_packs", "Reload resource packs", Category::Interface, ctrl_key(KeyCode::KeyR)),
+    ShaderEditor => ("shader_editor", "Shader editor (dev mode)", Category::Interface, key(KeyCode::F8)),
 }
 
 impl Action {

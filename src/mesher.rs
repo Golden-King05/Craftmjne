@@ -38,6 +38,7 @@ use crate::atlas::BASE_TILE_SIZE;
 use crate::blocks::{BlockId, Tables, AIR, AXIS_X, AXIS_Y, AXIS_Z, FLUID_FALLING, FLUID_SOURCE};
 use crate::config::{ATLAS_TILES, CHUNK_SIZE, CS, H, WORLD_HEIGHT};
 use crate::light::{LightCell, AMBIENT_LIGHT, MAX_LIGHT};
+use crate::shaders::{tint_at, Part};
 
 // Padded array layout: x,z in [-1, CHUNK_SIZE], y in [-1, WORLD_HEIGHT].
 pub const PAD_XZ: usize = CS + 2;
@@ -384,8 +385,9 @@ const FLOOR_HEIGHT: f32 = 1.0 / 32.0;
 /// A floor-shaped block (a pebble, a twig): its top texture as one flat
 /// quad just above the ground, lit by its own cell's light. The chunk
 /// material draws both sides, so it's visible from below too.
-fn push_floor(bucket: &mut MeshBucket, padded: &PaddedChunk, tables: &Tables, at: [f32; 3], cell: usize, id: BlockId) {
+fn push_floor(bucket: &mut MeshBucket, padded: &PaddedChunk, tables: &Tables, at: [f32; 3], cell: usize, id: BlockId, tint: [f32; 3]) {
     let (block_rgb, sky_rgb) = vertex_light(padded, tables, [cell; 4]);
+    let m = tint_brightness(tint);
     let tile = tables.tiles[id as usize * 6 + 2] as usize;
     let tu = (tile % ATLAS_TILES) as f32 * UV_TILE;
     let tv = (tile / ATLAS_TILES) as f32 * UV_TILE;
@@ -394,13 +396,13 @@ fn push_floor(bucket: &mut MeshBucket, padded: &PaddedChunk, tables: &Tables, at
         bucket.positions.push([at[0] + c.pos[0], at[1] + FLOOR_HEIGHT, at[2] + c.pos[2]]);
         bucket.uvs.push([tu + tables.uv_pad + c.uv[0] * tables.uv_span, tv + tables.uv_pad + (1.0 - c.uv[1]) * tables.uv_span]);
         bucket.colors.push([
-            block_rgb[0].max(AMBIENT_LIGHT),
-            block_rgb[1].max(AMBIENT_LIGHT),
-            block_rgb[2].max(AMBIENT_LIGHT),
-            sky_rgb[0],
+            block_rgb[0].max(AMBIENT_LIGHT) * m,
+            block_rgb[1].max(AMBIENT_LIGHT) * m,
+            block_rgb[2].max(AMBIENT_LIGHT) * m,
+            sky_rgb[0] * m,
         ]);
-        bucket.sky_gb.push([sky_rgb[1], sky_rgb[2]]);
-        bucket.tint.push([1.0; 3]);
+        bucket.sky_gb.push([sky_rgb[1] * m, sky_rgb[2] * m]);
+        bucket.tint.push(tint);
     }
     bucket.indices.extend([vi, vi + 1, vi + 2, vi + 2, vi + 1, vi + 3]);
 }
@@ -601,17 +603,16 @@ pub fn mesh_chunk_styled(
                 }
 
                 if tables.plant[id as usize] {
-                    let tint = if tables.tinted[id as usize * 6 + 2] {
-                        crate::biome::grass_tint(climate, chunk_origin.0 + x, chunk_origin.1 + z)
-                    } else {
-                        [1.0; 3]
-                    };
+                    let (wx, wz) = (chunk_origin.0 + x, chunk_origin.1 + z);
+                    let biome_tint = tables.tinted[id as usize * 6 + 2].then(|| crate::biome::grass_tint(climate, wx, wz));
+                    let tint = tint_at(tables, climate, id, Part::Top, wx, wz, biome_tint);
                     push_plant(&mut solid, padded, tables, [x as f32, y as f32, z as f32], cell, id, tint);
                     continue;
                 }
 
                 if tables.floor[id as usize] {
-                    push_floor(&mut solid, padded, tables, [x as f32, y as f32, z as f32], cell, id);
+                    let tint = tint_at(tables, climate, id, Part::Top, chunk_origin.0 + x, chunk_origin.1 + z, None);
+                    push_floor(&mut solid, padded, tables, [x as f32, y as f32, z as f32], cell, id, tint);
                     continue;
                 }
 
@@ -752,11 +753,9 @@ pub fn mesh_chunk_styled(
                     // property of which *slot* a block's `FaceTint` config
                     // set, independent of which physical tile a rotated
                     // instance happens to be showing there.
-                    let tint = if tables.tinted[id as usize * 6 + f] {
-                        crate::biome::grass_tint(climate, chunk_origin.0 + x, chunk_origin.1 + z)
-                    } else {
-                        [1.0, 1.0, 1.0]
-                    };
+                    let (wx, wz) = (chunk_origin.0 + x, chunk_origin.1 + z);
+                    let biome_tint = tables.tinted[id as usize * 6 + f].then(|| crate::biome::grass_tint(climate, wx, wz));
+                    let tint = tint_at(tables, climate, id, Part::of_face(f), wx, wz, biome_tint);
 
                     // Per-corner AO and baked light, computed once
                     // regardless of how many quads this face ends up
@@ -867,8 +866,8 @@ pub fn mesh_chunk_styled(
                     // through it instead of a hole.
                     if tables.has_overlay[id as usize * 6 + f] {
                         let overlay_tile = tables.overlay_tile[id as usize * 6 + f] as usize;
-                        let overlay_tint =
-                            crate::biome::grass_tint(climate, chunk_origin.0 + x, chunk_origin.1 + z);
+                        let biome_tint = Some(crate::biome::grass_tint(climate, wx, wz));
+                        let overlay_tint = tint_at(tables, climate, id, Part::Overlay, wx, wz, biome_tint);
                         push_quad(overlay_tile, overlay_tint, bias - OVERLAY_DECAL_BIAS);
                     }
                 }
@@ -959,6 +958,29 @@ mod tests {
     use super::*;
     use crate::blocks::BlockRegistry;
     use crate::config::block_index;
+
+    #[test]
+    fn a_shader_recolours_grass_tops_and_their_side_overlay_but_not_the_dirt() {
+        let (reg, mut tables) = tables();
+        let grass = reg.id("grass");
+        let set: crate::shaders::ShaderSet = serde_json::from_str(
+            r##"{"blocks":{"grass":{"all":{"color":"#ff0000"}},"pebble":{"top":{"color":"#0000ff"}}}}"##,
+        )
+        .unwrap();
+        let compiled = crate::shaders::compile_shaders(&set, &reg, &tables);
+        std::sync::Arc::get_mut(&mut tables).unwrap().shaders = compiled;
+        let mut padded = lit_padded();
+        padded.blocks[padded_index(5, 10, 5)] = grass;
+        padded.blocks[padded_index(5, 11, 5)] = reg.id("pebble");
+        let mesh = mesh_chunk(&padded, &tables, &no_tint(), (0, 0));
+        let count = |want: [f32; 3]| {
+            let near = |t: &&[f32; 3]| t.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.01);
+            mesh.solid.tint.iter().filter(near).count()
+        };
+        assert_eq!(count([1.0, 0.002, 0.002]), 5 * 4, "the top and four overlays");
+        assert_eq!(count([1.0, 1.0, 1.0]), 5 * 4, "four dirt sides and the dirt bottom");
+        assert_eq!(count([0.002, 0.002, 1.0]), 4, "the pebble");
+    }
 
     #[test]
     fn a_floor_block_is_one_low_quad_on_the_ground_and_hides_nothing() {

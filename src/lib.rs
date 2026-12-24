@@ -58,6 +58,8 @@ pub mod packs;
 pub mod player;
 pub mod render;
 pub mod save;
+pub mod shader_editor;
+pub mod shaders;
 pub mod shelf;
 pub mod settings;
 pub mod sky;

@@ -970,7 +970,7 @@ pub fn compile_content(
 /// content is installed, at startup and again when a world brings its own mods.
 pub fn install_content(commands: &mut Commands, content: Content, texture_report: &mut TextureReport) {
     for note in &content.model_notes {
-        warn!("Resource pack model skipped: {note}");
+        warn!("Resource pack file skipped: {note}");
     }
     for note in &content.sounds.notes {
         warn!("Resource pack sound skipped: {note}");
@@ -983,6 +983,7 @@ pub fn install_content(commands: &mut Commands, content: Content, texture_report
     commands.insert_resource(content.recipes);
     commands.insert_resource(Atlas(content.atlas));
     commands.insert_resource(IconAtlas(content.icons));
+    commands.insert_resource(crate::shaders::PackShaders(content.shaders));
     commands.insert_resource(BlockTables(content.tables));
 }
 

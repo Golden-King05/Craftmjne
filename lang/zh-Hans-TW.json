@@ -56,6 +56,7 @@
  "Debug overlay": "除错资讯",
  "Pause menu": "暂停选单",
  "Reload resource packs": "重新载入资源包",
+ "Shader editor (dev mode)": "着色器编辑器（开发人员模式）",
  "Keyboard & Mouse": "键盘和滑鼠",
  "Press the \"Toggle flying\" key (F by default) to start flying, and again to stop.": "按“切换飞行”键（预设 F）开始飞行，再按一次停止。",
  "Find the nearest biome, terrain feature, or (later) structure.": "查询最近的群系、地貌或（以后的）结构。",
