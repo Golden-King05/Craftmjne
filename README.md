@@ -935,7 +935,9 @@ chunks; 32 to start). It applies at once.
 
 - It comes straight from the world's seed, so you see places you have never been. Where a
   world has land saved by an older version of the game, that ground is used.
-- It gets coarser the farther away it is, and fills in over the first seconds.
+- Detail steps down gradually: block for block with real trees just past the render
+  distance, textures fading to flat colour, then coarser shapes far off. It fills in over the
+  first seconds.
 - It is only a picture. Nothing there is simulated or solid.
 - **It does not show yet** what players have built or dug, or any lights.
 

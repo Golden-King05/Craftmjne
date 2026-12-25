@@ -497,6 +497,23 @@ pub struct FarSample {
     pub water: bool,
 }
 
+/// A tree near enough to be drawn as one: where its trunk stands, the ground's `y` there and
+/// how tall the trunk is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FarTreeAt {
+    pub x: i32,
+    pub z: i32,
+    pub ground: i32,
+    pub trunk: i32,
+}
+
+/// What `TerrainGenerator::far_samples` finds.
+pub struct FarLand {
+    /// `(cells + 2)` squared, row by row.
+    pub samples: Vec<FarSample>,
+    pub trees: Vec<FarTreeAt>,
+}
+
 /// A column's ground height and the height water stands to over it, if any.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ColumnSurface {
@@ -1482,8 +1499,8 @@ impl TerrainGenerator {
     /// column an older generator made, where that differs.
     ///
     /// The same rules as `generate`, coarsened: steepness is judged between
-    /// samples, and beyond the closest ring trees are scattered by how
-    /// wooded the biome is instead of placed one by one.
+    /// samples. Close by (`stride` 2 or less) the real trees are listed; farther
+    /// off, wooded ground is raised into leaf squares instead.
     pub fn far_samples(
         &self,
         x0: i32,
@@ -1491,7 +1508,7 @@ impl TerrainGenerator {
         stride: i32,
         cells: i32,
         saved: impl Fn(i32, i32) -> Option<ColumnSurface>,
-    ) -> Vec<FarSample> {
+    ) -> FarLand {
         let ids = &self.ids;
         let side = cells + 2;
         let (lo_x, lo_z) = (x0 - stride, z0 - stride);
@@ -1525,7 +1542,7 @@ impl TerrainGenerator {
             })
             .collect();
 
-        let mut out: Vec<FarSample> = (0..side * side)
+        let out: Vec<FarSample> = (0..side * side)
             .map(|i| {
                 let (wx, wz, col) = &columns[i as usize];
                 let (wx, wz, h) = (*wx, *wz, col.height);
@@ -1549,14 +1566,17 @@ impl TerrainGenerator {
                 let drop = h - around.iter().copied().min().unwrap_or(h);
                 let rise = around.iter().copied().max().unwrap_or(h) - h;
                 let coast = if h <= SEA_LEVEL + 2 || h >= SEA_LEVEL + 6 { self.coast_shape(wx, wz).1 } else { CoastPart::Open };
-                let steep = drop + rise >= 6 * stride && drop > 0 && rise > 0;
+                // At full detail this is `generate`'s own rule.
+                let steep = if stride == 1 { drop >= 4 && rise >= 3 } else { drop + rise >= 6 * stride && drop > 0 && rise > 0 };
                 let rock = matches!(coast, CoastPart::Platform | CoastPart::Stack) || steep;
                 let block = self.top_block(col, biome, coast, rock, rise);
                 let mut sample = FarSample { top: (h + 1) as f32, block, water: false };
                 if stride > 2 && block == ids.grass && h > SEA_LEVEL + 2 {
                     let wooded = 1.0 - (-biome.tree_chance() * 10.0).exp();
                     if hash2(wx, wz, self.seed ^ 0x2fa9) < wooded {
-                        sample = FarSample { top: (h + 6) as f32, block: ids.leaves, water: false };
+                        // Uneven, so a forest isn't one flat slab.
+                        let crown = 5 + (hash2(wx, wz, self.seed ^ 0x6b11) * 3.0) as i32;
+                        sample = FarSample { top: (h + crown) as f32, block: ids.leaves, water: false };
                     }
                 }
                 sample
@@ -1564,29 +1584,19 @@ impl TerrainGenerator {
             .collect();
 
         // Close by, the very trees that will be there when you arrive.
+        let mut trees = Vec::new();
         if stride <= 2 {
-            const CANOPY: i32 = 2;
-            for wz in lo_z - CANOPY..lo_z + span + CANOPY {
-                for wx in lo_x - CANOPY..lo_x + span + CANOPY {
+            let (from_x, from_z, size) = (x0, z0, cells * stride);
+            for wz in from_z..from_z + size {
+                for wx in from_x..from_x + size {
                     let profile = |dx: i32, dz: i32| self.column_profile_in(wx + dx, wz + dz, &blend);
-                    let Some(trunk) = self.tree_at(wx, wz, profile) else { continue };
-                    let crown = (profile(0, 0).height + trunk + 2) as f32;
-                    for z in (wz - CANOPY - lo_z).div_euclid(stride)..=(wz + CANOPY - lo_z).div_euclid(stride) {
-                        for x in (wx - CANOPY - lo_x).div_euclid(stride)..=(wx + CANOPY - lo_x).div_euclid(stride) {
-                            // Only squares whose middle the canopy covers.
-                            let over = (lo_x + centre(x) - wx).abs() <= CANOPY && (lo_z + centre(z) - wz).abs() <= CANOPY;
-                            if over && (0..side).contains(&x) && (0..side).contains(&z) {
-                                let cell = &mut out[(x + side * z) as usize];
-                                if !cell.water && cell.top < crown {
-                                    *cell = FarSample { top: crown, block: ids.leaves, water: false };
-                                }
-                            }
-                        }
+                    if let Some(trunk) = self.tree_at(wx, wz, profile) {
+                        trees.push(FarTreeAt { x: wx, z: wz, ground: profile(0, 0).height, trunk });
                     }
                 }
             }
         }
-        out
+        FarLand { samples: out, trees }
     }
 
     pub fn generate(&self, cx: i32, cz: i32) -> GeneratedChunk {
@@ -3641,11 +3651,10 @@ mod tests {
     fn the_far_land_agrees_with_what_generates_there() {
         let reg = BlockRegistry::with_defaults();
         let gen = TerrainGenerator::new(7, &reg);
-        let leaves = reg.id("leaves");
         let (mut land, mut height, mut block, mut wet, mut wet_right) = (0, 0, 0, 0, 0);
         for (cx, cz) in [(0, 0), (6, -3), (-9, 11), (20, 20), (-30, -5), (14, -22)] {
             let (x0, z0) = (cx * 4 * CHUNK_SIZE, cz * 4 * CHUNK_SIZE);
-            let samples = gen.far_samples(x0, z0, 2, 8, |_, _| None);
+            let samples = gen.far_samples(x0, z0, 2, 8, |_, _| None).samples;
             let chunk = gen.generate(cx * 4, cz * 4);
             for z in 0..8 {
                 for x in 0..8 {
@@ -3655,7 +3664,7 @@ mod tests {
                     if let Some(water) = column.water {
                         wet += 1;
                         wet_right += (far.water && far.top == water as f32 + 0.875) as i32;
-                    } else if far.block != leaves {
+                    } else {
                         land += 1;
                         height += (far.top == (column.ground + 1) as f32) as i32;
                         block += (chunk.blocks[block_index(lx, column.ground as usize, lz)] == far.block) as i32;
@@ -3671,6 +3680,32 @@ mod tests {
     }
 
     #[test]
+    fn nearby_far_trees_are_the_trees_that_generate() {
+        let reg = BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(7, &reg);
+        let log = reg.id("log");
+        let mut seen = 0;
+        for cz in -8..8 {
+            for cx in -8..8 {
+                let land = gen.far_samples(cx * CHUNK_SIZE, cz * CHUNK_SIZE, 1, CHUNK_SIZE, |_, _| None);
+                if land.trees.is_empty() {
+                    continue;
+                }
+                let chunk = gen.generate(cx, cz);
+                for t in &land.trees {
+                    let (x, z) = (t.x.rem_euclid(CHUNK_SIZE) as usize, t.z.rem_euclid(CHUNK_SIZE) as usize);
+                    for dy in 1..=t.trunk {
+                        assert_eq!(chunk.blocks[block_index(x, (t.ground + dy) as usize, z)], log, "at {t:?}");
+                    }
+                    assert_ne!(chunk.blocks[block_index(x, (t.ground + t.trunk + 1) as usize, z)], log);
+                    seen += 1;
+                }
+            }
+        }
+        assert!(seen > 20, "trees checked: {seen}");
+    }
+
+    #[test]
     fn a_narrow_river_stays_a_line_from_far_off() {
         let reg = BlockRegistry::with_defaults();
         let gen = TerrainGenerator::new(7, &reg);
@@ -3683,7 +3718,7 @@ mod tests {
                     continue;
                 }
                 let (x0, z0) = (x.div_euclid(8) * 8, z.div_euclid(8) * 8);
-                let samples = gen.far_samples(x0, z0, 8, 1, |_, _| None);
+                let samples = gen.far_samples(x0, z0, 8, 1, |_, _| None).samples;
                 found += 1;
                 shown += samples[1 + 3].water as i32;
                 if found == 60 {

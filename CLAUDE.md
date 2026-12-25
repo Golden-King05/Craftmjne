@@ -3971,7 +3971,17 @@ etc.) instead of inventing a new approach:
     (wrapping every 64, so render distance must stay under 32). A distance cutoff would
     leave holes while chunks load. Squares never cross chunk borders (stride divides 16),
     and each vertex carries its square's middle so the shader knows its chunk.
-  - Sides on chunk borders reach `SKIRT` blocks down to close the seam with real chunks.
+  - Seams (every chunk edge at stride 1, tile edges otherwise) reach `SKIRT` blocks down as one
+    sheet. Only stride 1 can touch a real chunk, and sheets on every chunk edge at every
+    stride were a third of all triangles.
+  - **The first version went blocky too soon** (user feedback). Two causes: stride 2 started
+    right at the render edge, and textures stopped dead there. Now stride 1 covers the first
+    160 blocks past the real chunks, faces wear the atlas texture (`textureLoad`, chosen per
+    face in the shader) fading to the tile's average over 384 blocks, and trees within stride
+    2 are drawn in their real shape (`FarTreeAt`, `add_trees`) instead of raised columns.
+    Keep `add_trees` matching the tree shape in `generate`.
+  - Measured on seed 7 at spawn (release, one core): 1.4M triangles and 1.9 s of building at
+    32 chunks, 2.4M / 2.7 s at 64, 3.2M / 3.6 s at 128. Frame rate is unmeasured.
   - A river narrower than a square is kept by testing distance to its segments.
   - `view_blocks` sizes fog, sky dome and camera from the farther of the two distances.
   - The colour grade is now written in four places (`chunk.wgsl`, `skydome.wgsl`,
