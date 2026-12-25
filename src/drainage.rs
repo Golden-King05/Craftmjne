@@ -62,6 +62,11 @@ pub trait Landscape: Sync {
     fn incision(&self, x: f64, z: f64) -> f64;
     /// The lowest a river's surface can ever be (sea level).
     fn base_level(&self) -> f64;
+    /// The lowest a river's surface can be at `(x, z)`: higher than sea
+    /// level beside a great river, which is what a tributary meets there.
+    fn base_level_at(&self, _x: f64, _z: f64) -> f64 {
+        self.base_level()
+    }
     /// The least a river's surface falls from one cell to the next, so no
     /// stretch of it is dead level for long.
     fn least_fall(&self) -> f64 {
@@ -177,6 +182,9 @@ pub type Cell = (i32, i32);
 
 pub struct Network {
     seed: u32,
+    /// Size of this network's cells, in blocks: `CELL` for ordinary rivers,
+    /// far larger for the great ones (`great.rs`).
+    cell: i32,
     tiles: Mutex<HashMap<Cell, Arc<Tile>>>,
     /// Each pit's spill path, or `None` for a true sink. Pits are rare, so
     /// these live in one map rather than on every node.
@@ -191,7 +199,11 @@ fn ordered(v: f32) -> u32 {
 
 impl Network {
     pub fn new(seed: u32) -> Self {
-        Self { seed, tiles: Mutex::new(HashMap::new()), spills: Mutex::new(HashMap::new()) }
+        Self::sized(seed, CELL)
+    }
+
+    pub fn sized(seed: u32, cell: i32) -> Self {
+        Self { seed, cell, tiles: Mutex::new(HashMap::new()), spills: Mutex::new(HashMap::new()) }
     }
 
     fn with_node<R>(&self, cell: Cell, f: impl FnOnce(&Node) -> R) -> R {
@@ -205,7 +217,7 @@ impl Network {
     pub fn node_pos(&self, cell: Cell) -> (f64, f64) {
         let jx = (hash2(cell.0, cell.1, self.seed ^ 0x5bd1_e995) as f64 - 0.5) * 2.0 * JITTER;
         let jz = (hash2(cell.0, cell.1, self.seed ^ 0x27d4_eb2d) as f64 - 0.5) * 2.0 * JITTER;
-        (((cell.0 as f64) + 0.5 + jx) * CELL as f64, ((cell.1 as f64) + 0.5 + jz) * CELL as f64)
+        (((cell.0 as f64) + 0.5 + jx) * self.cell as f64, ((cell.1 as f64) + 0.5 + jz) * self.cell as f64)
     }
 
     /// Routing samples each cell at its true center, not its jittered node:
@@ -214,7 +226,7 @@ impl Network {
     /// side out-rank its own downstream neighbour, leaving a fake pit
     /// halfway down a perfectly good valley.
     fn route(&self, land: &impl Landscape, cell: Cell) -> f32 {
-        let (x, z) = (((cell.0 as f64) + 0.5) * CELL as f64, ((cell.1 as f64) + 0.5) * CELL as f64);
+        let (x, z) = (((cell.0 as f64) + 0.5) * self.cell as f64, ((cell.1 as f64) + 0.5) * self.cell as f64);
         self.with_node(cell, |n| *n.route.get_or_init(|| land.routing_height(x, z) as f32))
     }
 
@@ -429,8 +441,8 @@ impl Network {
                     // started but didn't finish stay unset, to be computed
                     // properly if anything asks for them directly.
                     self.with_node(cell, |n| {
-                        let _ = n.accumulation.set(MAX_ACCUMULATION);
                         let _ = n.length.set(f32::INFINITY);
+                        let _ = n.accumulation.set(MAX_ACCUMULATION);
                     });
                     break;
                 }
@@ -444,8 +456,10 @@ impl Network {
                 let total = 1.0 + donors.iter().map(|&d| self.accumulation_known(d)).sum::<f32>();
                 let longest = 1.0 + donors.iter().map(|&d| self.with_node(d, |n| *n.length.get().unwrap())).fold(0.0, f32::max);
                 self.with_node(c, |n| {
-                    let _ = n.accumulation.set(total.min(MAX_ACCUMULATION));
+                    // Length first: a set accumulation is what tells another
+                    // thread both are ready.
                     let _ = n.length.set(longest);
+                    let _ = n.accumulation.set(total.min(MAX_ACCUMULATION));
                 });
             }
         }
@@ -506,7 +520,7 @@ impl Network {
         }
         let own = |c: Cell| {
             let pos = self.node_pos(c);
-            ((land.ground_height(pos.0, pos.1) - land.incision(pos.0, pos.1)) as f32).max(land.base_level() as f32)
+            ((land.ground_height(pos.0, pos.1) - land.incision(pos.0, pos.1)) as f32).max(land.base_level_at(pos.0, pos.1) as f32)
         };
         if self.accumulation(land, cell) >= MAX_ACCUMULATION {
             let w = own(cell);
@@ -533,7 +547,8 @@ impl Network {
                 }
             } else {
                 let cap = donors.iter().map(|&d| self.with_node(d, |n| *n.water.get().unwrap())).fold(f32::INFINITY, f32::min);
-                let w = own(c).min(cap - land.least_fall() as f32).max(land.base_level() as f32);
+                let pos = self.node_pos(c);
+                let w = own(c).min(cap - land.least_fall() as f32).max(land.base_level_at(pos.0, pos.1) as f32);
                 self.with_node(c, |n| {
                     let _ = n.water.set(w);
                 });

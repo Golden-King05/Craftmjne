@@ -687,6 +687,13 @@ they were, with air above.)
   and how far the river has run, up to 16 blocks across. Banks slope up from the
   water, and where the land stands well above, the river runs in a real valley
   (steeper in mountains).
+- **Great rivers** (worlds created from this version on). Continents run for
+  tens of kilometres and carry a few rivers that are often 30 km long and can
+  pass 70, up to about 96 blocks wide. They're planned on their own coarse
+  drainage network (`great.rs`, 512-block cells). Each lies in a broad valley,
+  and the smaller rivers around it flow down into it instead of having to
+  reach the sea. `/locate feature great_river` finds the nearest. Worlds made
+  earlier keep the layout they had.
 - **Oxbow lakes.** On flat lowland a river has sometimes cut off a bend. The
   old course leaves the river, swings round a loop and comes back a little
   further down, as wide as the river it came from. Still water is left in the
@@ -815,7 +822,7 @@ mainly as a place to type `/`-prefixed commands.
   for `plains`/`forest`/`alpha_plains`/`snow`/`mountain` (the last being a
   range's desolate upper slopes - see "World generation") and the seas `warm_sea`/`temperate_sea`/
   `cold_sea`/`icebergs`; `feature` searches for
-  `river`/`oxbow`/`ocean`/`mountain`/`marsh`/`salt_sea` against the generator's real terrain (the
+  `river`/`great_river`/`oxbow`/`ocean`/`mountain`/`marsh`/`salt_sea` against the generator's real terrain (the
   same checks worldgen itself uses, not a second guess at what they mean -
   `feature mountain` finds the range itself, `biome mountain` its peaks);
   `structure` is reserved for when this game actually generates
@@ -924,12 +931,14 @@ nor are icons; biomes are the region's (mountains and seas have no separate entr
 cargo run --release -- --seed 7 --map map.png
 ```
 
-draws the world from above and exits: land in shaded grey (lighter is higher),
+draws the world from above (as a new world would generate) and exits: land in shaded grey (lighter is higher),
 rivers and streams bright blue, the sea and other still water dark blue, mud
 (marshes, old river courses) brown and salt flats white. One
 pixel is one block, north is up. `--map-size 2048` sets the width in blocks
 (default 1024, 64 to 8192) and `--map-at X,Z` the centre. It draws the
 generator's terrain for that seed, not a save's explored chunks or edits.
+`--map-scale 80` makes each pixel 80 blocks, to see whole continents and great
+rivers, and `--classic` draws the layout worlds had before great rivers.
 
 ## Far terrain
 
@@ -1094,6 +1103,7 @@ src/
 ├── blocks.rs    # BlockRegistry: loads blocks/*.json -> compiled flat lookup Tables
 ├── atlas.rs     # Painters resource: procedural tiles + optional textures/blocks/*.png -> RGBA atlas
 ├── icons.rs     # bakes isometric ItemModel::Default inventory icons from the atlas
+├── great.rs     # great rivers and the continents that hold them
 ├── map.rs       # the --map picture of a world from above
 ├── terrain.rs   # TerrainGenerator: heightmap, oceans, rivers, biomes, caves, ores, trees
 ├── snapshot.rs  # saves each generated chunk once so later generator changes never alter it

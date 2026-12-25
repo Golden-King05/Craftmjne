@@ -265,6 +265,10 @@ const MAX_INCISION: f64 = 3.0;
 /// How steeply a dug-in river's bank rises from the water to its full
 /// height, in blocks up per block out - a slope, never a wall.
 const BANK_SLOPE: f64 = 0.5;
+/// How far out from a great river's water its tributaries meet its level.
+const GREAT_JOIN: f64 = 24.0;
+/// How hard a great valley leans water toward its river (routing only).
+const GREAT_PULL: f64 = 0.12;
 /// Size of a marsh's pools and how much of the noise field is water: a few
 /// pools a dozen blocks across, not a speckle of one-block dots.
 const MARSH_POOL_SCALE: f64 = 0.045;
@@ -722,8 +726,10 @@ pub struct TerrainGenerator {
     peaks: SimplexNoise,
     /// Which regions are hill country - see `hilliness`.
     hills: SimplexNoise,
-    /// Continent/ocean shaping noise - see `CONTINENT_SCALE`'s doc comment.
-    continent: SimplexNoise,
+    /// Where land and sea are - see `CONTINENT_SCALE`'s doc comment.
+    continents: Arc<crate::great::Continents>,
+    /// Rivers tens of kilometres long, in worlds with the great layout.
+    great: Option<crate::great::GreatRivers>,
     /// Which stretches of coast are cliffs - see `coast_steepness`.
     coast: SimplexNoise,
     /// How incised each river is - see `river_incision`.
@@ -790,7 +796,8 @@ impl TerrainGenerator {
             mountain: SimplexNoise::new(seed ^ 0x9e3779b9),
             peaks: SimplexNoise::new(seed ^ 0x6c8e_9cf5),
             hills: SimplexNoise::new(seed ^ 0x5bd1_e995),
-            continent: SimplexNoise::new(seed ^ 0x27d4_eb2f),
+            continents: Arc::new(crate::great::Continents::new(seed, CONTINENT_SCALE, false)),
+            great: None,
             coast: SimplexNoise::new(seed ^ 0x1656_67b1),
             river_character: SimplexNoise::new(seed ^ 0xd3a2_646c),
             meander: SimplexNoise::new(seed ^ 0x41c6_4e6d),
@@ -804,9 +811,21 @@ impl TerrainGenerator {
         }
     }
 
+    /// This generator with the great layout: continents tens of kilometres
+    /// across, carrying great rivers (`great.rs`). Call before generating.
+    pub fn with_great_rivers(mut self) -> Self {
+        self.continents = Arc::new(crate::great::Continents::new(self.seed, CONTINENT_SCALE, true));
+        self.great = Some(crate::great::GreatRivers::new(self.seed, self.continents.clone(), OCEAN_THRESHOLD as f64, SEA_LEVEL as f64));
+        self
+    }
+
+    /// The great river shaping column `(x, z)`, if any.
+    pub fn great_sample(&self, wx: i32, wz: i32) -> Option<crate::great::GreatSample> {
+        self.great.as_ref()?.sample(wx, wz)
+    }
+
     fn continent_value(&self, wx: i32, wz: i32) -> f32 {
-        (self.continent.fbm2(wx as f64 * CONTINENT_SCALE, wz as f64 * CONTINENT_SCALE, 3) as f32)
-            .clamp(-1.0, 1.0)
+        self.continents.value(wx as f64, wz as f64) as f32
     }
 
     /// How strongly world column `(x, z)` sits inside a mountain range,
@@ -971,7 +990,17 @@ impl TerrainGenerator {
     /// routes water across, and what a river's banks are measured against.
     fn natural_height(&self, wx: i32, wz: i32) -> f64 {
         let boost = biome::drier_strength(&self.climate, wx, wz) as f64 * DRIER_HEIGHT_BOOST;
-        (self.base_height(wx, wz) + boost).clamp(2.0, (WORLD_HEIGHT - 8) as f64)
+        let mut ground = self.base_height(wx, wz) + boost;
+        if let Some(great) = self.great_sample(wx, wz) {
+            // Valleys are cut into the land, not the sea floor.
+            if self.continent_value(wx, wz) > OCEAN_THRESHOLD {
+                let (x, z) = (wx as f64, wz as f64);
+                let broad = self.hills.fbm2(x * 0.006 + 91.0, z * 0.006 - 13.0, 2);
+                let fine = self.terrain.fbm2(x * 0.03, z * 0.03, 3);
+                ground = great.shape(ground, broad, fine);
+            }
+        }
+        ground.clamp(2.0, (WORLD_HEIGHT - 8) as f64)
     }
 
     /// Every river segment that could shape a column in the area `x0..=x1`,
@@ -1148,7 +1177,10 @@ impl TerrainGenerator {
         while net.accumulation(self, at) <= RIVER_THRESHOLD {
             match net.downstream(self, at) {
                 Some(next) => at = next,
-                None => return false,
+                None => {
+                    let (x, z) = net.node_pos(at);
+                    return self.great_sample(x as i32, z as i32).is_some_and(|g| g.wet());
+                }
             }
         }
         true
@@ -1451,6 +1483,23 @@ impl TerrainGenerator {
             }
         }
 
+        // A great river's own channel, over anything else here.
+        let great = self.great_sample(wx, wz);
+        if let Some(g) = great {
+            if g.distance <= g.half_width + 4.0 {
+                near_river = true;
+            }
+            if g.wet() && dry <= 0.0 && offset.abs() < 0.5 && self.continent_value(wx, wz) > OCEAN_THRESHOLD {
+                let k = 1.0 - (g.distance / g.half_width).powi(2);
+                let level = g.water.floor();
+                h = h.min(level - 1.0 - (g.depth - 1.0) * k);
+                river_water = Some(level as i32);
+                top_level = FLUID_SOURCE;
+                river_bank = false;
+                oxbow = None;
+            }
+        }
+
         // A marsh or salt sea, where a river reaches a depression. Not
         // beside an old chunk, which knows nothing about it.
         // Still water stands at its own level, so it only exists where the
@@ -1458,7 +1507,8 @@ impl TerrainGenerator {
         // kept either way, so a pool just over the line can't drain here.
         let untouched = dry <= 0.0 && offset.abs() < 0.5;
         let (mut surface, mut pond, mut near_wetland, mut alpha_plains) = (Surface::Normal, None, false, false);
-        let wet = self.wetland_near(wx, wz);
+        // None in a great river's floodplain: it drains them.
+        let wet = self.wetland_near(wx, wz).filter(|_| great.is_none_or(|g| g.distance > g.half_width + GREAT_JOIN));
         near_wetland |= wet.is_some();
         if let (Some((wetland, inside)), true) = (wet, untouched) {
             let level = wetland.level;
@@ -2249,7 +2299,12 @@ impl crate::drainage::Landscape for TerrainGenerator {
             let a = k as f64 * std::f64::consts::FRAC_PI_4;
             sum += self.natural_height((x + r * a.cos()).floor() as i32, (z + r * a.sin()).floor() as i32);
         }
-        sum / 9.0 + SEAWARD_TILT * inland
+        // In a great valley everything also leans at its river, or streams
+        // wander along the flat floor beside it instead of joining.
+        let toward = self.great_sample(wx, wz).map_or(0.0, |g| {
+            (g.distance - g.half_width - crate::great::VALLEY_END).min(0.0) * GREAT_PULL
+        });
+        sum / 9.0 + SEAWARD_TILT * inland + toward
     }
 
     fn ground_height(&self, x: f64, z: f64) -> f64 {
@@ -2267,6 +2322,10 @@ impl crate::drainage::Landscape for TerrainGenerator {
     /// is invisible anyway - its surface can't go below sea level.
     fn is_sea(&self, x: f64, z: f64) -> bool {
         let (wx, wz) = (x.floor() as i32, z.floor() as i32);
+        // A great river's channel is as good as the sea: rivers end there.
+        if self.great_sample(wx, wz).is_some_and(|g| g.wet()) {
+            return true;
+        }
         self.continent_value(wx, wz) < OCEAN_THRESHOLD - OPEN_SEA_MARGIN
             && self.natural_height(wx, wz) < SEA_LEVEL as f64
     }
@@ -2277,6 +2336,12 @@ impl crate::drainage::Landscape for TerrainGenerator {
 
     fn base_level(&self) -> f64 {
         SEA_LEVEL as f64
+    }
+
+    fn base_level_at(&self, x: f64, z: f64) -> f64 {
+        self.great_sample(x.floor() as i32, z.floor() as i32)
+            .filter(|g| g.distance <= g.half_width + GREAT_JOIN)
+            .map_or(SEA_LEVEL as f64, |g| g.water)
     }
 
     fn least_fall(&self) -> f64 {
@@ -2313,6 +2378,7 @@ impl crate::drainage::Landscape for TerrainGenerator {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Feature {
     River,
+    GreatRiver,
     Oxbow,
     Ocean,
     Mountain,
@@ -2321,13 +2387,14 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Feature; 6] = [Feature::River, Feature::Oxbow, Feature::Ocean, Feature::Mountain, Feature::Marsh, Feature::SaltSea];
+    pub const ALL: [Feature; 7] = [Feature::River, Feature::GreatRiver, Feature::Oxbow, Feature::Ocean, Feature::Mountain, Feature::Marsh, Feature::SaltSea];
 
     /// The lowercase name a player types to refer to this feature in chat
     /// commands - the inverse of `Feature::parse`.
     pub fn name(self) -> &'static str {
         match self {
             Feature::River => "river",
+            Feature::GreatRiver => "great_river",
             Feature::Oxbow => "oxbow",
             Feature::Ocean => "ocean",
             Feature::Mountain => "mountain",
@@ -2354,6 +2421,7 @@ impl Feature {
             // Anywhere in the loop: the crescent itself is narrower than
             // the steps a search takes.
             Feature::Oxbow => gen.column_profile(wx, wz).oxbow,
+            Feature::GreatRiver => gen.great_sample(wx, wz).is_some_and(|g| g.wet()),
             Feature::Ocean => gen.surface_height(wx, wz) < SEA_LEVEL,
             // The landform, not the biome on top of it: anywhere inside a
             // real range (`mountainness`), whatever altitude zone this
@@ -2437,6 +2505,11 @@ impl TerrainGenerator {
     /// generator's own terrain, or `None` if nothing did within
     /// `LOCATE_MAX_RADIUS`.
     pub fn locate_feature(&self, feature: Feature, origin_x: i32, origin_z: i32) -> Option<(i32, i32)> {
+        // Great rivers are too far apart for the ring search; their own
+        // network knows where they are.
+        if feature == Feature::GreatRiver {
+            return self.great.as_ref()?.nearest(origin_x, origin_z);
+        }
         locate_nearest(origin_x, origin_z, |x, z| feature.matches_column(self, x, z))
     }
 
@@ -3726,6 +3799,31 @@ mod tests {
         }
         assert!(found >= 3, "only {found} oxbow lakes found");
         assert_eq!(joined, found, "an oxbow's old course doesn't meet the river");
+    }
+
+    /// A smaller river that reaches a great one ends there, rather than
+    /// running on across it or along its bed.
+    #[test]
+    fn a_small_river_ends_where_it_meets_a_great_one() {
+        let reg = BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(7, &reg).with_great_rivers();
+        let net = &gen.drainage;
+        let (x, z) = gen.locate_feature(Feature::GreatRiver, 0, 0).expect("a great river");
+        let (home_x, home_z) = (x.div_euclid(crate::drainage::CELL), z.div_euclid(crate::drainage::CELL));
+        let (mut inside, mut arrivals) = (0, 0);
+        for cz in home_z - 60..home_z + 60 {
+            for cx in home_x - 60..home_x + 60 {
+                let (nx, nz) = net.node_pos((cx, cz));
+                if !gen.great_sample(nx.floor() as i32, nz.floor() as i32).is_some_and(|g| g.wet()) {
+                    continue;
+                }
+                inside += 1;
+                assert_eq!(net.downstream(&gen, (cx, cz)), None, "a river runs on out of the great river at ({nx:.0}, {nz:.0})");
+                arrivals += net.donors(&gen, (cx, cz)).filter(|&d| gen.waterway(d)).count();
+            }
+        }
+        assert!(inside > 20, "only {inside} drainage nodes in the great river");
+        assert!(arrivals >= 3, "only {arrivals} smaller rivers arrive");
     }
 
     fn relief_by_biome(gen: &TerrainGenerator) -> (HashMap<Biome, Vec<i32>>, usize, usize) {

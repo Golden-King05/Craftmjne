@@ -1178,7 +1178,10 @@ fn enter_world(
     entity_registry: Option<Res<EntityRegistry>>,
     mut spawn_entities: EventWriter<SpawnEntity>,
 ) {
-    let generator = TerrainGenerator::new(active.meta.seed, &registry);
+    let mut generator = TerrainGenerator::new(active.meta.seed, &registry);
+    if active.meta.great_rivers {
+        generator = generator.with_great_rivers();
+    }
     commands.insert_resource(WorldGen(Arc::new(generator)));
     commands.insert_resource(ChunkSnapshots(Arc::new(ChunkStore::new(
         Some(store.chunks_dir(&active.slug)),

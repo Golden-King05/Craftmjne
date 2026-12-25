@@ -22,6 +22,7 @@ pub mod emoji;
 pub mod font_gen;
 pub mod fonts;
 pub mod gamepad;
+pub mod great;
 pub mod gui_skin;
 pub mod health;
 pub mod icons;

@@ -966,6 +966,7 @@ mod tests {
             mod_ids: Default::default(),
             world_packs: Vec::new(),
             load_order: None,
+            great_rivers: false,
             created_at: 0,
             last_played_at: 0,
         }

@@ -4013,4 +4013,22 @@ etc.) instead of inventing a new approach:
     cached per node (`oxbows`), since every nearby chunk asks.
   - **Look at it from above**: `--map file.png` (`map.rs`) showed in one glance
     what numbers didn't. Check it after any generator change.
+- **Great rivers are a second, coarse drainage network, and only new worlds get
+  them.** The user asked for Mississippi-length rivers that smaller rivers can
+  flow into. A 16-block network can't trace such a catchment, so `great.rs` runs
+  `drainage::Network` with 512-block cells over the continents' broad shape.
+  - `WorldMeta::great_rivers` (set by the menu's create path, default false,
+    `SAVE_FORMAT` 12) picks `TerrainGenerator::with_great_rivers`. Classic
+    worlds generate exactly what they did; most tests still use the classic
+    `new`, so test great-layout behaviour explicitly.
+  - Tributaries join because the great channel counts as sea for the small
+    network, `base_level_at` gives them its water level, the valley is cut
+    into `natural_height`, and routing leans toward the river (`GREAT_PULL`;
+    without it streams ran alongside on the flat floor).
+  - **The valley needs noise**: a clean distance-based profile looked like a
+    motorway cutting on the map.
+  - Fixed on the way: `accumulation` set before `length` let a second thread
+    read an unset length and panic. Set the flag other threads check last.
+  - Not done: oxbows and deltas at great-river scale, great rivers in the
+    World Options screen as a choice, and no look at them from inside the game.
 

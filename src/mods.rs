@@ -611,6 +611,7 @@ pub fn create_world_with_mods(
     };
     let (slug, mut meta) = store.create_world(name, seed, mode)?;
     meta.mod_storage = storage;
+    meta.great_rivers = true;
     meta.mods = mods;
     meta.branch_of = branch;
     // Which namespace each chosen mod runs under here (the conflict manager).
@@ -779,6 +780,7 @@ mod tests {
         env.install("alpha");
         env.install("beta");
         let (slug, meta) = env.create("W", &ModSetup::Instance(names(&["beta", "alpha"])));
+        assert!(meta.great_rivers, "a world made from the menu should have the great-rivers layout");
         assert_eq!(meta.mod_storage, ModStorage::Instance);
         assert_eq!(env.resolve(&slug).unwrap(), names(&["alpha", "beta"]), "load order is by folder");
         assert!(!env.store.world_mods_dir(&slug).exists(), "nothing is copied into an instance world");
