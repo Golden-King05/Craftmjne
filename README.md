@@ -687,9 +687,11 @@ they were, with air above.)
   and how far the river has run, up to 16 blocks across. Banks slope up from the
   water, and where the land stands well above, the river runs in a real valley
   (steeper in mountains).
-- **Oxbow lakes.** On flat lowland stretches a river has sometimes left an old
-  loop behind: a still crescent of water beside it, its two arms silted up into
-  mud, showing where it used to flow. `/locate feature oxbow` finds one.
+- **Oxbow lakes.** On flat lowland a river has sometimes cut off a bend. The
+  old course leaves the river, swings round a loop and comes back a little
+  further down, as wide as the river it came from. Still water is left in the
+  far side; the two arms back to the river have silted up into mud, sunk a block
+  below the banks. `/locate feature oxbow` finds one.
 - **Marshes, alpha plains and salt seas.** Where a river runs into a
   depression that overflows, its low ground becomes a marsh (flat mud
   dotted with shallow pools, with the river winding through and on), or in
@@ -923,7 +925,8 @@ cargo run --release -- --seed 7 --map map.png
 ```
 
 draws the world from above and exits: land in shaded grey (lighter is higher),
-rivers and streams bright blue, the sea and other still water dark blue. One
+rivers and streams bright blue, the sea and other still water dark blue, mud
+(marshes, old river courses) brown and salt flats white. One
 pixel is one block, north is up. `--map-size 2048` sets the width in blocks
 (default 1024, 64 to 8192) and `--map-at X,Z` the centre. It draws the
 generator's terrain for that seed, not a save's explored chunks or edits.

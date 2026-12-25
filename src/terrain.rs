@@ -268,16 +268,20 @@ const BANK_SLOPE: f64 = 0.5;
 /// Size of a marsh's pools and how much of the noise field is water: a few
 /// pools a dozen blocks across, not a speckle of one-block dots.
 const MARSH_POOL_SCALE: f64 = 0.045;
-const MARSH_POOL_ABOVE: f64 = 0.2;
-/// Oxbow lakes: a loop of river the current has cut off, left as a crescent
-/// of still water beside it. How often a flat lowland stretch of a real river
-/// has one, the radius of the loop, and how far round it goes (radians each
-/// side of straight away from the river). The last part of each arm has
-/// silted up into mud.
-const OXBOW_CHANCE: f32 = 0.15;
-const OXBOW_RADIUS: (f64, f64) = (11.0, 18.0);
-const OXBOW_SWEEP: f64 = 2.0;
-const OXBOW_WET: f64 = 0.74;
+const MARSH_POOL_ABOVE: f64 = 0.28;
+/// Oxbow lakes: a bend the river has cut off. The old course leaves the
+/// river, loops out and comes back a little further down; water stays in the
+/// far side of the loop and the two ends have silted up into mud. How often a
+/// flat lowland stretch of a real river has one, the loop's radius as a
+/// multiple of the river's half-width (within a range), how far round the loop
+/// goes (radians each side), and how much of each end is mud.
+const OXBOW_CHANCE: f32 = 0.6;
+const OXBOW_RADIUS_PER_WIDTH: f64 = 5.0;
+const OXBOW_RADIUS: (f64, f64) = (16.0, 25.0);
+const OXBOW_SWEEP: f64 = 2.44;
+const OXBOW_SILT: f64 = 0.24;
+/// Points along an old course: one in the river at each end, the loop between.
+const OXBOW_POINTS: usize = 13;
 /// How much a river's surface falls between drainage nodes (about 19 blocks
 /// apart): at least this on the flattest ground, and at most this away from
 /// mountains and sea cliffs.
@@ -399,33 +403,37 @@ struct RiverEnd {
     oxbow: Option<Oxbow>,
 }
 
-/// One abandoned loop: a circle's arc bulging away from the river it left.
+/// One abandoned bend, as the line its water used to run along.
 #[derive(Clone, Copy)]
 struct Oxbow {
+    course: [(f64, f64); OXBOW_POINTS],
+    /// The middle of the loop, and how far out from it the old channel reaches.
     centre: (f64, f64),
-    radius: f64,
-    /// Unit vector from the river out through the loop.
-    out: (f64, f64),
+    reach: f64,
+    /// Half-width: the river's own.
     width: f64,
     water: f64,
 }
 
 impl Oxbow {
     fn sample(&self, x: f64, z: f64) -> OxbowSample {
-        let (vx, vz) = (x - self.centre.0, z - self.centre.1);
-        // The angle round from straight out, and the nearest point of the arc.
-        let angle = (self.out.0 * vz - self.out.1 * vx).atan2(self.out.0 * vx + self.out.1 * vz);
-        let (sin, cos) = angle.clamp(-OXBOW_SWEEP, OXBOW_SWEEP).sin_cos();
-        let near = (self.out.0 * cos - self.out.1 * sin, self.out.1 * cos + self.out.0 * sin);
-        let distance = ((vx - near.0 * self.radius).powi(2) + (vz - near.1 * self.radius).powi(2)).sqrt();
-        let along = (angle.abs() / OXBOW_SWEEP).min(1.0);
+        let mut nearest = (f64::INFINITY, 0.0);
+        for (i, pair) in self.course.windows(2).enumerate() {
+            let ((ax, az), (bx, bz)) = (pair[0], pair[1]);
+            let (sx, sz) = (bx - ax, bz - az);
+            let t = (((x - ax) * sx + (z - az) * sz) / (sx * sx + sz * sz).max(1e-9)).clamp(0.0, 1.0);
+            let d = ((x - ax - sx * t).powi(2) + (z - az - sz * t).powi(2)).sqrt();
+            if d < nearest.0 {
+                nearest = (d, (i as f64 + t) / (OXBOW_POINTS - 1) as f64);
+            }
+        }
+        let (distance, along) = nearest;
         OxbowSample {
             distance,
-            // Narrowing toward the tips.
-            width: self.width * (1.0 - 0.5 * along.powi(4)),
+            width: self.width,
             water: self.water,
-            silted: along > OXBOW_WET,
-            within: (vx * vx + vz * vz).sqrt() <= self.radius + self.width,
+            silted: !(OXBOW_SILT..=1.0 - OXBOW_SILT).contains(&along),
+            within: ((x - self.centre.0).powi(2) + (z - self.centre.1).powi(2)).sqrt() <= self.reach,
         }
     }
 }
@@ -733,6 +741,7 @@ pub struct TerrainGenerator {
     /// chunk coordinate - see this module's own doc comment.
     drainage: crate::drainage::Network,
     /// Each pit's wetland (or `None` if no river reaches it), computed once.
+    oxbows: Mutex<HashMap<crate::drainage::Cell, Option<Oxbow>>>,
     wetlands: Mutex<HashMap<crate::drainage::Cell, Option<Arc<Wetland>>>>,
 }
 
@@ -791,6 +800,7 @@ impl TerrainGenerator {
             climate: biome::ClimateMaps::for_seed(seed),
             drainage: crate::drainage::Network::new(seed),
             wetlands: Mutex::new(HashMap::new()),
+            oxbows: Mutex::new(HashMap::new()),
         }
     }
 
@@ -999,7 +1009,12 @@ impl TerrainGenerator {
                         self.river_incision(x, z),
                     )
                 };
-                let oxbow = self.oxbow_at(cell, pos, water, half_width);
+                // Asked again by every chunk nearby, and not cheap.
+                let known = self.oxbows.lock().unwrap().get(&cell).copied();
+                let oxbow = known.unwrap_or_else(|| {
+                    let found = self.oxbow_at(cell, pos, water, half_width);
+                    *self.oxbows.lock().unwrap().entry(cell).or_insert(found)
+                });
                 RiverEnd { pos, water, half_width, depth, incision, oxbow }
             })
         };
@@ -1039,39 +1054,83 @@ impl TerrainGenerator {
         (0.5 * here.0 + 0.25 * (d.0 + u.0), 0.5 * here.1 + 0.25 * (d.1 + u.1))
     }
 
-    /// The oxbow beside the river at `cell`, if it has one: only a real river
+    /// The bend the river at `cell` has cut off, if it has: only a real river
     /// (not a stream), off the mountains, nearly level, with low flat ground
-    /// on that side for the loop to lie in.
+    /// on that side and no other water in the way.
     fn oxbow_at(&self, cell: crate::drainage::Cell, pos: (f64, f64), water: f64, half_width: f64) -> Option<Oxbow> {
         let net = &self.drainage;
-        let chance = hash2(cell.0, cell.1, self.seed ^ 0x0b0e);
+        let roll = |c: crate::drainage::Cell| hash2(c.0, c.1, self.seed ^ 0x0b0e);
+        let chance = roll(cell);
         if chance >= OXBOW_CHANCE || net.accumulation(self, cell) <= RIVER_THRESHOLD {
+            return None;
+        }
+        // One to a neighbourhood: the lowest roll wins, so loops never pile up.
+        let around = || (-4..=4).flat_map(|dz| (-4..=4).map(move |dx| (cell.0 + dx, cell.1 + dz))).filter(move |&c| c != cell);
+        if around().any(|c| roll(c) < chance && net.accumulation(self, c) > RIVER_THRESHOLD) {
             return None;
         }
         let down = net.downstream(self, cell)?;
         if water - net.water_level(self, down, WATER_LEVEL_THRESHOLD) as f64 >= 1.0 || self.mountainness(pos.0 as i32, pos.1 as i32) > 0.0 {
             return None;
         }
-        let next = net.node_pos(down);
+        // The loop is hung on the stretch the river runs along now.
+        let next = self.course_point(down);
         let (dx, dz) = (next.0 - pos.0, next.1 - pos.1);
-        let length = (dx * dx + dz * dz).sqrt().max(1e-6);
+        let length = (dx * dx + dz * dz).sqrt();
+        let radius = (half_width * OXBOW_RADIUS_PER_WIDTH).clamp(OXBOW_RADIUS.0, OXBOW_RADIUS.1);
+        if length < radius * 0.8 {
+            return None;
+        }
+        let along = (dx / length, dz / length);
         let level = water.floor();
-        let pick = hash2(cell.0, cell.1, self.seed ^ 0x0b0f) as f64;
-        let radius = lerp(OXBOW_RADIUS.0, OXBOW_RADIUS.1, pick);
+        let width = half_width.clamp(2.0, 5.0);
+        // Every other waterway near enough to be crossed by the loop.
+        let others: Vec<(bool, (f64, f64), (f64, f64))> = around()
+            .filter(|&c| self.waterway(c))
+            .map(|c| {
+                let next = net.downstream(self, c);
+                let joined = c == down || next == Some(cell);
+                (joined, self.course_point(c), self.course_point(next.unwrap_or(c)))
+            })
+            .collect();
         let first = if chance < OXBOW_CHANCE / 2.0 { 1.0 } else { -1.0 };
         [first, -first].into_iter().find_map(|side| {
-            let out = (-dz / length * side, dx / length * side);
-            // The arms end a few blocks short of the river.
-            let away = half_width + 5.0 - radius * OXBOW_SWEEP.cos();
-            let centre = (pos.0 + out.0 * away, pos.1 + out.1 * away);
-            let flat = [-1.0f64, -0.5, 0.0, 0.5, 1.0].into_iter().all(|t| {
-                let (sin, cos) = (t * OXBOW_SWEEP).sin_cos();
-                let x = centre.0 + (out.0 * cos - out.1 * sin) * radius;
-                let z = centre.1 + (out.1 * cos + out.0 * sin) * radius;
+            let out = (-along.1 * side, along.0 * side);
+            let mid = (pos.0 + dx / 2.0, pos.1 + dz / 2.0);
+            // `u` down the river, `v` out from it.
+            let at = |u: f64, v: f64| (mid.0 + along.0 * u + out.0 * v, mid.1 + along.1 * u + out.1 * v);
+            let neck = radius * 0.45;
+            let away = half_width + 1.0 - radius * OXBOW_SWEEP.cos();
+            let mut course = [at(-neck, 0.0); OXBOW_POINTS];
+            course[OXBOW_POINTS - 1] = at(neck, 0.0);
+            for (i, point) in course.iter_mut().enumerate().take(OXBOW_POINTS - 1).skip(1) {
+                let angle = -OXBOW_SWEEP + 2.0 * OXBOW_SWEEP * (i - 1) as f64 / (OXBOW_POINTS - 3) as f64;
+                *point = at(radius * angle.sin(), away + radius * angle.cos());
+            }
+            let clear = course[1..OXBOW_POINTS - 1].iter().all(|&(x, z)| {
+                let from_river = (x - mid.0) * out.0 + (z - mid.1) * out.1;
                 let height = self.natural_height(x.floor() as i32, z.floor() as i32);
-                (level - 1.0..level + 7.0).contains(&height)
+                (level - 1.0..level + 8.0).contains(&height)
+                    && others.iter().all(|&(joined, (ax, az), (bx, bz))| {
+                        // The river itself, just up and down stream, is where
+                        // the ends are meant to meet it.
+                        if joined && from_river < half_width + 6.0 {
+                            return true;
+                        }
+                        let (sx, sz) = (bx - ax, bz - az);
+                        let t = (((x - ax) * sx + (z - az) * sz) / (sx * sx + sz * sz).max(1e-9)).clamp(0.0, 1.0);
+                        ((x - ax - sx * t).powi(2) + (z - az - sz * t).powi(2)).sqrt() > width + 7.0
+                    })
             });
-            flat.then_some(Oxbow { centre, radius, out, width: (half_width * 0.8).clamp(2.0, 4.0), water: level })
+            let centre = at(0.0, away);
+            let far = at(0.0, away + radius);
+            (clear && self.wetland_near(far.0 as i32, far.1 as i32).is_none()).then_some(Oxbow {
+                course,
+                centre,
+                reach: radius + width,
+                width,
+                water: level,
+            })
         })
     }
 
@@ -1343,7 +1402,7 @@ impl TerrainGenerator {
             // Held in even where it isn't drawn (beside an old chunk), so a
             // pool just over the line can't drain into this column.
             near_river |= r.oxbow.is_some_and(|o| o.distance <= o.width + 3.0);
-            oxbow = r.oxbow.filter(|_| dry <= 0.0 && offset.abs() < 0.5 && r.distance > r.half_width + 1.0);
+            oxbow = r.oxbow.filter(|_| dry <= 0.0 && offset.abs() < 0.5 && r.distance > r.half_width);
             let water = r.water.floor();
             let half_width = r.half_width;
             // The channel and the banks right beside it: what the levee rule
@@ -1449,15 +1508,17 @@ impl TerrainGenerator {
             if o.distance <= o.width {
                 surface = Surface::Mud;
                 if o.silted {
+                    // Flush with the river's surface.
                     h = o.water;
                 } else {
                     let deep = if o.distance < o.width * 0.6 { 2.0 } else { 1.0 };
                     h = h.min(o.water - deep);
                     pond = Some(o.water as i32);
                 }
-            } else if h > o.water {
-                // Low banks, easing up to the land around.
-                h = h.min(o.water + (o.distance - o.width) * 0.8);
+            } else if h > o.water + 1.0 {
+                // The old channel's banks: a block up, then easing to the
+                // land around, so its whole course can be read off the ground.
+                h = h.min(o.water + 1.0 + (o.distance - o.width - 2.0).max(0.0) * 0.6);
             }
         }
 
@@ -3613,47 +3674,58 @@ mod tests {
         assert!(falls * 100 < cells * 2, "{falls} waterfalls in {cells} river cells");
     }
 
-    /// Oxbow lakes: still crescents beside a river, cut off from it, with
-    /// muddy silted arms, and held in like any other water.
+    /// An oxbow is a bend the river left: its old course runs from the river,
+    /// round a loop and back into it, silted where it leaves, with still
+    /// water in the far side that doesn't touch the river.
     #[test]
-    fn oxbow_lakes_are_still_crescents_beside_rivers_that_hold_their_water() {
+    fn an_oxbow_lake_is_a_bend_cut_off_from_the_river_at_both_ends() {
         let reg = BlockRegistry::with_defaults();
-        let mut lakes = 0;
+        let (mut found, mut joined) = (0, 0);
         for seed in [7u32, 1234, 99] {
             let gen = TerrainGenerator::new(seed, &reg);
             let oxbows: Vec<Oxbow> = gen.river_segments(-1500, -1500, 1500, 1500).iter().filter_map(|s| s.a.oxbow).collect();
-            for o in oxbows.iter().take(6) {
-                let r = (o.radius + o.width).ceil() as i32 + 1;
+            for o in oxbows.iter().take(8) {
+                let r = o.reach.ceil() as i32 + 8;
                 let (cx, cz) = (o.centre.0.floor() as i32, o.centre.1.floor() as i32);
                 let (mut still, mut mud) = (0, 0);
                 for z in cz - r..=cz + r {
                     for x in cx - r..=cx + r {
                         let col = gen.column_profile(x, z);
-                        if !col.oxbow || col.surface != Surface::Mud {
+                        if !col.oxbow || col.surface != Surface::Mud || col.in_river {
                             continue;
                         }
                         let Some(top) = col.water_top else {
                             mud += 1;
                             continue;
                         };
-                        if col.in_river || top == SEA_LEVEL {
+                        if top == SEA_LEVEL {
                             continue;
                         }
                         still += 1;
                         for (nx, nz) in [(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)] {
                             let n = gen.column_profile(nx, nz);
                             assert!(n.water_top.is_some() || n.height >= top, "seed {seed}: oxbow water at ({x}, {z}) stands beside open air");
+                            assert!(!n.in_river, "seed {seed}: the oxbow's lake runs into a river at ({x}, {z})");
                         }
                     }
                 }
-                if still > 20 {
-                    lakes += 1;
-                    assert!(mud > 0, "seed {seed}: no silted arm on the oxbow at ({cx}, {cz})");
-                    println!("oxbow: seed {seed} at ({cx}, {cz})");
+                if still < 20 {
+                    continue;
                 }
+                found += 1;
+                assert!(mud > 10, "seed {seed}: no silted arms on the oxbow at ({cx}, {cz})");
+                // Both ends of the old course lie in the river. (Looked for
+                // within the meander's reach, which moves both alike.)
+                let ends = [o.course[0], o.course[OXBOW_POINTS - 1]];
+                joined += ends.iter().all(|&(x, z)| {
+                    let reach = MEANDER_REACH as i32 + 2;
+                    (-reach..=reach).any(|dz| (-reach..=reach).any(|dx| gen.column_profile(x as i32 + dx, z as i32 + dz).in_river))
+                }) as i32;
+                println!("oxbow: seed {seed} at ({cx}, {cz})");
             }
         }
-        assert!(lakes >= 3, "only {lakes} oxbow lakes found");
+        assert!(found >= 3, "only {found} oxbow lakes found");
+        assert_eq!(joined, found, "an oxbow's old course doesn't meet the river");
     }
 
     fn relief_by_biome(gen: &TerrainGenerator) -> (HashMap<Biome, Vec<i32>>, usize, usize) {

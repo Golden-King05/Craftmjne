@@ -4004,8 +4004,13 @@ etc.) instead of inventing a new approach:
     stream's water as the floor of a lower river's valley; `RiverSample::hold`
     replaces that with a bank easing down from each segment's own water.
   - "Dots" were plains ponds (removed) and marsh pools from high-frequency noise.
-  - Oxbows are an arc hung on a river node (`Oxbow`), sampled with the same
-    meandered point as the river, so they need no grid of their own.
+  - **An oxbow has to be visibly the river's old course.** The first version, a
+    crescent beside the river, was rejected ("looks like you drew a lake next to
+    it"). `Oxbow` is now a polyline that starts and ends *in* the channel, as
+    wide as the river, wet only in the far part, silted to mud at river level
+    with 1-block banks. It must cross no other water and be the only one for
+    cells around. Sampled with the same meandered point as the river, and
+    cached per node (`oxbows`), since every nearby chunk asks.
   - **Look at it from above**: `--map file.png` (`map.rs`) showed in one glance
     what numbers didn't. Check it after any generator change.
 

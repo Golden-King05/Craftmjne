@@ -3,15 +3,18 @@
 //! coasts and mountains at a scale no one can walk or fly.
 //!
 //! Land is grey (lighter is higher, shaded as if lit from the north-west),
-//! rivers and streams are bright blue, the sea and other still water dark blue.
+//! rivers and streams are bright blue, the sea and other still water dark blue,
+//! mud (marshes, silted old river courses) brown and salt flats white.
 //! North is up, one pixel per block.
 
 use image::{Rgb, RgbImage};
 
-use crate::terrain::TerrainGenerator;
+use crate::terrain::{Surface, TerrainGenerator};
 
 const RIVER: [u8; 3] = [40, 110, 255];
 const STILL_WATER: [u8; 3] = [20, 40, 120];
+const MUD: [u8; 3] = [120, 85, 50];
+const SALT: [u8; 3] = [245, 245, 235];
 
 /// The map of the `size` x `size` block square centred on `centre`.
 pub fn render(gen: &TerrainGenerator, centre: (i32, i32), size: u32) -> RgbImage {
@@ -22,6 +25,11 @@ pub fn render(gen: &TerrainGenerator, centre: (i32, i32), size: u32) -> RgbImage
         let column = at(x, z);
         if column.water_top.is_some() {
             return Rgb(if column.in_river { RIVER } else { STILL_WATER });
+        }
+        match column.surface {
+            Surface::Mud => return Rgb(MUD),
+            Surface::Salt => return Rgb(SALT),
+            Surface::Normal => {}
         }
         let slope = column.height - at(x.saturating_sub(1), z.saturating_sub(1)).height;
         let grey = ((60 + column.height * 2).min(200) + slope.clamp(-4, 4) * 18).clamp(0, 255) as u8;
@@ -45,7 +53,7 @@ mod tests {
             let p = map.get_pixel(x, z).0;
             match col.water_top {
                 Some(_) => assert!(p == RIVER || p == STILL_WATER, "water at ({x}, {z}) drawn as land"),
-                None => assert!(p[0] == p[1] && p[1] == p[2], "land at ({x}, {z}) drawn as water"),
+                None => assert!(p != RIVER && p != STILL_WATER, "land at ({x}, {z}) drawn as water"),
             }
         }
     }
