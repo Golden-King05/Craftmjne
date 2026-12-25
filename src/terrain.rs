@@ -154,7 +154,7 @@ const PEAK_AMPLITUDE: f64 = 110.0;
 const LOWLAND: f64 = 29.0;
 /// ...rising this much higher deep inland, so a continent's interior is
 /// upland and its rivers have somewhere to run down from.
-const UPLAND_RISE: f64 = 24.0;
+const UPLAND_RISE: f64 = 36.0;
 /// How far past `OCEAN_THRESHOLD` (in `continent_value` units) land reaches
 /// its full upland height - hundreds of blocks inland, so the rise is felt
 /// as a long gentle climb, not a step.
@@ -172,23 +172,30 @@ const HILL_AMPLITUDE: (f64, f64) = (4.0, 26.0);
 /// toward its nearest coast, so a river crossing flat ground keeps heading
 /// seaward instead of dead-ending in the first small dip, while steep
 /// ground (mountains) still routes by its own real slope.
-const SEAWARD_TILT: f64 = 750.0;
+const SEAWARD_TILT: f64 = 220.0;
+
+/// Broad valleys in the land itself, which water gathers into: feature size,
+/// and how far they rise and fall either side of the land's general slope.
+/// Because the land falls into them and toward the sea, rivers can simply
+/// follow it instead of having to dig their own way.
+const VALLEY_STEER_SCALE: f64 = 0.0022;
+const VALLEY_STEER: f64 = 16.0;
+/// How far (blocks) a river's course wanders from the line between its
+/// drainage nodes, and the size of those bends.
+const MEANDER: f64 = 9.0;
+const MEANDER_SCALE: f64 = 0.011;
 
 /// Radius (blocks) of the ring `routing_height` averages terrain over.
 const ROUTING_SMOOTHING: f64 = 40.0;
 
 /// Upstream catchment (in `drainage::CELL`-sized cells) a point needs
-/// before it counts as a river at all - below this it's hillside runoff.
-/// ~48 cells is roughly a 110-block square of land draining through one
-/// spot, which leaves about one cell in ten a river: a network you keep
-/// running into while exploring, without a stream every few steps.
-const RIVER_THRESHOLD: f32 = 48.0;
-/// The smaller catchment that makes a stream - a brook a block or two wide.
-/// Streams are part of the same drainage network, so nearly every one runs
-/// on downhill into a river (or straight to the sea). They're not drawn on
-/// mountain ranges, where every brook would be a string of waterfalls; the
-/// few that flow onto one end there.
-const STREAM_THRESHOLD: f32 = 16.0;
+/// before it's a river - below this it's a stream at most. 260 cells is
+/// roughly a 260-block square of land draining through one spot.
+const RIVER_THRESHOLD: f32 = 260.0;
+/// The smaller catchment that makes a stream - a brook a block or two wide,
+/// the upper reach of a river. Every stream is drawn all the way down, so
+/// none stops short on dry land.
+const STREAM_THRESHOLD: f32 = 110.0;
 /// The threshold every river/stream water level is computed with. One
 /// value everywhere, because `drainage::Network::water_level` memoizes per
 /// node: it's the lowest waterway threshold, so a river's surface is
@@ -200,17 +207,10 @@ const WATER_LEVEL_THRESHOLD: f32 = STREAM_THRESHOLD;
 const STREAM_HALF_WIDTH: (f64, f64) = (0.75, 1.0);
 /// How much of a river's incision a stream gets - brooks run nearly flush.
 const STREAM_INCISION: f64 = 0.25;
-/// Ponds on plains streams and small rivers: how often a node gets one,
-/// its radius range, its depth, and the biggest catchment that still does
-/// (bigger rivers just widen in their floodplain).
-const POND_CHANCE: f32 = 0.15;
-const POND_RADIUS: (f64, f64) = (3.0, 6.5);
-const POND_DEPTH: f64 = 2.5;
-const POND_MAX_ACCUMULATION: f32 = RIVER_THRESHOLD * 3.0;
 /// Catchment at which a river reaches its full width/depth. Sizes grow
 /// logarithmically between `RIVER_THRESHOLD` and this, so headwaters stay
 /// thin for a long way and only the trunk of a large basin gets wide.
-const MAX_ACCUM_FOR_FULL_SIZE: f32 = 2000.0;
+const MAX_ACCUM_FOR_FULL_SIZE: f32 = 5000.0;
 /// Half-width (blocks) of the wet channel for the smallest and largest
 /// rivers - a 2-block stream up to a ~16-block-wide lowland river.
 const RIVER_HALF_WIDTH: (f64, f64) = (1.0, 8.0);
@@ -261,7 +261,33 @@ const RIVER_DEPTH: (f64, f64) = (1.0, 5.0);
 /// The most a river's banks ever stand above its water surface - a river
 /// "dug in a little, starting to become a canyon", not a canyon yet.
 /// `0` is a flush river whose banks are level with the water.
-const MAX_INCISION: f64 = 6.0;
+const MAX_INCISION: f64 = 3.0;
+/// How steeply a dug-in river's bank rises from the water to its full
+/// height, in blocks up per block out - a slope, never a wall.
+const BANK_SLOPE: f64 = 0.5;
+/// Size of a marsh's pools and how much of the noise field is water: a few
+/// pools a dozen blocks across, not a speckle of one-block dots.
+const MARSH_POOL_SCALE: f64 = 0.045;
+const MARSH_POOL_ABOVE: f64 = 0.2;
+/// Oxbow lakes: a loop of river the current has cut off, left as a crescent
+/// of still water beside it. How often a flat lowland stretch of a real river
+/// has one, the radius of the loop, and how far round it goes (radians each
+/// side of straight away from the river). The last part of each arm has
+/// silted up into mud.
+const OXBOW_CHANCE: f32 = 0.15;
+const OXBOW_RADIUS: (f64, f64) = (11.0, 18.0);
+const OXBOW_SWEEP: f64 = 2.0;
+const OXBOW_WET: f64 = 0.74;
+/// How much a river's surface falls between drainage nodes (about 19 blocks
+/// apart): at least this on the flattest ground, and at most this away from
+/// mountains and sea cliffs.
+const LEAST_FALL: f64 = 0.05;
+const STEEPEST_FALL: f64 = 2.0;
+/// How often a drainage node is a ledge a waterfall can stay on.
+const LEDGE_CHANCE: f32 = 0.02;
+/// How far past a river's edge the ground is held at its water's height
+/// before a lower valley may start cutting down (`RiverSample::hold`).
+const HOLD_BANK: f64 = 3.0;
 /// Feature size of the river-character noise deciding how incised a river
 /// is - large, so one stretch of river keeps a consistent character for a
 /// long way instead of flipping between flush and dug-in every few blocks.
@@ -286,6 +312,8 @@ const VALLEY_SHOULDER: f64 = 6.0;
 /// Furthest a river can shape the terrain from its centerline: the widest
 /// channel, floodplain and valley side.
 const RIVER_REACH: f64 = 8.0 + 7.0 + MAX_VALLEY_REACH;
+/// The furthest meandering moves a column's sampling point.
+const MEANDER_REACH: f64 = MEANDER * 1.5;
 /// A river dropping at least this many blocks between two drainage nodes
 /// does it as a waterfall rather than a run of 1-block rapids: the upper
 /// level holds for as long as the ground can contain it, then steps down
@@ -352,6 +380,12 @@ struct RiverSample {
     /// nearest would jump between them along a seam. `INFINITY` if no
     /// valley reaches this far.
     valley: f64,
+    /// How low a valley may cut here without draining a river above it: the
+    /// highest water nearby, easing down a block per block away from its
+    /// banks. Without it a low river's valley and a high stream's banks met
+    /// in a sheer wall.
+    hold: f64,
+    oxbow: Option<OxbowSample>,
 }
 
 /// One end of a `RiverSegment`: a river node and the river's size there.
@@ -362,8 +396,51 @@ struct RiverEnd {
     half_width: f64,
     depth: f64,
     incision: f64,
-    /// Radius of the pond the river widens into around this node, or `0`.
-    pond: f64,
+    oxbow: Option<Oxbow>,
+}
+
+/// One abandoned loop: a circle's arc bulging away from the river it left.
+#[derive(Clone, Copy)]
+struct Oxbow {
+    centre: (f64, f64),
+    radius: f64,
+    /// Unit vector from the river out through the loop.
+    out: (f64, f64),
+    width: f64,
+    water: f64,
+}
+
+impl Oxbow {
+    fn sample(&self, x: f64, z: f64) -> OxbowSample {
+        let (vx, vz) = (x - self.centre.0, z - self.centre.1);
+        // The angle round from straight out, and the nearest point of the arc.
+        let angle = (self.out.0 * vz - self.out.1 * vx).atan2(self.out.0 * vx + self.out.1 * vz);
+        let (sin, cos) = angle.clamp(-OXBOW_SWEEP, OXBOW_SWEEP).sin_cos();
+        let near = (self.out.0 * cos - self.out.1 * sin, self.out.1 * cos + self.out.0 * sin);
+        let distance = ((vx - near.0 * self.radius).powi(2) + (vz - near.1 * self.radius).powi(2)).sqrt();
+        let along = (angle.abs() / OXBOW_SWEEP).min(1.0);
+        OxbowSample {
+            distance,
+            // Narrowing toward the tips.
+            width: self.width * (1.0 - 0.5 * along.powi(4)),
+            water: self.water,
+            silted: along > OXBOW_WET,
+            within: (vx * vx + vz * vz).sqrt() <= self.radius + self.width,
+        }
+    }
+}
+
+/// What the nearest oxbow looks like at one column.
+#[derive(Clone, Copy)]
+struct OxbowSample {
+    /// From the middle of the old channel.
+    distance: f64,
+    width: f64,
+    water: f64,
+    /// One of the silted-up arms.
+    silted: bool,
+    /// Somewhere in the loop, for `/locate`.
+    within: bool,
 }
 
 /// A stretch of river from one drainage node to the node it drains into.
@@ -423,6 +500,8 @@ pub struct ColumnProfile {
     /// Inside a depression that became alpha plains rather than a marsh -
     /// the column's biome is `AlphaPlains` whatever its climate says.
     pub alpha_plains: bool,
+    /// In or beside an oxbow lake's loop.
+    pub oxbow: bool,
     /// The fluid level of the topmost water block: `FLUID_SOURCE`, or a
     /// flowing level where a river's surface is easing down from one block
     /// to the next (see `raw_column_with`).
@@ -641,6 +720,8 @@ pub struct TerrainGenerator {
     coast: SimplexNoise,
     /// How incised each river is - see `river_incision`.
     river_character: SimplexNoise,
+    meander: SimplexNoise,
+    valleys: SimplexNoise,
     cave_a: SimplexNoise,
     cave_b: SimplexNoise,
     /// Which *region* biome a column belongs to before altitude zones - see
@@ -703,6 +784,8 @@ impl TerrainGenerator {
             continent: SimplexNoise::new(seed ^ 0x27d4_eb2f),
             coast: SimplexNoise::new(seed ^ 0x1656_67b1),
             river_character: SimplexNoise::new(seed ^ 0xd3a2_646c),
+            meander: SimplexNoise::new(seed ^ 0x41c6_4e6d),
+            valleys: SimplexNoise::new(seed ^ 0x3c6e_f372),
             cave_a: SimplexNoise::new(seed ^ 0x85ebca6b),
             cave_b: SimplexNoise::new(seed ^ 0xc2b2ae35),
             climate: biome::ClimateMaps::for_seed(seed),
@@ -775,7 +858,14 @@ impl TerrainGenerator {
         // keep the full relief (`biome::relief_scale`).
         let relief = lerp(HILL_AMPLITUDE.0, HILL_AMPLITUDE.1, self.hilliness(wx, wz))
             * biome::relief_scale(&self.climate, wx, wz);
-        let plains = LOWLAND + UPLAND_RISE * inland + detail * relief;
+        // Broad valleys, fading in from the coast so they never sink the
+        // shore under the sea.
+        let (fx, fz) = (wx as f64 * VALLEY_STEER_SCALE, wz as f64 * VALLEY_STEER_SCALE);
+        let base = LOWLAND + UPLAND_RISE * inland;
+        // Shallower where the biome wants flat ground.
+        let rolling = 0.25 + 0.75 * biome::relief_scale(&self.climate, wx, wz);
+        let depth = VALLEY_STEER.min(base - SEA_LEVEL as f64 - 2.0) * rolling;
+        let plains = base + depth * self.valleys.fbm2(fx, fz, 2).clamp(-1.0, 1.0) + detail * relief;
         let range = self.mountainness(wx, wz);
         if range <= 0.0 {
             return plains;
@@ -883,11 +973,12 @@ impl TerrainGenerator {
         // A segment is at most a little over two cells long (a diagonal step
         // between jittered nodes), so its upstream end is within this much
         // further than the reach.
-        let margin = RIVER_REACH as i32 + 2 * CELL;
+        let margin = (RIVER_REACH + MEANDER_REACH) as i32 + 2 * CELL;
         let mut ends: HashMap<crate::drainage::Cell, RiverEnd> = HashMap::new();
         let mut end = |cell: crate::drainage::Cell| {
             *ends.entry(cell).or_insert_with(|| {
                 let (x, z) = net.node_pos(cell);
+                let pos = self.course_point(cell);
                 let accumulation = net.accumulation(self, cell);
                 let water = net.water_level(self, cell, WATER_LEVEL_THRESHOLD) as f64;
                 let (half_width, depth, incision) = if accumulation <= RIVER_THRESHOLD {
@@ -908,19 +999,8 @@ impl TerrainGenerator {
                         self.river_incision(x, z),
                     )
                 };
-                // A pond, on a plains stream or small river where it's
-                // nearly level - so its surface can be flat.
-                let pond = if accumulation < POND_MAX_ACCUMULATION
-                    && hash2(cell.0, cell.1, self.seed ^ 0x90d5) < POND_CHANCE
-                    && biome::region_biome_at(&self.climate, x as i32, z as i32) == Biome::Plains
-                    && net.downstream(self, cell).is_some_and(|d| {
-                        water - (net.water_level(self, d, WATER_LEVEL_THRESHOLD) as f64) < 1.0
-                    }) {
-                    lerp(POND_RADIUS.0, POND_RADIUS.1, hash2(cell.0, cell.1, self.seed ^ 0x90d6) as f64)
-                } else {
-                    0.0
-                };
-                RiverEnd { pos: (x, z), water, half_width, depth, incision, pond }
+                let oxbow = self.oxbow_at(cell, pos, water, half_width);
+                RiverEnd { pos, water, half_width, depth, incision, oxbow }
             })
         };
         let mut segments = Vec::new();
@@ -942,19 +1022,77 @@ impl TerrainGenerator {
         segments
     }
 
-    /// Whether drainage cell `cell` is drawn as water: a river anywhere, or a
-    /// stream anywhere off the mountain ranges.
-    fn waterway(&self, cell: crate::drainage::Cell) -> bool {
-        let accumulation = self.drainage.accumulation(self, cell);
-        if accumulation > RIVER_THRESHOLD {
-            return true;
+    /// Where a river passes `cell`: its node, pulled toward the node it
+    /// drains to and its biggest tributary. Node to node alone, a course is
+    /// a staircase of straight runs and 45-degree kinks.
+    fn course_point(&self, cell: crate::drainage::Cell) -> (f64, f64) {
+        let net = &self.drainage;
+        let here = net.node_pos(cell);
+        let Some(down) = net.downstream(self, cell) else { return here };
+        let up = net
+            .donors(self, cell)
+            .map(|d| (net.accumulation(self, d), d))
+            .filter(|&(a, d)| a > STREAM_THRESHOLD && self.waterway(d))
+            .max_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, up)) = up else { return here };
+        let (d, u) = (net.node_pos(down), net.node_pos(up));
+        (0.5 * here.0 + 0.25 * (d.0 + u.0), 0.5 * here.1 + 0.25 * (d.1 + u.1))
+    }
+
+    /// The oxbow beside the river at `cell`, if it has one: only a real river
+    /// (not a stream), off the mountains, nearly level, with low flat ground
+    /// on that side for the loop to lie in.
+    fn oxbow_at(&self, cell: crate::drainage::Cell, pos: (f64, f64), water: f64, half_width: f64) -> Option<Oxbow> {
+        let net = &self.drainage;
+        let chance = hash2(cell.0, cell.1, self.seed ^ 0x0b0e);
+        if chance >= OXBOW_CHANCE || net.accumulation(self, cell) <= RIVER_THRESHOLD {
+            return None;
         }
+        let down = net.downstream(self, cell)?;
+        if water - net.water_level(self, down, WATER_LEVEL_THRESHOLD) as f64 >= 1.0 || self.mountainness(pos.0 as i32, pos.1 as i32) > 0.0 {
+            return None;
+        }
+        let next = net.node_pos(down);
+        let (dx, dz) = (next.0 - pos.0, next.1 - pos.1);
+        let length = (dx * dx + dz * dz).sqrt().max(1e-6);
+        let level = water.floor();
+        let pick = hash2(cell.0, cell.1, self.seed ^ 0x0b0f) as f64;
+        let radius = lerp(OXBOW_RADIUS.0, OXBOW_RADIUS.1, pick);
+        let first = if chance < OXBOW_CHANCE / 2.0 { 1.0 } else { -1.0 };
+        [first, -first].into_iter().find_map(|side| {
+            let out = (-dz / length * side, dx / length * side);
+            // The arms end a few blocks short of the river.
+            let away = half_width + 5.0 - radius * OXBOW_SWEEP.cos();
+            let centre = (pos.0 + out.0 * away, pos.1 + out.1 * away);
+            let flat = [-1.0f64, -0.5, 0.0, 0.5, 1.0].into_iter().all(|t| {
+                let (sin, cos) = (t * OXBOW_SWEEP).sin_cos();
+                let x = centre.0 + (out.0 * cos - out.1 * sin) * radius;
+                let z = centre.1 + (out.1 * cos + out.0 * sin) * radius;
+                let height = self.natural_height(x.floor() as i32, z.floor() as i32);
+                (level - 1.0..level + 7.0).contains(&height)
+            });
+            flat.then_some(Oxbow { centre, radius, out, width: (half_width * 0.8).clamp(2.0, 4.0), water: level })
+        })
+    }
+
+    /// Whether drainage cell `cell` is drawn as water: a river, or a stream
+    /// on its way into one. A brook that would reach the sea (or a sink) all
+    /// by itself isn't drawn. Downstream of a waterway is always one too.
+    fn waterway(&self, cell: crate::drainage::Cell) -> bool {
+        let net = &self.drainage;
+        let accumulation = net.accumulation(self, cell);
         if accumulation <= STREAM_THRESHOLD {
             return false;
         }
-        let (x, z) = self.drainage.node_pos(cell);
-        let (x, z) = (x as i32, z as i32);
-        self.mountainness(x, z) < biome::MOUNTAIN_RANGE_THRESHOLD
+        // Accumulation grows by at least one a step, so this walk is short.
+        let mut at = cell;
+        while net.accumulation(self, at) <= RIVER_THRESHOLD {
+            match net.downstream(self, at) {
+                Some(next) => at = next,
+                None => return false,
+            }
+        }
+        true
     }
 
     /// The nearest river to `(x, z)` among `segments`, if one is within
@@ -964,17 +1102,29 @@ impl TerrainGenerator {
     /// (`WATERFALL_DROP`), the upper level only reaches columns whose ground
     /// can hold it, which is what puts a waterfall's lip at a cliff edge.
     fn river_sample(&self, wx: i32, wz: i32, natural: f64, segments: &[RiverSegment]) -> Option<RiverSample> {
-        let (px, pz) = (wx as f64 + 0.5, wz as f64 + 0.5);
+        // Meanders: the river is looked for a little to one side of where the
+        // column really is, by an amount that drifts smoothly, which bends
+        // its whole course (valley and all) into curves.
+        let (px, pz) = {
+            let (x, z) = (wx as f64 + 0.5, wz as f64 + 0.5);
+            let (sx, sz) = (x * MEANDER_SCALE, z * MEANDER_SCALE);
+            (x + MEANDER * self.meander.fbm2(sx, sz, 2), z + MEANDER * self.meander.fbm2(sx + 53.7, sz - 19.2, 2))
+        };
         let mut best: Option<RiverSample> = None;
-        // A column inside a pond is the pond, whichever stream line it
-        // happens to sit nearest - a stream flowing in would otherwise give
-        // its edge of the pond the stream's own, higher, water.
-        let mut in_pond: Option<RiverSample> = None;
         let mut valley = f64::INFINITY;
+        let mut hold = f64::NEG_INFINITY;
+        let mut oxbow: Option<OxbowSample> = None;
         // Steeper valley sides in mountains (see `VALLEY_SLOPE`), looked up
         // once a valley turns out to be in reach.
         let mut base_slope = None;
         for &RiverSegment { a, b } in segments {
+            if let Some(o) = a.oxbow {
+                let o = o.sample(px, pz);
+                hold = hold.max(o.water - (o.distance - o.width - HOLD_BANK).max(0.0));
+                if oxbow.is_none_or(|best| o.distance - o.width < best.distance - best.width) {
+                    oxbow = Some(o);
+                }
+            }
             let ((ax, az), (bx, bz)) = (a.pos, b.pos);
             let (sx, sz) = (bx - ax, bz - az);
             let len2 = sx * sx + sz * sz;
@@ -984,30 +1134,14 @@ impl TerrainGenerator {
                 continue;
             }
             let falls = a.water - b.water >= WATERFALL_DROP;
-            let mut water = if falls {
+            let water = if falls {
                 if t < 1.0 && natural >= a.water.floor() { a.water } else { b.water }
             } else {
                 lerp(a.water, b.water, t)
             };
-            let mut half_width = lerp(a.half_width, b.half_width, t);
-            let mut depth = lerp(a.depth, b.depth, t);
-            let mut slope = if falls || len2 <= 0.0 { 0.0 } else { (a.water - b.water) / (sx.abs() + sz.abs()) };
-            // A pond at either end widens the river into a round pool
-            // around that node, with that node's level as a flat surface.
-            let len = len2.sqrt();
-            let mut pond = false;
-            for (end, along) in [(a, t * len), (b, (1.0 - t) * len)] {
-                if end.pond > along {
-                    let reach = (end.pond * end.pond - along * along).sqrt();
-                    if reach > half_width {
-                        half_width = reach;
-                        water = end.water;
-                        depth = depth.max(POND_DEPTH);
-                        slope = 0.0;
-                        pond = true;
-                    }
-                }
-            }
+            let half_width = lerp(a.half_width, b.half_width, t);
+            let depth = lerp(a.depth, b.depth, t);
+            let slope = if falls || len2 <= 0.0 { 0.0 } else { (a.water - b.water) / (sx.abs() + sz.abs()) };
             let incision = lerp(a.incision, b.incision, t);
 
             // This segment's valley. Its floor is the river's banks (`water
@@ -1018,7 +1152,9 @@ impl TerrainGenerator {
             // would otherwise reach out past `MAX_VALLEY_REACH`, which makes
             // a gorge. A valley as wide as the river is deep is what lets a
             // river cross high ground without leaving a trench through it.
-            let banks = water.floor() + incision;
+            let edge = water.floor();
+            hold = hold.max(edge - (d - half_width - HOLD_BANK).max(0.0));
+            let banks = edge + incision.min((d - half_width).max(0.0) * BANK_SLOPE);
             if natural > banks {
                 let floodplain = lerp(FLOODPLAIN.0, FLOODPLAIN.1, incision / MAX_INCISION);
                 let out = (d - half_width - floodplain).max(0.0);
@@ -1028,9 +1164,6 @@ impl TerrainGenerator {
                 valley = valley.min(banks + slope * out * out / (out + VALLEY_BEND));
             }
 
-            if pond && d <= half_width && in_pond.as_ref().is_none_or(|r| r.distance > d) {
-                in_pond = Some(RiverSample { distance: d, slope, water, half_width, depth, falls, valley: f64::INFINITY });
-            }
             if best.as_ref().is_some_and(|r| r.distance <= d) {
                 continue;
             }
@@ -1045,9 +1178,11 @@ impl TerrainGenerator {
                 depth,
                 falls,
                 valley: f64::INFINITY,
+                hold: 0.0,
+                oxbow: None,
             });
         }
-        in_pond.or(best).map(|r| RiverSample { valley, ..r })
+        best.map(|r| RiverSample { valley, hold, oxbow, ..r })
     }
 
     /// How column `(wx, wz)` blends into the old chunks around it:
@@ -1094,7 +1229,7 @@ impl TerrainGenerator {
             return known.clone();
         }
         let net = &self.drainage;
-        let wetland = (net.accumulation(self, pit) > RIVER_THRESHOLD).then(|| {
+        let wetland = self.waterway(pit).then(|| {
             let ground = |c: crate::drainage::Cell| {
                 let (x, z) = net.node_pos(c);
                 self.natural_height(x as i32, z as i32)
@@ -1181,6 +1316,7 @@ impl TerrainGenerator {
                 near_wetland: false,
                 surface: Surface::Normal,
                 alpha_plains: false,
+                oxbow: false,
                 top_level: FLUID_SOURCE,
             };
         }
@@ -1200,8 +1336,14 @@ impl TerrainGenerator {
         let mut river_water = None;
         let mut top_level = FLUID_SOURCE;
         let (mut river_bank, mut near_river) = (false, false);
+        let mut oxbow = None;
 
         if let Some(r) = self.river_sample(wx, wz, natural, segments) {
+            // Not where the river itself runs, nor beside an old chunk.
+            // Held in even where it isn't drawn (beside an old chunk), so a
+            // pool just over the line can't drain into this column.
+            near_river |= r.oxbow.is_some_and(|o| o.distance <= o.width + 3.0);
+            oxbow = r.oxbow.filter(|_| dry <= 0.0 && offset.abs() < 0.5 && r.distance > r.half_width + 1.0);
             let water = r.water.floor();
             let half_width = r.half_width;
             // The channel and the banks right beside it: what the levee rule
@@ -1243,7 +1385,7 @@ impl TerrainGenerator {
                 // water. (Where it meets the water exactly, the levee rule
                 // holds the water in.)
                 if r.valley < natural {
-                    h = smooth_min(natural, r.valley, VALLEY_SHOULDER).max(water);
+                    h = smooth_min(natural, r.valley, VALLEY_SHOULDER).max(natural.min(r.hold));
                 }
                 river_bank = dry <= 0.0 && half_width >= 0.5 && r.distance <= half_width + 2.0 && h <= water + 1.0;
                 h = lerp(h, natural, dry);
@@ -1252,9 +1394,14 @@ impl TerrainGenerator {
 
         // A marsh or salt sea, where a river reaches a depression. Not
         // beside an old chunk, which knows nothing about it.
+        // Still water stands at its own level, so it only exists where the
+        // ground hasn't been moved to meet an old chunk. The levee rule is
+        // kept either way, so a pool just over the line can't drain here.
+        let untouched = dry <= 0.0 && offset.abs() < 0.5;
         let (mut surface, mut pond, mut near_wetland, mut alpha_plains) = (Surface::Normal, None, false, false);
-        if let (Some((wetland, inside)), true) = (self.wetland_near(wx, wz), dry <= 0.0) {
-            near_wetland = true;
+        let wet = self.wetland_near(wx, wz);
+        near_wetland |= wet.is_some();
+        if let (Some((wetland, inside)), true) = (wet, untouched) {
             let level = wetland.level;
             match wetland.kind {
                 WetlandKind::SaltSea if inside && natural < level => {
@@ -1267,10 +1414,13 @@ impl TerrainGenerator {
                 }
                 // The flats around its shore, crusted with salt.
                 WetlandKind::SaltSea if inside && natural < level + 2.5 => surface = Surface::Salt,
-                WetlandKind::Marsh if inside && river_water.is_none() && natural <= level + 1.5 => {
+                // Never built up more than a little: a marsh raised over low
+                // ground stood like a table above the river beside it.
+                WetlandKind::Marsh if inside && river_water.is_none() && (level - 2.0..=level + 1.5).contains(&natural) => {
                     // Flat, waterlogged ground at the water's height, with
                     // shallow pools in its lowest patches.
-                    let pools = self.terrain.fbm2(wx as f64 * 0.15, wz as f64 * 0.15, 2) > 0.1;
+                    let pools = !near_river
+                        && self.terrain.fbm2(wx as f64 * MARSH_POOL_SCALE, wz as f64 * MARSH_POOL_SCALE, 2) > MARSH_POOL_ABOVE;
                     h = if pools { level - 1.0 } else { level };
                     pond = pools.then_some(level as i32);
                     surface = Surface::Mud;
@@ -1293,6 +1443,24 @@ impl TerrainGenerator {
             }
         }
 
+        let mut by_oxbow = false;
+        if let Some(o) = oxbow {
+            by_oxbow = o.within;
+            if o.distance <= o.width {
+                surface = Surface::Mud;
+                if o.silted {
+                    h = o.water;
+                } else {
+                    let deep = if o.distance < o.width * 0.6 { 2.0 } else { 1.0 };
+                    h = h.min(o.water - deep);
+                    pond = Some(o.water as i32);
+                }
+            } else if h > o.water {
+                // Low banks, easing up to the land around.
+                h = h.min(o.water + (o.distance - o.width) * 0.8);
+            }
+        }
+
         let height = ((h + offset).floor() as i32).clamp(2, WORLD_HEIGHT - 8);
         // Blending can lift a channel's bed to its own water level; the
         // levee rule then treats it as the dry bank it now is.
@@ -1309,6 +1477,7 @@ impl TerrainGenerator {
             near_wetland,
             surface,
             alpha_plains,
+            oxbow: by_oxbow,
             top_level: if river_water.is_some() && river_water == water_top { top_level } else { FLUID_SOURCE },
         }
     }
@@ -1327,6 +1496,40 @@ impl TerrainGenerator {
         self.column_profile_in(wx, wz, &Blend::new(&[]))
     }
 
+    /// Every column of the `size` x `size` square from `(x0, z0)`, row by
+    /// row, as `column_profile` would give them - a chunk at a time (rivers
+    /// are gathered once per chunk) and on every core, for `map.rs`.
+    pub fn map_columns(&self, x0: i32, z0: i32, size: i32) -> Vec<ColumnProfile> {
+        let rows: Vec<i32> = (z0.div_euclid(CHUNK_SIZE)..=(z0 + size - 1).div_euclid(CHUNK_SIZE)).collect();
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let done: Vec<Vec<(usize, ColumnProfile)>> = std::thread::scope(|scope| {
+            let workers: Vec<_> = rows
+                .chunks(rows.len().div_ceil(threads).max(1))
+                .map(|rows| {
+                    scope.spawn(move || {
+                        let mut out = Vec::new();
+                        for &cz in rows {
+                            for cx in x0.div_euclid(CHUNK_SIZE)..=(x0 + size - 1).div_euclid(CHUNK_SIZE) {
+                                let blend = Blend::for_chunk(&[], cx, cz);
+                                for wz in (cz * CHUNK_SIZE).max(z0)..((cz + 1) * CHUNK_SIZE).min(z0 + size) {
+                                    for wx in (cx * CHUNK_SIZE).max(x0)..((cx + 1) * CHUNK_SIZE).min(x0 + size) {
+                                        let index = ((wz - z0) * size + wx - x0) as usize;
+                                        out.push((index, self.column_profile_in(wx, wz, &blend)));
+                                    }
+                                }
+                            }
+                        }
+                        out
+                    })
+                })
+                .collect();
+            workers.into_iter().map(|w| w.join().expect("a map worker panicked")).collect()
+        });
+        let mut columns: Vec<(usize, ColumnProfile)> = done.into_iter().flatten().collect();
+        columns.sort_unstable_by_key(|c| c.0);
+        columns.into_iter().map(|c| c.1).collect()
+    }
+
     /// `column_profile`, blended into the old chunks in `blend`.
     fn column_profile_in(&self, wx: i32, wz: i32, blend: &Blend) -> ColumnProfile {
         const SIDES: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
@@ -1341,7 +1544,15 @@ impl TerrainGenerator {
         // The levee rule again, for water standing above sea level in an
         // old chunk: whatever this column is, it has to hold that water in.
         for (dx, dz) in SIDES {
-            let Some(top) = blend.old_column(wx + dx, wz + dz).and_then(|c| c.water) else { continue };
+            let (nx, nz) = (wx + dx, wz + dz);
+            let Some(old) = blend.old_column(nx, nz) else { continue };
+            let Some(top) = old.water else { continue };
+            // Old land this generator would make anyway needs no holding in:
+            // water stepping down across the seam is just the river.
+            let now = *blend.current.borrow_mut().entry((nx, nz)).or_insert_with(|| self.column_profile(nx, nz));
+            if (old.ground, old.water) == (now.height, now.water_top) {
+                continue;
+            }
             if top > SEA_LEVEL && col.water_top.is_none_or(|w| w < top) && col.height < top {
                 col.height = top;
                 col.water_top = None;
@@ -2007,6 +2218,24 @@ impl crate::drainage::Landscape for TerrainGenerator {
         SEA_LEVEL as f64
     }
 
+    fn least_fall(&self) -> f64 {
+        LEAST_FALL
+    }
+
+    /// Waterfalls belong on mountain ranges and where a cliffed coast drops
+    /// into the sea; everywhere else a river takes its way down gradually.
+    fn steepest_fall(&self, x: f64, z: f64) -> f64 {
+        let (wx, wz) = (x.floor() as i32, z.floor() as i32);
+        let sea_cliff = self.coast_steepness(wx, wz) > 0.5 && self.continent_value(wx, wz) < OCEAN_THRESHOLD + 0.02;
+        // Here and there a ledge of hard rock keeps a fall where it is.
+        let ledge = hash2(wx, wz, self.seed ^ 0x1ed9) < LEDGE_CHANCE;
+        if sea_cliff || ledge || self.mountainness(wx, wz) >= biome::MOUNTAIN_RANGE_THRESHOLD {
+            f64::INFINITY
+        } else {
+            STEEPEST_FALL
+        }
+    }
+
     /// A salt sea: rare, and only a depression big enough to make a real
     /// inland sea rather than a pond.
     fn keeps_its_water(&self, x: f64, z: f64, cells: usize) -> bool {
@@ -2023,6 +2252,7 @@ impl crate::drainage::Landscape for TerrainGenerator {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Feature {
     River,
+    Oxbow,
     Ocean,
     Mountain,
     Marsh,
@@ -2030,13 +2260,14 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Feature; 5] = [Feature::River, Feature::Ocean, Feature::Mountain, Feature::Marsh, Feature::SaltSea];
+    pub const ALL: [Feature; 6] = [Feature::River, Feature::Oxbow, Feature::Ocean, Feature::Mountain, Feature::Marsh, Feature::SaltSea];
 
     /// The lowercase name a player types to refer to this feature in chat
     /// commands - the inverse of `Feature::parse`.
     pub fn name(self) -> &'static str {
         match self {
             Feature::River => "river",
+            Feature::Oxbow => "oxbow",
             Feature::Ocean => "ocean",
             Feature::Mountain => "mountain",
             Feature::Marsh => "marsh",
@@ -2059,13 +2290,19 @@ impl Feature {
             // Standing in a river's wet channel - the same channel
             // `generate` floods, not an approximation of it.
             Feature::River => gen.column_profile(wx, wz).in_river,
+            // Anywhere in the loop: the crescent itself is narrower than
+            // the steps a search takes.
+            Feature::Oxbow => gen.column_profile(wx, wz).oxbow,
             Feature::Ocean => gen.surface_height(wx, wz) < SEA_LEVEL,
             // The landform, not the biome on top of it: anywhere inside a
             // real range (`mountainness`), whatever altitude zone this
             // particular column falls in. `/locate biome mountain` is the
             // one that finds the desolate peaks.
             Feature::Mountain => gen.mountainness(wx, wz) >= biome::MOUNTAIN_RANGE_THRESHOLD,
-            Feature::Marsh => gen.column_profile(wx, wz).surface == Surface::Mud,
+            Feature::Marsh => {
+                let col = gen.column_profile(wx, wz);
+                col.surface == Surface::Mud && !col.oxbow
+            }
             Feature::SaltSea => {
                 let col = gen.column_profile(wx, wz);
                 col.surface == Surface::Salt && col.water_top.is_some()
@@ -2398,14 +2635,18 @@ mod tests {
                 for x in 1..WINDOW - 1 {
                     let col = p[(x + WINDOW * z) as usize];
                     let (true, Some(top)) = (col.in_river, col.water_top) else { continue };
-                    for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    // Six blocks out: banks slope up to their height.
+                    for (dx, dz) in [(6, 0), (-6, 0), (0, 6), (0, -6)] {
+                        if !(0..WINDOW).contains(&(x + dx)) || !(0..WINDOW).contains(&(z + dz)) {
+                            continue;
+                        }
                         let n = p[(x + dx + WINDOW * (z + dz)) as usize];
                         if n.water_top.is_some() {
                             continue;
                         }
                         match n.height - top {
-                            0 => flush += 1,
-                            3.. => dug_in += 1,
+                            ..=0 => flush += 1,
+                            2.. => dug_in += 1,
                             _ => {}
                         }
                     }
@@ -2725,7 +2966,11 @@ mod tests {
         let (cx, cz) = upland_river_chunk(&gen);
         let neighbour = (cx + 1, cz);
         let same = OldChunk { coord: neighbour, columns: gen.generate(neighbour.0, neighbour.1).columns };
-        assert!(gen.generate_beside(cx, cz, &[same]).blocks == gen.generate(cx, cz).blocks);
+        let (a, b) = (gen.generate_beside(cx, cz, &[same]).blocks, gen.generate(cx, cz).blocks);
+        // Except leaves and the twigs under them: a tree standing in old
+        // land isn't drawn again, so its overhang into the new chunk isn't.
+        let tree = [reg.id("leaves"), reg.id("twig")];
+        assert!(a.iter().zip(&b).all(|(&a, &b)| a == b || (a == AIR && tree.contains(&b))));
     }
 
     #[test]
@@ -3035,7 +3280,7 @@ mod tests {
                     );
                 }
             }
-            assert!(rivers > 300, "seed {seed}: only {rivers} river cells sampled");
+            assert!(rivers > 50, "seed {seed}: only {rivers} river cells sampled");
         }
     }
 
@@ -3316,93 +3561,101 @@ mod tests {
         assert!(share < 0.01, "{walls} of {valley} valley columns ({:.1}%) are sheer trench walls", share * 100.0);
     }
 
-    /// Streams are drawn below river size so plains and forest have brooks,
-    /// and they're part of the drainage network: nearly every one runs on
-    /// into a river or straight to the sea rather than ending in the ground.
+    /// A stream is only drawn on its way into a river: none reaches the sea,
+    /// or sinks into the ground, on its own.
     #[test]
-    fn streams_run_on_into_rivers_or_the_sea() {
+    fn every_stream_runs_on_into_a_river() {
         let reg = BlockRegistry::with_defaults();
-        let (mut streams, mut sinks) = (0, 0);
+        let mut streams = 0;
         for seed in [7u32, 42, 1337] {
             let gen = TerrainGenerator::new(seed, &reg);
             let net = &gen.drainage;
             for cz in -80..80 {
                 for cx in -80..80 {
-                    let cell = (cx, cz);
-                    if !gen.waterway(cell) || net.accumulation(&gen, cell) > RIVER_THRESHOLD {
+                    let mut at = (cx, cz);
+                    if !gen.waterway(at) || net.accumulation(&gen, at) > RIVER_THRESHOLD {
                         continue;
                     }
                     streams += 1;
-                    let mut c = cell;
-                    for _ in 0..500 {
-                        match net.downstream(&gen, c) {
-                            None => break,
-                            Some(d) if net.accumulation(&gen, d) > RIVER_THRESHOLD => break,
-                            Some(d) if !gen.waterway(d) => {
-                                sinks += 1;
-                                break;
-                            }
-                            Some(d) => c = d,
+                    while net.accumulation(&gen, at) <= RIVER_THRESHOLD {
+                        at = net.downstream(&gen, at).unwrap_or_else(|| panic!("seed {seed}: the stream at ({cx}, {cz}) never reaches a river"));
+                        assert!(gen.waterway(at), "seed {seed}: a gap in the stream at {at:?}");
+                    }
+                }
+            }
+        }
+        assert!(streams > 100, "only {streams} streams to check");
+    }
+
+    /// Rivers come down with the land, a little at a time, so a waterfall is
+    /// something worth finding rather than something round every bend.
+    #[test]
+    fn waterfalls_are_rare() {
+        let reg = BlockRegistry::with_defaults();
+        let (mut cells, mut falls) = (0, 0);
+        for seed in [7u32, 1234] {
+            let gen = TerrainGenerator::new(seed, &reg);
+            let net = &gen.drainage;
+            for cz in -128..128 {
+                for cx in -128..128 {
+                    let at = (cx, cz);
+                    if !gen.waterway(at) {
+                        continue;
+                    }
+                    cells += 1;
+                    let Some(down) = net.downstream(&gen, at) else { continue };
+                    let drop = net.water_level(&gen, at, WATER_LEVEL_THRESHOLD) - net.water_level(&gen, down, WATER_LEVEL_THRESHOLD);
+                    falls += (drop >= WATERFALL_DROP as f32) as i32;
+                }
+            }
+        }
+        assert!(cells > 500, "only {cells} river cells");
+        assert!(falls * 100 < cells * 2, "{falls} waterfalls in {cells} river cells");
+    }
+
+    /// Oxbow lakes: still crescents beside a river, cut off from it, with
+    /// muddy silted arms, and held in like any other water.
+    #[test]
+    fn oxbow_lakes_are_still_crescents_beside_rivers_that_hold_their_water() {
+        let reg = BlockRegistry::with_defaults();
+        let mut lakes = 0;
+        for seed in [7u32, 1234, 99] {
+            let gen = TerrainGenerator::new(seed, &reg);
+            let oxbows: Vec<Oxbow> = gen.river_segments(-1500, -1500, 1500, 1500).iter().filter_map(|s| s.a.oxbow).collect();
+            for o in oxbows.iter().take(6) {
+                let r = (o.radius + o.width).ceil() as i32 + 1;
+                let (cx, cz) = (o.centre.0.floor() as i32, o.centre.1.floor() as i32);
+                let (mut still, mut mud) = (0, 0);
+                for z in cz - r..=cz + r {
+                    for x in cx - r..=cx + r {
+                        let col = gen.column_profile(x, z);
+                        if !col.oxbow || col.surface != Surface::Mud {
+                            continue;
+                        }
+                        let Some(top) = col.water_top else {
+                            mud += 1;
+                            continue;
+                        };
+                        if col.in_river || top == SEA_LEVEL {
+                            continue;
+                        }
+                        still += 1;
+                        for (nx, nz) in [(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)] {
+                            let n = gen.column_profile(nx, nz);
+                            assert!(n.water_top.is_some() || n.height >= top, "seed {seed}: oxbow water at ({x}, {z}) stands beside open air");
                         }
                     }
                 }
-            }
-        }
-        assert!(streams > 1000, "only {streams} streams - they should be common");
-        assert!(
-            (sinks as f64) < streams as f64 * 0.015,
-            "{sinks} of {streams} streams end in the ground instead of reaching a river or the sea"
-        );
-    }
-
-    /// Ponds on plains streams: round pools at their node's water level,
-    /// flat, and held in like any other water standing above sea level.
-    #[test]
-    fn ponds_are_flat_pools_on_plains_streams_and_hold_their_water() {
-        let reg = BlockRegistry::with_defaults();
-        let gen = TerrainGenerator::new(7, &reg);
-        let ponds: Vec<RiverEnd> = gen
-            .river_segments(-1500, -1500, 1500, 1500)
-            .into_iter()
-            .map(|s| s.a)
-            .filter(|a| a.pond > 0.0)
-            .collect();
-        assert!(ponds.len() >= 20, "only {} ponds found", ponds.len());
-        let mut checked = 0;
-        for pond in ponds.iter().take(25) {
-            let (px, pz) = (pond.pos.0.floor() as i32, pond.pos.1.floor() as i32);
-            assert_eq!(gen.biome_at(px, pz), Biome::Plains, "a pond outside the plains at ({px}, {pz})");
-            let r = pond.pond.ceil() as i32;
-            for dz in -r..=r {
-                for dx in -r..=r {
-                    let (x, z) = (px + dx, pz + dz);
-                    // Measured from the column's centre to the pond's.
-                    let d = ((x as f64 + 0.5 - pond.pos.0).powi(2) + (z as f64 + 0.5 - pond.pos.1).powi(2)).sqrt();
-                    if d > pond.pond - 0.5 {
-                        continue;
-                    }
-                    let col = gen.column_profile(x, z);
-                    let Some(top) = col.water_top else { panic!("dry ground inside a pond at ({x}, {z})") };
-                    if top == SEA_LEVEL {
-                        continue; // a pond at sea level, where the sea's own rules hold it
-                    }
-                    assert_eq!(top, pond.water.floor() as i32, "a pond's surface isn't flat at ({x}, {z})");
-                    for (nx, nz) in [(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)] {
-                        let n = gen.column_profile(nx, nz);
-                        assert!(
-                            n.water_top.is_some() || n.height >= top,
-                            "pond water at ({x}, {z}) stands beside open air at ({nx}, {nz})"
-                        );
-                    }
-                    checked += 1;
+                if still > 20 {
+                    lakes += 1;
+                    assert!(mud > 0, "seed {seed}: no silted arm on the oxbow at ({cx}, {cz})");
+                    println!("oxbow: seed {seed} at ({cx}, {cz})");
                 }
             }
         }
-        assert!(checked > 200, "only {checked} pond columns checked");
+        assert!(lakes >= 3, "only {lakes} oxbow lakes found");
     }
 
-    /// The roughness of land away from mountains, cliffs and rivers, by
-    /// biome: the height range over a 24-block square around each sample.
     fn relief_by_biome(gen: &TerrainGenerator) -> (HashMap<Biome, Vec<i32>>, usize, usize) {
         let (mut relief, mut basins, mut patches): (HashMap<Biome, Vec<i32>>, usize, usize) = (HashMap::new(), 0, 0);
         for i in 0..120 {
@@ -3450,7 +3703,9 @@ mod tests {
             let forest = median(relief.get_mut(&Biome::Forest).unwrap());
             let alpha = median(relief.get_mut(&Biome::AlphaPlains).unwrap());
             assert!(plains <= 4, "seed {seed}: plains aren't flat (median relief {plains})");
-            assert!(plains < forest && forest <= alpha, "seed {seed}: relief plains {plains}, forest {forest}, alpha {alpha}");
+            // A couple of blocks either way between forest and alpha is the
+            // general slope of the land toward the sea, which both sit on.
+            assert!(plains < forest && forest <= alpha + 2, "seed {seed}: relief plains {plains}, forest {forest}, alpha {alpha}");
         }
         assert!(basins > 0 && patches > 0, "alpha plains from basins: {basins}, from patches: {patches}");
     }
@@ -3729,5 +3984,74 @@ mod tests {
         }
         assert!(found >= 20, "rivers found: {found}");
         assert!(shown * 3 >= found * 2, "{shown} of {found} river squares are wet at stride 8");
+    }
+}
+
+#[cfg(test)]
+mod river_probe {
+    use super::*;
+    #[test]
+    #[ignore]
+    fn probe() {
+        let out = std::env::var("PROBE_OUT").unwrap();
+        for seed in [7u32, 1234, 99] {
+            let gen = TerrainGenerator::new(seed, &BlockRegistry::with_defaults());
+            let n = 1024i32;
+            let (x0, z0) = (-512, -512);
+            let prof = gen.map_columns(x0, z0, n);
+            let at = |x: i32, z: i32| prof[(z * n + x) as usize];
+            let (mut land, mut river, mut sunk) = (0u32, 0u32, [0u32; 6]);
+            let mut dry_dips = 0u32;
+            for z in 0..n {
+                for x in 0..n {
+                    let c = at(x, z);
+                    if c.water_top.is_none_or(|_| c.in_river) { land += 1; }
+                    if c.in_river {
+                        river += 1;
+                        // How far the water sits below the land 6 blocks out.
+                        if x > 8 && z > 8 && x < n - 8 && z < n - 8 {
+                            let w = c.water_top.unwrap();
+                            let around = [(-6, 0), (6, 0), (0, -6), (0, 6)].iter().map(|&(dx, dz)| at(x + dx, z + dz)).filter(|o| o.water_top.is_none()).map(|o| o.height - w).max();
+                            if let Some(d) = around {
+                                sunk[match d { i32::MIN..=0 => 0, 1 => 1, 2 => 2, 3..=4 => 3, 5..=8 => 4, _ => 5 }] += 1;
+                            }
+                        }
+                    }
+                    // A dry hollow 2+ deep beside a river: lower than the ground 8 blocks either side.
+                    if c.water_top.is_none() && c.near_river && x > 8 && x < n - 8 && z > 8 && z < n - 8 {
+                        let h = c.height;
+                        if (at(x - 8, z).height - h >= 2 && at(x + 8, z).height - h >= 2) || (at(x, z - 8).height - h >= 2 && at(x, z + 8).height - h >= 2) { dry_dips += 1; }
+                    }
+                }
+            }
+            crate::map::render(&gen, (0, 0), n as u32).save(format!("{out}/rivers_{seed}.png")).unwrap();
+            // Waterway lengths: from every head, how far downstream it goes and how it ends.
+            let net = &gen.drainage;
+            let (mut heads, mut rivers, mut lens, mut ends) = (0, 0, Vec::new(), HashMap::<&str, u32>::new());
+            for cz in -32..32 {
+                for cx in -32..32 {
+                    let c = (cx, cz);
+                    if !gen.waterway(c) || net.donors(&gen, c).any(|d| gen.waterway(d)) { continue; }
+                    heads += 1;
+                    let (mut cur, mut len) = (c, 1);
+                    let end = loop {
+                        match net.downstream(&gen, cur) {
+                            Some(d) if gen.waterway(d) && len < 2000 => { cur = d; len += 1; }
+                            Some(_) => break "stops on land",
+                            None => {
+                                let (x, z) = net.node_pos(cur);
+                                break if crate::drainage::Landscape::is_sea(&gen, x, z) { "sea" } else { "sink" };
+                            }
+                        }
+                    };
+                    if net.accumulation(&gen, cur) > RIVER_THRESHOLD { rivers += 1; }
+                    *ends.entry(end).or_default() += 1;
+                    lens.push(len * 16);
+                }
+            }
+            lens.sort();
+            println!("seed {seed}: river columns {:.1}% of land; heads {heads} ({rivers} reach river size); length p50 {} p90 {}; ends {ends:?}", 100.0 * river as f64 / land as f64, lens.get(lens.len() / 2).unwrap_or(&0), lens.get(lens.len() * 9 / 10).unwrap_or(&0));
+            println!("  land above water 6 blocks out [<=0,1,2,3-4,5-8,9+]: {sunk:?}; dry dips beside rivers: {dry_dips}");
+        }
     }
 }

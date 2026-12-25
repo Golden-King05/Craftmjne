@@ -657,7 +657,7 @@ they were, with air above.)
 - **Land biomes.** Every land column has a *region* biome from the
   climate:
   - **`plains`** - wide, mostly flat grassland with the odd tree, streams
-    running through it to the rivers, and ponds along them.
+    running through it to the rivers.
   - **`forest`** - where it's humid: dense trees and gently rolling land
     (steeper where it meets a mountain range). The place to go for wood.
   - **`snow`** - where it's cold.
@@ -667,38 +667,29 @@ they were, with air above.)
 
   How rough the land is follows the biome and eases across each border, so
   the terrain never steps where the biome changes.
-- **Streams and ponds.** Below river size, smaller waterways a block or
-  two wide drain the land everywhere off the mountain ranges, joining the
-  same network, so nearly every stream runs on into a river (or straight
-  to the sea). On plains streams, some spots widen into round ponds.
+- **Streams.** The upper reaches of a river are a brook a block or two wide.
+  A stream is only drawn if it goes on to join a river, so none runs to the sea
+  by itself.
 - **Biomes, layered by altitude.** On a mountain
   range, `biome::ALTITUDE_ZONES` replaces
   it by height: the foot of a range keeps its region biome, and from height
   135 up it becomes the desolate `mountain` biome (bare rock and scree,
   snow caps from 165). Adding a band between them later (spruce on the lower
   slopes) is one more table entry.
-- **Rivers.** Water is routed downhill over one unbounded drainage network
-  (`drainage.rs`, a 16-block grid that covers the whole world and is
-  computed lazily as you explore), and wherever enough of it gathers a river
-  forms with its own water surface. Rivers start in the uplands *above* sea
-  level and only ever end at the open ocean. A hollow that would trap the
-  water fills and spills over its lowest rim, with the river cutting
-  through, and the small ponds dotting the plains are just ponds: a river
-  may pass through one but never stops there. Rivers flow on,
-  easing down a block at a time with flowing water (the fluid sim's own
-  levels, so the surface slopes in eighths of a block rather than stepping
-  a whole one). Their
-  size depends on how much land drains into them *and* how far they've
-  run: a short stream stays a couple of blocks wide, and only a river that
-  has come a long way (over a kilometre, for some) grows to 16 blocks
-  across. How far a river has cut below its banks varies
-  along its length. Some run flush with the ground beside them; others sit
-  a few blocks down, the start of a canyon. Where a river runs well below
-  the land around it, it runs in a real valley: a floodplain beside the
-  water, then sides climbing back to the land at a slope (gentle in the
-  lowlands, V-shaped and steep in mountains), reaching up to about 50
-  blocks out, and steepening into a gorge only where the land towers over
-  the river. Where two rivers' valleys overlap they merge smoothly.
+- **Rivers.** The land itself falls toward the sea through broad valleys, and
+  water is routed down it over one unbounded drainage network (`drainage.rs`, a
+  16-block grid computed lazily as you explore). Where enough gathers, a river
+  forms; there are only a few, fed by tributaries, winding rather than running
+  straight. Their surfaces come down with the land a little at a time, using
+  the fluid sim's own flowing levels, so they visibly run downhill. Rivers only
+  end at the open ocean (or a salt sea). A hollow that would trap the water
+  fills and spills over its lowest rim. Size depends on how much land drains in
+  and how far the river has run, up to 16 blocks across. Banks slope up from the
+  water, and where the land stands well above, the river runs in a real valley
+  (steeper in mountains).
+- **Oxbow lakes.** On flat lowland stretches a river has sometimes left an old
+  loop behind: a still crescent of water beside it, its two arms silted up into
+  mud, showing where it used to flow. `/locate feature oxbow` finds one.
 - **Marshes, alpha plains and salt seas.** Where a river runs into a
   depression that overflows, its low ground becomes a marsh (flat mud
   dotted with shallow pools, with the river winding through and on), or in
@@ -707,13 +698,11 @@ they were, with air above.)
   makes a salt sea: a lake on a salt bed ringed by salt flats, where the
   rivers feeding it end. `/locate feature marsh` and `/locate feature
   salt_sea` find them.
-- **Waterfalls.** Where a river drops 3 or more blocks between two points
-  of the network, it holds its level for as long as the ground can contain
-  it, then falls. Inland, that's a waterfall down a step in the valley. At
-  a cliff coast it's a waterfall off the cliff edge into the sea (the
-  tallest found so far is 28 blocks). The curtain is real water: falling
-  water under a flowing top cell, the same thing the fluid sim makes under
-  a ledge. In freezing biomes it's frozen solid.
+- **Waterfalls** are rare. Big drops are spread along the river so it
+  descends gradually; a fall only stays in a mountain range, off a sea cliff,
+  or on the odd ledge of hard rock. Then it holds its level for as long as the
+  ground can contain it and falls as a curtain of real falling water (frozen
+  solid in freezing biomes).
 
 ## The training dummy, entities and the player model
 
@@ -824,7 +813,7 @@ mainly as a place to type `/`-prefixed commands.
   for `plains`/`forest`/`alpha_plains`/`snow`/`mountain` (the last being a
   range's desolate upper slopes - see "World generation") and the seas `warm_sea`/`temperate_sea`/
   `cold_sea`/`icebergs`; `feature` searches for
-  `river`/`ocean`/`mountain` against the generator's real terrain (the
+  `river`/`oxbow`/`ocean`/`mountain`/`marsh`/`salt_sea` against the generator's real terrain (the
   same checks worldgen itself uses, not a second guess at what they mean -
   `feature mountain` finds the range itself, `biome mountain` its peaks);
   `structure` is reserved for when this game actually generates
@@ -926,6 +915,18 @@ A shader file is JSON in any `shaders/` folder; the format is in
 Later layers win value by value. A top half (tall grass) follows its bottom half unless it
 is given its own. Limits of block colouring: blocks drawn by a pack model aren't affected,
 nor are icons; biomes are the region's (mountains and seas have no separate entry).
+
+## The world map
+
+```
+cargo run --release -- --seed 7 --map map.png
+```
+
+draws the world from above and exits: land in shaded grey (lighter is higher),
+rivers and streams bright blue, the sea and other still water dark blue. One
+pixel is one block, north is up. `--map-size 2048` sets the width in blocks
+(default 1024, 64 to 8192) and `--map-at X,Z` the centre. It draws the
+generator's terrain for that seed, not a save's explored chunks or edits.
 
 ## Far terrain
 
@@ -1090,6 +1091,7 @@ src/
 ├── blocks.rs    # BlockRegistry: loads blocks/*.json -> compiled flat lookup Tables
 ├── atlas.rs     # Painters resource: procedural tiles + optional textures/blocks/*.png -> RGBA atlas
 ├── icons.rs     # bakes isometric ItemModel::Default inventory icons from the atlas
+├── map.rs       # the --map picture of a world from above
 ├── terrain.rs   # TerrainGenerator: heightmap, oceans, rivers, biomes, caves, ores, trees
 ├── snapshot.rs  # saves each generated chunk once so later generator changes never alter it
 ├── drainage.rs  # unbounded, lazily memoized drainage network rivers are routed over

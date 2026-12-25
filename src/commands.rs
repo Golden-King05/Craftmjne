@@ -242,7 +242,7 @@ fn locate_handler(args: &[&str], ctx: &mut CommandContext) -> CommandOutcome {
                 let valid: Vec<&str> = Feature::ALL.iter().map(|f| f.name()).collect();
                 return CommandOutcome::Usage(crate::lang::tr_args("Unknown feature {name}. Try: {list}", &[("name", &format!("{name:?}")), ("list", &valid.join(", "))]));
             };
-            let is_water = matches!(feature, Feature::Ocean | Feature::River);
+            let is_water = matches!(feature, Feature::Ocean | Feature::River | Feature::Oxbow);
             match ctx.world_gen.locate_feature(feature, origin.0, origin.1) {
                 Some(found) => {
                     CommandOutcome::Ok(locate_result_message(ctx, feature.name(), found, origin, is_water))

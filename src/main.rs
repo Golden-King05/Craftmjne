@@ -6,6 +6,10 @@
 //!
 //! CLI: `craftmjne [--seed N] [--render-distance N] [--instance ID] [--dev] [--version]`
 //!
+//! `craftmjne [--seed N] --map FILE [--map-size BLOCKS] [--map-at X,Z]` writes a
+//! top-down picture of that world to FILE and exits without opening the game
+//! (`map.rs`).
+//!
 //! There is no update flag any more: versions are managed by the launcher
 //! (`launcher/`), which installs each build into its own folder rather than
 //! having the game rewrite itself.
@@ -19,9 +23,11 @@
 
 use bevy::prelude::*;
 
+use craftmjne::blocks::BlockRegistry;
 use craftmjne::config::WorldSettings;
 use craftmjne::save::{GameMode, SaveStore};
 use craftmjne::state::{ActiveWorld, AppState};
+use craftmjne::terrain::TerrainGenerator;
 use craftmjne::{block_models, chat, commands, damage, health, interact, entities, inventory, items, knap_ui, light, menu, particles, player, render, sky, states, ui, world};
 
 struct Args {
@@ -32,6 +38,10 @@ struct Args {
     instance: Option<String>,
     /// The launcher's "Dev mode": content-making tools (`shader_editor.rs`).
     dev: bool,
+    /// Draw the world map to this file and exit, instead of playing.
+    map: Option<std::path::PathBuf>,
+    map_size: u32,
+    map_at: (i32, i32),
 }
 
 fn parse_args() -> Args {
@@ -39,6 +49,7 @@ fn parse_args() -> Args {
     let mut render_distance = None;
     let mut instance = None;
     let mut dev = false;
+    let (mut map, mut map_size, mut map_at) = (None, 1024, (0, 0));
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -54,6 +65,19 @@ fn parse_args() -> Args {
             }
             "--instance" => instance = args.next(),
             "--dev" => dev = true,
+            "--map" => map = args.next().map(std::path::PathBuf::from),
+            "--map-size" => {
+                if let Some(v) = args.next().and_then(|v| v.parse::<u32>().ok()) {
+                    map_size = v.clamp(64, 8192);
+                }
+            }
+            "--map-at" => {
+                let at = args.next().and_then(|v| {
+                    let (x, z) = v.split_once(',')?;
+                    Some((x.trim().parse().ok()?, z.trim().parse().ok()?))
+                });
+                map_at = at.unwrap_or(map_at);
+            }
             "--version" | "-V" => {
                 println!("craftmjne {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
@@ -61,7 +85,7 @@ fn parse_args() -> Args {
             other => eprintln!("unknown argument: {other}"),
         }
     }
-    Args { seed, render_distance, instance, dev }
+    Args { seed, render_distance, instance, dev, map, map_size, map_at }
 }
 
 /// Reconnects stdout/stderr to whatever terminal launched this process, if
@@ -84,9 +108,28 @@ fn attach_console() {
 #[cfg(not(windows))]
 fn attach_console() {}
 
+/// `--map`: the process exit code.
+fn write_map(file: &std::path::Path, seed: u32, at: (i32, i32), size: u32) -> i32 {
+    let gen = TerrainGenerator::new(seed, &BlockRegistry::with_defaults());
+    println!("drawing {size} x {size} blocks around {at:?} of seed {seed}...");
+    match craftmjne::map::render(&gen, at, size).save(file) {
+        Ok(()) => {
+            println!("wrote {}", file.display());
+            0
+        }
+        Err(e) => {
+            eprintln!("couldn't write {}: {e}", file.display());
+            1
+        }
+    }
+}
+
 fn main() {
     attach_console();
     let args = parse_args();
+    if let Some(file) = &args.map {
+        std::process::exit(write_map(file, args.seed, args.map_at, args.map_size));
+    }
     let smoke = std::env::var_os("CRAFT_SMOKE").is_some();
     // UI preview mode: `CRAFT_SHOT=<screen> CRAFT_SHOT_OUT=<file.png> craftmjne` opens one
     // screen over a throwaway save folder, saves a screenshot and exits. See `ui_shot`.

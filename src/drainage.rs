@@ -62,6 +62,18 @@ pub trait Landscape: Sync {
     fn incision(&self, x: f64, z: f64) -> f64;
     /// The lowest a river's surface can ever be (sea level).
     fn base_level(&self) -> f64;
+    /// The least a river's surface falls from one cell to the next, so no
+    /// stretch of it is dead level for long.
+    fn least_fall(&self) -> f64 {
+        0.0
+    }
+    /// The most a river's surface should fall from the cell at `(x, z)` to
+    /// the next. A bigger drop further down is spread back upstream - the
+    /// river cuts down ahead of it - except where this is infinite, which is
+    /// where waterfalls belong.
+    fn steepest_fall(&self, _x: f64, _z: f64) -> f64 {
+        f64::INFINITY
+    }
     /// Whether the depression around the pit at `(x, z)`, covering `cells`
     /// drainage cells when filled to its rim, keeps its water instead of
     /// overflowing - a salt sea, where rivers end. Decided from the basin
@@ -92,8 +104,15 @@ struct Node {
     accumulation: OnceLock<f32>,
     /// The longest flow path upstream of this cell, in cells, including it.
     length: OnceLock<f32>,
+    /// The level water can stand at, going only by what's upstream.
     water: OnceLock<f32>,
+    /// `water`, lowered ahead of big drops further down.
+    graded: OnceLock<f32>,
 }
+
+/// How far downstream (in cells) a drop is looked for, to start cutting down
+/// ahead of it.
+const GRADE_AHEAD: usize = 16;
 
 /// The depression around a pit: the cells water would cover filling it to
 /// its rim (`footprint`, the pit included), and - unless it keeps its
@@ -445,8 +464,31 @@ impl Network {
         self.with_node(cell, |n| *n.accumulation.get().expect("upstream finished first"))
     }
 
-    /// A river's water surface at `cell` (only meaningful where the cell is
-    /// a river - `accumulation > threshold`): its banks' height minus its
+    /// A river's water surface at `cell`: `standing_level`, lowered so that a
+    /// big drop further downstream is taken a little at a time
+    /// (`Landscape::steepest_fall`). Still only ever level or lower moving
+    /// downstream.
+    pub fn water_level(&self, land: &impl Landscape, cell: Cell, threshold: f32) -> f32 {
+        if let Some(w) = self.with_node(cell, |n| n.graded.get().copied()) {
+            return w;
+        }
+        let mut level = self.standing_level(land, cell, threshold);
+        let (mut at, mut allowed) = (cell, 0.0f64);
+        for _ in 0..GRADE_AHEAD {
+            let pos = self.node_pos(at);
+            allowed += land.steepest_fall(pos.0, pos.1);
+            let Some(next) = self.downstream(land, at) else { break };
+            if !allowed.is_finite() {
+                break;
+            }
+            level = level.min(self.standing_level(land, next, threshold) + allowed as f32);
+            at = next;
+        }
+        self.with_node(cell, |n| *n.graded.get_or_init(|| level))
+    }
+
+    /// The level water can stand at, at `cell` (only meaningful where the cell
+    /// is a river - `accumulation > threshold`): its banks' height minus its
     /// incision, capped at the lowest surface of every river cell flowing
     /// into it, so a surface can only ever stay level or step *down*
     /// moving downstream - never climb - and never below sea level. Same
@@ -458,7 +500,7 @@ impl Network {
     /// skips the walk and takes its own banks' level - water could then
     /// step up where a tributary joins such a trunk, an accepted cost for a
     /// case that only exists as a safety valve.
-    pub fn water_level(&self, land: &impl Landscape, cell: Cell, threshold: f32) -> f32 {
+    fn standing_level(&self, land: &impl Landscape, cell: Cell, threshold: f32) -> f32 {
         if let Some(w) = self.with_node(cell, |n| n.water.get().copied()) {
             return w;
         }
@@ -491,7 +533,7 @@ impl Network {
                 }
             } else {
                 let cap = donors.iter().map(|&d| self.with_node(d, |n| *n.water.get().unwrap())).fold(f32::INFINITY, f32::min);
-                let w = own(c).min(cap).max(land.base_level() as f32);
+                let w = own(c).min(cap - land.least_fall() as f32).max(land.base_level() as f32);
                 self.with_node(c, |n| {
                     let _ = n.water.set(w);
                 });
@@ -634,6 +676,64 @@ mod tests {
             .expect("the valley has at least one river");
         let (x, z) = net.node_pos(head);
         assert_eq!(net.water_level(&land, head, threshold), land.ground_height(x, z) as f32);
+    }
+
+    /// The valley with a 20-block cliff across it, whose river is told to
+    /// take at most two blocks a cell, or to fall a little everywhere.
+    struct Stepped {
+        steepest: f64,
+        least: f64,
+    }
+
+    impl Landscape for Stepped {
+        fn routing_height(&self, x: f64, z: f64) -> f64 {
+            self.ground_height(x, z)
+        }
+        fn ground_height(&self, x: f64, z: f64) -> f64 {
+            let across = x.abs().min(320.0 - x.abs());
+            let along = if z > 640.0 { 80.0 } else { 60.0 };
+            along + 0.5 * across + 0.001 * z.min(3200.0 - z)
+        }
+        fn is_sea(&self, _x: f64, z: f64) -> bool {
+            z < 0.0
+        }
+        fn incision(&self, _x: f64, _z: f64) -> f64 {
+            0.0
+        }
+        fn base_level(&self) -> f64 {
+            26.0
+        }
+        fn least_fall(&self) -> f64 {
+            self.least
+        }
+        fn steepest_fall(&self, _x: f64, _z: f64) -> f64 {
+            self.steepest
+        }
+    }
+
+    fn stepped_levels(steepest: f64, least: f64) -> Vec<f32> {
+        let (land, net) = (Stepped { steepest, least }, Network::new(1));
+        let mut path = vec![(0, 60)];
+        while let Some(next) = net.downstream(&land, *path.last().unwrap()) {
+            path.push(next);
+        }
+        path.iter().map(|&c| net.water_level(&land, c, 0.0)).collect()
+    }
+
+    #[test]
+    fn a_big_drop_is_taken_a_little_at_a_time_and_flat_water_still_falls() {
+        let worst = |l: &[f32]| l.windows(2).map(|w| w[0] - w[1]).fold(0.0, f32::max);
+        // Left alone, the river goes over the cliff in one fall.
+        assert!(worst(&stepped_levels(f64::INFINITY, 0.0)) > 15.0);
+        let graded = stepped_levels(2.0, 0.0);
+        assert!(worst(&graded) <= 2.01, "{graded:?}");
+        assert!(graded.windows(2).all(|w| w[1] <= w[0]), "surface rose: {graded:?}");
+        // The plateau and the plain below it are all but level, until the
+        // river has to fall a little everywhere.
+        let level_steps = |l: &[f32]| l.windows(2).filter(|w| w[0] - w[1] < 0.2).count();
+        assert!(level_steps(&graded) > 20, "{graded:?}");
+        let falling = stepped_levels(2.0, 0.25);
+        assert_eq!(level_steps(&falling), 0, "{falling:?}");
     }
 
     #[test]

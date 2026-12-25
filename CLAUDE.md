@@ -3989,4 +3989,23 @@ etc.) instead of inventing a new approach:
   - Not done: player edits and lights in the far view, saving far tiles (rebuilt each time),
     frustum-sized draw batching, and any measurement of cost on real hardware.
     `CRAFT_SHOT=far` draws it from height.
+- **Rivers follow the land; the land is what slopes.** Four user reports
+  (trenches and "2 block divots", too many rivers, short parallel streams to the
+  sea, dots) traced to routing disagreeing with the terrain: the seaward tilt and
+  a routing-only noise sent rivers where the ground didn't go, so they had to dig.
+  Now `land_relief` itself has broad valleys (`VALLEY_STEER`) and a bigger inland
+  rise, and the routing tilt is small. User preferences, in their words or close:
+  few rivers; streams only if they feed a river; **waterfalls rare** ("the terrain
+  should slowly shift down, so the river shouldn't have to draw much"); no dots.
+  - `drainage::water_level` is now graded: `standing_level` (upstream) lowered
+    ahead of big drops (`steepest_fall`, infinite on ranges, sea cliffs and rare
+    ledges) plus `least_fall` per cell. A large `least_fall` digs trenches.
+  - A wall up to 14 blocks came from one column taking the nearest (high)
+    stream's water as the floor of a lower river's valley; `RiverSample::hold`
+    replaces that with a bank easing down from each segment's own water.
+  - "Dots" were plains ponds (removed) and marsh pools from high-frequency noise.
+  - Oxbows are an arc hung on a river node (`Oxbow`), sampled with the same
+    meandered point as the river, so they need no grid of their own.
+  - **Look at it from above**: `--map file.png` (`map.rs`) showed in one glance
+    what numbers didn't. Check it after any generator change.
 

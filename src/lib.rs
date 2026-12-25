@@ -50,6 +50,7 @@ pub mod pixel_scripts;
 pub mod menu_nav;
 pub mod mod_controls;
 pub mod mods;
+pub mod map;
 pub mod mesher;
 pub mod noise;
 pub mod overlay;
