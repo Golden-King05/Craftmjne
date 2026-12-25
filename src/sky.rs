@@ -80,7 +80,6 @@
 //! CLAUDE.md).
 
 use bevy::asset::embedded_asset;
-use bevy::color::Mix;
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
@@ -93,7 +92,7 @@ use std::f32::consts::{PI, TAU};
 use std::path::{Path, PathBuf};
 
 use crate::atlas::TextureStatus;
-use crate::config::{WorldSettings, CHUNK_SIZE};
+use crate::config::WorldSettings;
 use crate::noise::{hash_str, mulberry32};
 use crate::player::Player;
 use crate::render::{ChunkMaterial, ChunkMaterials};
@@ -1020,6 +1019,7 @@ fn update_sky(
     tables: Option<Res<crate::blocks::BlockTables>>,
     mut dome: Query<(&mut Transform, &mut Visibility, &MeshMaterial3d<SkyDomeMaterial>), (With<SkyDome>, Without<Sun>, Without<Moon>, Without<Player>)>,
     mut dome_assets: ResMut<Assets<SkyDomeMaterial>>,
+    far_distance: Option<Res<crate::far::FarDistance>>,
 ) {
     let look = tables.map(|t| t.0.look.clone()).unwrap_or_default();
     let Ok(camera_tf) = camera.single() else { return };
@@ -1032,7 +1032,8 @@ fn update_sky(
     // than change-detecting a value that barely ever changes.
     *moon_material = MeshMaterial3d(moon_phase_material.clone());
 
-    let far = (settings.render_distance * CHUNK_SIZE) as f32 * 2.0;
+    let view_dist = crate::far::view_blocks(settings.render_distance, far_distance.as_deref());
+    let far = view_dist * 2.0;
     let radius = far * ORBIT_FRAC_OF_FAR;
     let size = radius * SIZE_FRAC_OF_RADIUS;
     let sun_size = size * look.number("sun.size");
@@ -1096,7 +1097,6 @@ fn update_sky(
     let grade = Vec4::new(number("grade.brightness"), number("grade.contrast"), number("grade.saturation"), 0.0);
     let filter_color = named("grade.filter");
     let [br, bg, bb] = look.block_light();
-    let view_dist = (settings.render_distance * CHUNK_SIZE) as f32;
     let fog_start = view_dist * number("view.fog_start");
     let fog_end = (view_dist * number("view.fog_end")).max(fog_start + 1.0);
     for (handle, water) in [(&chunk_materials.solid, false), (&chunk_materials.water, true)] {

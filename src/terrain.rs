@@ -488,6 +488,15 @@ pub struct GeneratedChunk {
     pub restored: bool,
 }
 
+/// One square of the far terrain (`TerrainGenerator::far_samples`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FarSample {
+    /// The height of its top face.
+    pub top: f32,
+    pub block: BlockId,
+    pub water: bool,
+}
+
 /// A column's ground height and the height water stands to over it, if any.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ColumnSurface {
@@ -1431,6 +1440,155 @@ impl TerrainGenerator {
         (h + trunk + 3 < WORLD_HEIGHT).then_some(trunk)
     }
 
+    /// The block on top of a column's ground. Precedence, top to bottom: a
+    /// wetland's own ground; anything under water is a sand bed; steep faces
+    /// are bare rock; the Mountain biome is rock up to the snow line; the
+    /// Snow biome is snow (over beaches too); then beaches and river banks,
+    /// the altitude snow cap, and grass.
+    fn top_block(&self, col: &ColumnProfile, biome: Biome, coast: CoastPart, rock: bool, rise: i32) -> BlockId {
+        let ids = &self.ids;
+        let h = col.height;
+        let beach = h <= SEA_LEVEL + 1 || col.river_bank;
+        let snowy = h >= SNOW_LINE;
+        if col.surface == Surface::Mud {
+            ids.mud
+        } else if col.surface == Surface::Salt {
+            ids.salt
+        } else if coast == CoastPart::Platform {
+            ids.stone
+        } else if col.water_top.is_some() {
+            ids.sand
+        } else if rock && biome != Biome::Snow {
+            // Bare rock: a cliff's face and its fallen boulders, and a sea
+            // stack's flanks. A stack tall enough keeps a grassy cap like
+            // the clifftop it broke from.
+            if coast == CoastPart::Stack && rise == 0 && h >= SEA_LEVEL + 6 { ids.grass } else { ids.stone }
+        } else if biome == Biome::Mountain {
+            if snowy { ids.snow } else { ids.stone }
+        } else if biome == Biome::Snow {
+            ids.snow
+        } else if beach {
+            ids.sand
+        } else if snowy {
+            ids.snow
+        } else {
+            ids.grass
+        }
+    }
+
+    /// The land as seen from far off (`far.rs`): a grid of `cells` x `cells`
+    /// squares `stride` blocks wide from `(x0, z0)`, plus one ring round it,
+    /// each sampled at its middle. `saved` gives the ground and water of a
+    /// column an older generator made, where that differs.
+    ///
+    /// The same rules as `generate`, coarsened: steepness is judged between
+    /// samples, and beyond the closest ring trees are scattered by how
+    /// wooded the biome is instead of placed one by one.
+    pub fn far_samples(
+        &self,
+        x0: i32,
+        z0: i32,
+        stride: i32,
+        cells: i32,
+        saved: impl Fn(i32, i32) -> Option<ColumnSurface>,
+    ) -> Vec<FarSample> {
+        let ids = &self.ids;
+        let side = cells + 2;
+        let (lo_x, lo_z) = (x0 - stride, z0 - stride);
+        let span = side * stride;
+        // One gathering of nearby rivers for the whole grid (and for the
+        // neighbours trees look at).
+        let area = (lo_x - 4, lo_z - 4, lo_x + span + 4, lo_z + span + 4);
+        let blend = Blend { area: Some(area), ..Blend::new(&[]) };
+        let centre = |i: i32| stride / 2 + i * stride;
+        let columns: Vec<(i32, i32, ColumnProfile)> = (0..side * side)
+            .map(|i| {
+                let (wx, wz) = (lo_x + centre(i % side), lo_z + centre(i / side));
+                let mut col = self.column_profile_in(wx, wz, &blend);
+                if let Some(old) = saved(wx, wz) {
+                    col.height = old.ground;
+                    col.water_top = old.water;
+                }
+                // A river narrower than the squares would come out as beads;
+                // any square its line passes through is wet.
+                if stride >= 4 && col.water_top.is_none() {
+                    let segments = blend.segments(self, wx, wz);
+                    if let Some(river) = self.river_sample(wx, wz, self.natural_height(wx, wz), &segments) {
+                        let water = river.water.floor() as i32;
+                        if river.distance <= stride as f64 * 0.6 && water >= SEA_LEVEL && col.height <= water + 2 * stride {
+                            col.height = col.height.min(water - 1);
+                            col.water_top = Some(water);
+                        }
+                    }
+                }
+                (wx, wz, col)
+            })
+            .collect();
+
+        let mut out: Vec<FarSample> = (0..side * side)
+            .map(|i| {
+                let (wx, wz, col) = &columns[i as usize];
+                let (wx, wz, h) = (*wx, *wz, col.height);
+                let biome = self.biome_of(wx, wz, col);
+                if let Some(top) = col.water_top {
+                    let freezes = biome.freezes_water() && col.surface != Surface::Salt;
+                    let shore = biome.is_cold_sea() && (top - h) as f64 <= SHORE_ICE_DEPTH;
+                    if biome == Biome::Icebergs {
+                        let rise = self.iceberg_height(wx, wz);
+                        if rise > 0 {
+                            return FarSample { top: (top + rise + 1) as f32, block: ids.snow, water: false };
+                        }
+                    }
+                    let block = if freezes || shore { ids.ice } else { ids.water };
+                    return FarSample { top: top as f32 + 0.875, block, water: true };
+                }
+                let around = [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| {
+                    let (x, z) = ((i % side + dx).clamp(0, side - 1), (i / side + dz).clamp(0, side - 1));
+                    columns[(x + side * z) as usize].2.height
+                });
+                let drop = h - around.iter().copied().min().unwrap_or(h);
+                let rise = around.iter().copied().max().unwrap_or(h) - h;
+                let coast = if h <= SEA_LEVEL + 2 || h >= SEA_LEVEL + 6 { self.coast_shape(wx, wz).1 } else { CoastPart::Open };
+                let steep = drop + rise >= 6 * stride && drop > 0 && rise > 0;
+                let rock = matches!(coast, CoastPart::Platform | CoastPart::Stack) || steep;
+                let block = self.top_block(col, biome, coast, rock, rise);
+                let mut sample = FarSample { top: (h + 1) as f32, block, water: false };
+                if stride > 2 && block == ids.grass && h > SEA_LEVEL + 2 {
+                    let wooded = 1.0 - (-biome.tree_chance() * 10.0).exp();
+                    if hash2(wx, wz, self.seed ^ 0x2fa9) < wooded {
+                        sample = FarSample { top: (h + 6) as f32, block: ids.leaves, water: false };
+                    }
+                }
+                sample
+            })
+            .collect();
+
+        // Close by, the very trees that will be there when you arrive.
+        if stride <= 2 {
+            const CANOPY: i32 = 2;
+            for wz in lo_z - CANOPY..lo_z + span + CANOPY {
+                for wx in lo_x - CANOPY..lo_x + span + CANOPY {
+                    let profile = |dx: i32, dz: i32| self.column_profile_in(wx + dx, wz + dz, &blend);
+                    let Some(trunk) = self.tree_at(wx, wz, profile) else { continue };
+                    let crown = (profile(0, 0).height + trunk + 2) as f32;
+                    for z in (wz - CANOPY - lo_z).div_euclid(stride)..=(wz + CANOPY - lo_z).div_euclid(stride) {
+                        for x in (wx - CANOPY - lo_x).div_euclid(stride)..=(wx + CANOPY - lo_x).div_euclid(stride) {
+                            // Only squares whose middle the canopy covers.
+                            let over = (lo_x + centre(x) - wx).abs() <= CANOPY && (lo_z + centre(z) - wz).abs() <= CANOPY;
+                            if over && (0..side).contains(&x) && (0..side).contains(&z) {
+                                let cell = &mut out[(x + side * z) as usize];
+                                if !cell.water && cell.top < crown {
+                                    *cell = FarSample { top: crown, block: ids.leaves, water: false };
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
     pub fn generate(&self, cx: i32, cz: i32) -> GeneratedChunk {
         self.generate_beside(cx, cz, &[])
     }
@@ -1478,35 +1636,7 @@ impl TerrainGenerator {
                 let underwater = col.water_top.is_some();
 
                 let beach = h <= SEA_LEVEL + 1 || col.river_bank;
-                let snowy = h >= SNOW_LINE;
-                // Precedence, top to bottom: anything under water is a sand
-                // bed; the Mountain biome is bare rock up to the snow line;
-                // the Snow biome is snow (over beaches too); then beaches
-                // and river banks, the altitude snow cap, and grass.
-                let top_id = if col.surface == Surface::Mud {
-                    ids.mud
-                } else if col.surface == Surface::Salt {
-                    ids.salt
-                } else if coast == CoastPart::Platform {
-                    ids.stone
-                } else if underwater {
-                    ids.sand
-                } else if rock && biome != Biome::Snow {
-                    // Bare rock: a cliff's face and its fallen boulders,
-                    // and a sea stack's flanks. A stack tall enough keeps a
-                    // grassy cap like the clifftop it broke from.
-                    if coast == CoastPart::Stack && rise == 0 && h >= SEA_LEVEL + 6 { ids.grass } else { ids.stone }
-                } else if biome == Biome::Mountain {
-                    if snowy { ids.snow } else { ids.stone }
-                } else if biome == Biome::Snow {
-                    ids.snow
-                } else if beach {
-                    ids.sand
-                } else if snowy {
-                    ids.snow
-                } else {
-                    ids.grass
-                };
+                let top_id = self.top_block(&col, biome, coast, rock, rise);
                 let fill_id = if col.surface == Surface::Mud {
                     ids.mud
                 } else if col.surface == Surface::Salt {
@@ -3505,5 +3635,64 @@ mod tests {
         assert!(counts[0] > counts[3] && counts[1] > counts[3], "large grass is the rare one: {counts:?}");
         let cover = plant_columns as f32 / grass_columns as f32;
         assert!((0.1..0.5).contains(&cover), "a meadow, not a lawn or a desert: {cover}");
+    }
+
+    #[test]
+    fn the_far_land_agrees_with_what_generates_there() {
+        let reg = BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(7, &reg);
+        let leaves = reg.id("leaves");
+        let (mut land, mut height, mut block, mut wet, mut wet_right) = (0, 0, 0, 0, 0);
+        for (cx, cz) in [(0, 0), (6, -3), (-9, 11), (20, 20), (-30, -5), (14, -22)] {
+            let (x0, z0) = (cx * 4 * CHUNK_SIZE, cz * 4 * CHUNK_SIZE);
+            let samples = gen.far_samples(x0, z0, 2, 8, |_, _| None);
+            let chunk = gen.generate(cx * 4, cz * 4);
+            for z in 0..8 {
+                for x in 0..8 {
+                    let far = samples[(x + 1) + 10 * (z + 1)];
+                    let (lx, lz) = (x * 2 + 1, z * 2 + 1);
+                    let column = chunk.columns[lx + CS * lz];
+                    if let Some(water) = column.water {
+                        wet += 1;
+                        wet_right += (far.water && far.top == water as f32 + 0.875) as i32;
+                    } else if far.block != leaves {
+                        land += 1;
+                        height += (far.top == (column.ground + 1) as f32) as i32;
+                        block += (chunk.blocks[block_index(lx, column.ground as usize, lz)] == far.block) as i32;
+                    }
+                }
+            }
+        }
+        assert!(land > 50 && wet > 20, "both kinds sampled: {land} land, {wet} water");
+        assert_eq!(height, land, "the same ground height");
+        // Steepness is judged between samples, so the odd rock face differs.
+        assert!(block * 10 >= land * 9, "{block} of {land} top blocks");
+        assert!(wet_right * 10 >= wet * 9, "{wet_right} of {wet} water squares");
+    }
+
+    #[test]
+    fn a_narrow_river_stays_a_line_from_far_off() {
+        let reg = BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(7, &reg);
+        // River columns found by the generator itself, away from the sea.
+        let mut found = 0;
+        let mut shown = 0;
+        'search: for z in (-3000..3000).step_by(41) {
+            for x in (-3000..3000).step_by(3) {
+                if !gen.column_profile(x, z).in_river {
+                    continue;
+                }
+                let (x0, z0) = (x.div_euclid(8) * 8, z.div_euclid(8) * 8);
+                let samples = gen.far_samples(x0, z0, 8, 1, |_, _| None);
+                found += 1;
+                shown += samples[1 + 3].water as i32;
+                if found == 60 {
+                    break 'search;
+                }
+                break;
+            }
+        }
+        assert!(found >= 20, "rivers found: {found}");
+        assert!(shown * 3 >= found * 2, "{shown} of {found} river squares are wet at stride 8");
     }
 }

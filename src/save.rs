@@ -400,15 +400,22 @@ pub struct EntitySave {
 #[derive(Serialize, Deserialize, Clone, Copy)]
 pub struct GraphicsSettings {
     pub render_distance: i32,
+    /// How far the simplified far terrain reaches, in chunks (`far.rs`); 0 is off.
+    #[serde(default = "default_far")]
+    pub far_distance: i32,
     /// Where newly created worlds keep their mods (`ModStorage`). Missing in an
     /// older settings file, which reads as `Instance`.
     #[serde(default)]
     pub mod_storage: ModStorage,
 }
 
+fn default_far() -> i32 {
+    crate::far::DEFAULT_CHUNKS
+}
+
 impl Default for GraphicsSettings {
     fn default() -> Self {
-        Self { render_distance: 8, mod_storage: ModStorage::Instance }
+        Self { render_distance: 8, far_distance: default_far(), mod_storage: ModStorage::Instance }
     }
 }
 
@@ -1171,7 +1178,7 @@ mod tests {
     fn graphics_settings_round_trip_and_default_when_missing() {
         let store = temp_store();
         assert_eq!(store.load_graphics_settings().render_distance, 8);
-        store.save_graphics_settings(&GraphicsSettings { render_distance: 12, mod_storage: ModStorage::World }).unwrap();
+        store.save_graphics_settings(&GraphicsSettings { render_distance: 12, far_distance: 64, mod_storage: ModStorage::World }).unwrap();
         assert_eq!(store.load_graphics_settings().render_distance, 12);
     }
 

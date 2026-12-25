@@ -3962,3 +3962,21 @@ etc.) instead of inventing a new approach:
     version returned early with no block chosen, and only the screenshot showed the panel
     was missing. `CRAFT_SHOT=shader-day|sunset|night|light` draws those pages.
   - Not measured: how long relighting takes on a large loaded world, on real hardware.
+- **Far terrain is sampled from the generator, not loaded, and a coverage texture decides who
+  draws.** `far.rs` (tiles, meshing, streaming), `TerrainGenerator::far_samples`, `lod.wgsl`.
+  The user asked for our own version of what Voxy does for Minecraft.
+  - `far_samples` shares `top_block` with `generate`, so near and far agree on surface rules.
+    Keep new surface rules there; `the_far_land_agrees_with_what_generates_there` checks it.
+  - Far tiles are hidden per chunk: one texel per chunk says whether a real chunk is meshed
+    (wrapping every 64, so render distance must stay under 32). A distance cutoff would
+    leave holes while chunks load. Squares never cross chunk borders (stride divides 16),
+    and each vertex carries its square's middle so the shader knows its chunk.
+  - Sides on chunk borders reach `SKIRT` blocks down to close the seam with real chunks.
+  - A river narrower than a square is kept by testing distance to its segments.
+  - `view_blocks` sizes fog, sky dome and camera from the farther of the two distances.
+  - The colour grade is now written in four places (`chunk.wgsl`, `skydome.wgsl`,
+    `lod.wgsl`, `WorldLook::grade`).
+  - Not done: player edits and lights in the far view, saving far tiles (rebuilt each time),
+    frustum-sized draw batching, and any measurement of cost on real hardware.
+    `CRAFT_SHOT=far` draws it from height.
+

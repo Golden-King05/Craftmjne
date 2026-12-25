@@ -161,6 +161,14 @@ impl ChunkStore {
         chunk
     }
 
+    /// The ground and water of chunk `(cx, cz)` if it was saved by a
+    /// generator that made different terrain (what the far view shows there
+    /// instead of this one's).
+    pub fn old_columns(&self, gen: &TerrainGenerator, cx: i32, cz: i32) -> Option<Vec<ColumnSurface>> {
+        let header = self.read_header(cx, cz)?;
+        (header.fingerprint != self.fingerprint(gen)).then_some(header.columns)
+    }
+
     fn read_header(&self, cx: i32, cz: i32) -> Option<Header> {
         let file = fs::File::open(self.path(cx, cz)?).ok()?;
         let mut buf = Vec::with_capacity(MAX_HEADER_LEN);

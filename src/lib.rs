@@ -32,6 +32,7 @@ pub mod items;
 pub mod keybinds;
 pub mod knap_ui;
 pub mod entities;
+pub mod far;
 pub mod knapping;
 pub mod player_model;
 pub mod lang;

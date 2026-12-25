@@ -927,6 +927,21 @@ Later layers win value by value. A top half (tall grass) follows its bottom half
 is given its own. Limits of block colouring: blocks drawn by a pack model aren't affected,
 nor are icons; biomes are the region's (mountains and seas have no separate entry).
 
+## Far terrain
+
+Past the render distance the game draws **simplified land**: hills, coasts, rivers, snow and
+forests out to the distance set in **Settings > Rendering > Far terrain** (off, 32, 64 or 128
+chunks; 32 to start). It applies at once.
+
+- It comes straight from the world's seed, so you see places you have never been. Where a
+  world has land saved by an older version of the game, that ground is used.
+- It gets coarser the farther away it is, and fills in over the first seconds.
+- It is only a picture. Nothing there is simulated or solid.
+- **It does not show yet** what players have built or dug, or any lights.
+
+Fog and sky stretch to match, so the fog settings in the shader editor apply to the whole
+distance.
+
 ## The launcher
 
 `launcher/` is a separate small app (its own workspace member, egui rather

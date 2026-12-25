@@ -29,6 +29,7 @@ use crate::mod_controls::ControlNotes;
 use crate::gui_skin::{Element, Skinned};
 use crate::menu::{despawn_all, MenuButton};
 use crate::ui_theme::{self as theme, ButtonOpts, ButtonStyle, TEXT_DIM};
+use crate::far::FarDistance;
 use crate::save::{GraphicsSettings, ModStorage, SaveStore};
 use crate::state::AppState;
 
@@ -114,6 +115,7 @@ enum SettingsButton {
     ToggleInvertLook,
     VolumeDelta(crate::sound::Slider, i32),
     RenderDistanceDelta(i32),
+    FarDistanceStep(i32),
     ToggleDefaultModStorage,
     ToggleAutosave,
     AutosaveMinutesDelta(i32),
@@ -259,7 +261,8 @@ fn rebuild_settings(
     languages: Res<crate::lang::Languages>,
     pack_selection: Res<crate::packs::PackSelection>,
     installed_packs: Res<crate::packs::InstalledPacks>,
-    world_settings: Res<WorldSettings>,
+    // (Together, as one parameter: a system takes at most 16.)
+    (world_settings, far): (Res<WorldSettings>, Res<FarDistance>),
     store: Res<SaveStore>,
     pad: Option<Res<PadState>>,
     mut pad_was_connected: Local<bool>,
@@ -271,7 +274,7 @@ fn rebuild_settings(
     let pad_state = pad.as_deref().cloned().unwrap_or_default();
     let pad_changed = *pad_was_connected != pad_state.connected;
     *pad_was_connected = pad_state.connected;
-    if !(empty || pad_changed || view.is_changed() || bindings.is_changed() || capture.is_changed() || notes.is_changed() || options.is_changed() || sound.is_changed() || autosave.is_changed() || languages.is_changed() || pack_selection.is_changed() || installed_packs.is_changed() || world_settings.is_changed()) {
+    if !(empty || pad_changed || view.is_changed() || bindings.is_changed() || capture.is_changed() || notes.is_changed() || options.is_changed() || sound.is_changed() || autosave.is_changed() || languages.is_changed() || pack_selection.is_changed() || installed_packs.is_changed() || world_settings.is_changed() || far.is_changed()) {
         return;
     }
     commands.entity(root).despawn_related::<Children>();
@@ -320,6 +323,17 @@ fn rebuild_settings(
                     sbutton(row, "+", SettingsButton::RenderDistanceDelta(1), ButtonStyle::Normal, 46.0, 46.0, 24.0, false, theme::TEXT, None);
                 });
                 dim(body, "How many chunks around you are drawn. Takes effect after restart.", 13.0);
+                body.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(16.0), ..default() }).with_children(|row| {
+                    sbutton(row, "-", SettingsButton::FarDistanceStep(-1), ButtonStyle::Normal, 46.0, 46.0, 24.0, false, theme::TEXT, None);
+                    let label = if far.0 == 0 {
+                        crate::lang::tr("Far terrain: off")
+                    } else {
+                        crate::lang::tr_args("Far terrain: {n} chunks", &[("n", &far.0.to_string())])
+                    };
+                    row.spawn((Text::new(label), TextFont { font_size: 19.0, ..default() }, TextColor(theme::TEXT)));
+                    sbutton(row, "+", SettingsButton::FarDistanceStep(1), ButtonStyle::Normal, 46.0, 46.0, 24.0, false, theme::TEXT, None);
+                });
+                dim(body, "Simplified land drawn beyond the render distance.", 13.0);
                 dim(body, "More video options (fullscreen, vsync, brightness) will appear here.", 14.0);
             }
             Section::Sound => {
@@ -600,7 +614,7 @@ fn handle_settings_buttons(
     mut view: ResMut<SettingsView>,
     mut capture: ResMut<Capture>,
     mut bindings: ResMut<Bindings>,
-    mut world_settings: ResMut<WorldSettings>,
+    (mut world_settings, mut far): (ResMut<WorldSettings>, ResMut<FarDistance>),
     mut options: ResMut<ControlOptions>,
     mut sound: ResMut<crate::sound::SoundOptions>,
     mut autosave: ResMut<crate::save::AutosaveOptions>,
@@ -674,6 +688,10 @@ fn handle_settings_buttons(
             SettingsButton::RenderDistanceDelta(d) => {
                 world_settings.render_distance = (world_settings.render_distance + d).clamp(2, 16);
                 let _ = store.save_graphics_settings(&GraphicsSettings { render_distance: world_settings.render_distance, ..store.load_graphics_settings() });
+            }
+            SettingsButton::FarDistanceStep(by) => {
+                far.0 = crate::far::step(far.0, by);
+                let _ = store.save_graphics_settings(&GraphicsSettings { far_distance: far.0, ..store.load_graphics_settings() });
             }
             SettingsButton::ToggleDefaultModStorage => {
                 let mut saved = store.load_graphics_settings();
@@ -776,6 +794,7 @@ pub struct SettingsPlugin;
 
 impl Plugin for SettingsPlugin {
     fn build(&self, app: &mut App) {
+        app.init_resource::<FarDistance>();
         app.init_resource::<crate::sound::SoundOptions>().init_resource::<crate::save::AutosaveOptions>().init_resource::<crate::lang::Languages>().init_resource::<crate::mods::InstalledMods>().init_resource::<crate::packs::PackFolder>();
         if !app.is_plugin_added::<crate::pack_panel::PackPanelPlugin>() {
             app.add_plugins(crate::pack_panel::PackPanelPlugin);
@@ -1070,6 +1089,19 @@ mod tests {
         assert!(s.texts().iter().any(|t| t.starts_with("New worlds keep mods")));
         s.click(SettingsButton::Section(Section::Controls));
         assert_eq!(s.rebind_buttons().len(), Action::ALL.len(), "one row per control");
+    }
+
+    #[test]
+    fn far_terrain_buttons_step_through_the_choices_and_save() {
+        let mut s = screen();
+        s.click(SettingsButton::Section(Section::Rendering));
+        s.click(SettingsButton::FarDistanceStep(1));
+        assert!(s.texts().iter().any(|t| t == "Far terrain: 64 chunks"));
+        assert_eq!(s.app.world().resource::<SaveStore>().load_graphics_settings().far_distance, 64);
+        s.click(SettingsButton::FarDistanceStep(-1));
+        s.click(SettingsButton::FarDistanceStep(-1));
+        assert!(s.texts().iter().any(|t| t == "Far terrain: off"));
+        assert_eq!(s.app.world().resource::<SaveStore>().load_graphics_settings().far_distance, 0);
     }
 
     #[test]

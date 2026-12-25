@@ -144,7 +144,8 @@ fn main() {
             menu::MenuPlugin,
         ))
         .add_plugins((entities::EntitiesPlugin, block_models::BlockModelsPlugin, particles::ParticlesPlugin, damage::DamagePlugin, states::StatesPlugin))
-        .add_plugins((craftmjne::packs::PackPlugin, craftmjne::pack_panel::PackPanelPlugin, craftmjne::fonts::FontPlugin, craftmjne::keybinds::KeybindPlugin, craftmjne::mod_controls::ModControlsPlugin, craftmjne::lang::LanguagePlugin, craftmjne::settings::SettingsPlugin, craftmjne::sound::SoundPlugin, craftmjne::shader_editor::ShaderEditorPlugin));
+        .add_plugins((craftmjne::packs::PackPlugin, craftmjne::pack_panel::PackPanelPlugin, craftmjne::fonts::FontPlugin, craftmjne::keybinds::KeybindPlugin, craftmjne::mod_controls::ModControlsPlugin, craftmjne::lang::LanguagePlugin, craftmjne::settings::SettingsPlugin, craftmjne::sound::SoundPlugin, craftmjne::shader_editor::ShaderEditorPlugin, craftmjne::far::FarPlugin))
+        .insert_resource(craftmjne::far::FarDistance(graphics.far_distance));
 
     // CI / smoke mode: skip the menu, drop straight into a throwaway world,
     // let it stream in, save a screenshot, and exit. Run with:
@@ -154,7 +155,7 @@ fn main() {
             let store = app.world().resource::<SaveStore>().clone();
             let _ = store.create_world(world, 100 + i as u32, if i == 1 { GameMode::Creative } else { GameMode::Survival });
         }
-        if name == "pause" || name == "game" || name == "inventory" || (name == "shader" || name.starts_with("shader-")) {
+        if name == "pause" || name == "far" || name == "game" || name == "inventory" || (name == "shader" || name.starts_with("shader-")) {
             app.add_systems(Update, enter_smoke_world.run_if(in_state(AppState::MainMenu)));
         }
         // `CRAFT_CJK=ja|zh-Hans|zh-Hant` picks the regional forms of the Chinese/Japanese screen.
@@ -163,6 +164,9 @@ fn main() {
         }
         if name == "shader" || name.starts_with("shader-") {
             app.insert_resource(craftmjne::shader_editor::DevMode(true)).add_systems(Update, open_shader_editor.run_if(in_state(AppState::InGame)));
+        }
+        if name == "far" {
+            app.add_systems(Update, look_out.run_if(in_state(AppState::InGame)));
         }
         app.insert_resource(ShotScreen(name)).add_systems(Update, ui_shot);
     }
@@ -273,6 +277,19 @@ fn open_shader_editor(
     }
 }
 
+/// The `far` screenshot: from high above the start, looking out over the far terrain.
+fn look_out(mut players: Query<&mut craftmjne::player::Player>) {
+    for mut player in &mut players {
+        if player.spawned {
+            player.fly = true;
+            player.vel = Vec3::ZERO;
+            player.pos.y = 150.0;
+            player.pitch = -0.42;
+            player.yaw = 1.1;
+        }
+    }
+}
+
 /// Which screen `CRAFT_SHOT` asked for.
 #[derive(Resource)]
 struct ShotScreen(String);
@@ -300,7 +317,7 @@ fn ui_shot(
     use craftmjne::settings::{ControlsTab, Section};
     let t = time.elapsed_secs();
     let name = shot.0.as_str();
-    let in_game = name == "pause" || name == "game" || name == "inventory" || (name == "shader" || name.starts_with("shader-"));
+    let in_game = name == "pause" || name == "far" || name == "game" || name == "inventory" || (name == "shader" || name.starts_with("shader-"));
     let out = std::env::var("CRAFT_SHOT_OUT").unwrap_or_else(|_| "shot.png".to_string());
     match *phase {
         0 if t > 1.0 => {
@@ -498,7 +515,7 @@ fn ui_shot(
             }
             *phase = 2;
         }
-        2 if t > if in_game { 14.0 } else { 5.0 } => {
+        2 if t > if name == "far" { 60.0 } else if in_game { 14.0 } else { 5.0 } => {
             if name == "pause" {
                 paused.open = true;
             }
@@ -513,11 +530,11 @@ fn ui_shot(
             all.sort_by(|a, b| a.1.y.total_cmp(&b.1.y).then(a.1.x.total_cmp(&b.1.x)));
             focus.entity = all.get(12).map(|(e, _)| *e);
         }
-        3 if t > if in_game { 16.0 } else { 7.0 } => {
+        3 if t > if name == "far" { 61.0 } else if in_game { 16.0 } else { 7.0 } => {
             commands.spawn(Screenshot::primary_window()).observe(save_to_disk(out));
             *phase = 4;
         }
-        4 if t > if in_game { 19.0 } else { 10.0 } => {
+        4 if t > if name == "far" { 64.0 } else if in_game { 19.0 } else { 10.0 } => {
             exit.write(AppExit::Success);
         }
         _ => {}
