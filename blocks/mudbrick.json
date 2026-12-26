@@ -6,8 +6,5 @@
   "replaceable": false,
   "height": 0.25,
   "hardness": 0,
-  "stacks": {
-    "with": "mudbrick",
-    "into": "mudbrick_2"
-  }
+  "pile": "mudbrick"
 }

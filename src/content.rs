@@ -291,7 +291,7 @@ mod tests {
         let m = Scratch::new();
         m.file("blocks/battery.json", r#"{"id": "battery", "hardness": 2.0}"#);
         let modded = build_content(&with(&[m.source("m")]));
-        for (id, def) in vanilla.registry.defs.iter().enumerate().filter(|(_, d)| d.layered.is_none()) {
+        for (id, def) in vanilla.registry.defs.iter().enumerate().filter(|(_, d)| d.layered.is_none() && d.members.is_empty()) {
             assert_eq!(modded.registry.def(id as u16).id, def.id, "block {id}");
         }
         // The derived `pebble@water`-style variants come after every file's

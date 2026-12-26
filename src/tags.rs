@@ -69,7 +69,7 @@ pub const DEFINITION_TAGS: &[DefinitionTag] = &[
     tag("item_model", Block, Appearance, "How the inventory icon is drawn."),
     tag("custom_item_model", Block, Appearance, "Model path for item_model: custom."),
     tag("cures", Block, World, "Turns into another block after time in the sun or beside a fire."),
-    tag("stacks", Block, World, "Right-clicking it with a given item adds one more to the cell."),
+    tag("pile", Block, World, "A family of small things; up to four of it share a cell."),
     tag("heat", Block, World, "Hot enough to fire what stands beside it."),
     tag("lights_into", Block, World, "An unlit fire: the block it becomes when lit."),
     tag("sift", Block, Mining, "What a sieve can get out of it: a list of items and chances."),

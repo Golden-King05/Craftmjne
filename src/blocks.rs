@@ -328,13 +328,8 @@ pub struct CureSpec {
     pub seconds: f32,
 }
 
-/// Several of a thing in one cell (the `stacks` tag): right-clicking this block with the item
-/// `with` turns it into `into`.
-#[derive(Clone, PartialEq, Debug, Deserialize)]
-pub struct StackSpec {
-    pub with: String,
-    pub into: String,
-}
+/// How many of one pile family can share a cell.
+pub const PILE_SIZE: usize = 4;
 
 /// A block file's `hardness` when it doesn't give one.
 pub const DEFAULT_HARDNESS: f32 = 1.0;
@@ -821,7 +816,10 @@ pub struct BlockDef {
     pub cures: Option<CureSpec>,
     /// Hot enough to fire what stands beside it.
     pub heat: bool,
-    pub stacks: Option<StackSpec>,
+    /// A family of small things (bricks) of which up to `PILE_SIZE` share a cell, in any mix.
+    pub pile: Option<String>,
+    /// For a derived pile: what lies in each place, in the order they were put down.
+    pub members: Vec<BlockId>,
     /// How many of this block a single inventory/hotbar slot holds. See
     /// [`ItemStack`]; defaults to [`DEFAULT_MAX_STACK`].
     pub max_stack: u32,
@@ -1003,7 +1001,8 @@ impl Default for BlockDef {
             spark: None,
             cures: None,
             heat: false,
-            stacks: None,
+            pile: None,
+            members: Vec::new(),
             max_stack: DEFAULT_MAX_STACK,
             item: true,
             item_model: ItemModel::default(),
@@ -1094,7 +1093,7 @@ pub(crate) struct BlockFile {
     #[serde(default)]
     heat: bool,
     #[serde(default)]
-    stacks: Option<StackSpec>,
+    pile: Option<String>,
     #[serde(default = "default_max_stack")]
     max_stack: u32,
     #[serde(default = "default_true")]
@@ -1216,7 +1215,8 @@ impl BlockFile {
             spark: self.spark,
             cures: self.cures,
             heat: self.heat,
-            stacks: self.stacks,
+            pile: self.pile,
+            members: Vec::new(),
             max_stack: self.max_stack,
             item: self.item,
             item_model: self.item_model.unwrap_or(if floor { ItemModel::Face } else { ItemModel::Default }),
@@ -1613,7 +1613,64 @@ impl BlockRegistry {
                 self.variants.insert((block, layer), id);
             }
         }
+        self.add_pile_variants();
         self.finalize_states();
+    }
+
+    /// A block for every way of putting two to four of a pile family in one cell. Named for
+    /// what lies where (`brick+clay_brick_wet`), so saves and snapshots need nothing new.
+    fn add_pile_variants(&mut self) {
+        let mut families: std::collections::BTreeMap<String, Vec<BlockId>> = Default::default();
+        for (id, def) in self.defs.iter().enumerate() {
+            if let Some(family) = def.pile.as_ref().filter(|_| def.members.is_empty()) {
+                families.entry(family.clone()).or_default().push(id as BlockId);
+            }
+        }
+        for (family, kinds) in families {
+            // Every order of every mix: a family much larger than this would swamp the registry.
+            assert!(kinds.len() <= PILE_SIZE, "pile family {family:?} has more than {PILE_SIZE} blocks");
+            let mut shorter: Vec<Vec<BlockId>> = kinds.iter().map(|&k| vec![k]).collect();
+            for count in 2..=PILE_SIZE {
+                shorter = shorter.iter().flat_map(|p| kinds.iter().map(move |&k| [p.as_slice(), &[k]].concat())).collect();
+                for members in &shorter {
+                    let id = self.pile_name(members);
+                    if self.by_name(&id).is_ok() {
+                        continue;
+                    }
+                    let first = self.defs[members[0] as usize].clone();
+                    let textures = FaceTextures { all: Some(first.id.clone()), ..Default::default() };
+                    self.register(BlockDef {
+                        id,
+                        item: false,
+                        members: members.clone(),
+                        cures: None,
+                        drops: Drops::Nothing,
+                        height: if count > 2 { 0.5 } else { 0.25 },
+                        textures,
+                        ..first
+                    });
+                }
+            }
+        }
+    }
+
+    fn pile_name(&self, members: &[BlockId]) -> String {
+        members.iter().map(|&m| self.defs[m as usize].id.as_str()).collect::<Vec<_>>().join("+")
+    }
+
+    /// What lies in this cell, if it holds something that piles.
+    pub fn pile_members(&self, block: BlockId) -> Option<Vec<BlockId>> {
+        let def = self.def(block);
+        def.pile.as_ref()?;
+        Some(if def.members.is_empty() { vec![block] } else { def.members.clone() })
+    }
+
+    /// The block holding exactly these, if they can share a cell.
+    pub fn pile_block(&self, members: &[BlockId]) -> Option<BlockId> {
+        match members {
+            [one] => Some(*one),
+            _ => self.by_name(&self.pile_name(members)).ok(),
+        }
     }
 
     /// Adds the state tags each block's behaviour tags imply (see

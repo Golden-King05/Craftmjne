@@ -163,6 +163,24 @@ fn read(path: &Path, kd: &KindDir, notes: &mut Vec<String>) -> Option<RawModel> 
     }
 }
 
+/// Where each place in a pile sits, in sixteenths: two lying one way, two across them.
+const PILE_PLACES: [([u8; 3], [u8; 3]); 4] =
+    [([2, 0, 2], [14, 4, 7]), ([2, 0, 9], [14, 4, 14]), ([2, 4, 2], [7, 8, 14]), ([9, 4, 2], [14, 8, 14])];
+
+/// A pile's picture: each member's own textures on the box for its place. (A member's model
+/// is known by now, since piles are registered after every block a file defines.)
+fn pile_model(members: &[BlockId], known: &HashMap<BlockId, RawModel>) -> Option<RawModel> {
+    let boxes = members
+        .iter()
+        .zip(PILE_PLACES)
+        .map(|(member, (from, to))| {
+            let names = known.get(member)?.boxes.first()?.names.clone();
+            Some(RawBox { min: from.map(|v| v as f32 / 16.0), max: to.map(|v| v as f32 / 16.0), names })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(RawModel { boxes, collision_model: false })
+}
+
 /// Finds the model for every block in `dirs` (lowest priority first).
 ///
 /// The *look* comes from the highest layer that has a readable model for the block. The
@@ -176,6 +194,12 @@ pub fn load_block_models(registry: &BlockRegistry, dirs: &[KindDir]) -> LoadedMo
             continue; // `pebble@water` is drawn as its pebble
         }
         let id = i as BlockId;
+        if !def.members.is_empty() {
+            if let Some(model) = pile_model(&def.members, &out.visual) {
+                out.visual.insert(id, model);
+            }
+            continue;
+        }
         let mut visual_done = false;
         let mut collision_done = false;
         for kd in dirs.iter().rev() {

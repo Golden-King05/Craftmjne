@@ -9,15 +9,21 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
-use crate::blocks::{BlockRegistry, CureBy};
+use crate::blocks::{BlockId, BlockRegistry, CureBy, PILE_SIZE};
 use crate::sky::{DayNightClock, CYCLE_SECONDS};
 use crate::state::AppState;
 use crate::world::{BlockSetEvent, ChunkMap};
 
-/// Seconds cured so far, for every block in the world that is on its way to something.
-/// Saved with the world.
+/// Seconds cured so far, for every block in the world that is on its way to something: one
+/// count for each place in the cell, so every brick in a pile keeps its own time. A block
+/// that isn't a pile uses the first. Saved with the world.
 #[derive(Resource, Default, Debug)]
-pub struct Curing(pub HashMap<IVec3, f32>);
+pub struct Curing(pub HashMap<IVec3, [f32; PILE_SIZE]>);
+
+/// What is curing (or not) in each place of a cell holding `block`.
+fn places(blocks: &BlockRegistry, block: BlockId) -> Vec<BlockId> {
+    blocks.pile_members(block).unwrap_or_else(|| vec![block])
+}
 
 /// Sky light a cell needs to count as standing in the sun.
 const SUNLIT: u8 = 200;
@@ -40,14 +46,17 @@ fn cure_blocks(
     mut events: ParamSet<(EventReader<BlockSetEvent>, EventWriter<BlockSetEvent>)>,
     mut last: Local<Option<f32>>,
 ) {
-    // Something newly set down starts from nothing; anything else in that cell is forgotten.
-    let changed: Vec<(IVec3, bool)> = events.p0().read().map(|e| (e.pos, blocks.def(e.id).cures.is_some())).collect();
-    for (pos, cures) in changed {
-        if cures {
-            curing.0.insert(pos, 0.0);
-        } else {
+    // What stays where it was keeps its time; anything newly set down starts from nothing.
+    let changed: Vec<(IVec3, BlockId, BlockId)> = events.p0().read().map(|e| (e.pos, e.prev, e.id)).collect();
+    for (pos, prev, id) in changed {
+        let (before, after) = (places(&blocks, prev), places(&blocks, id));
+        if after.iter().all(|&b| blocks.def(b).cures.is_none()) {
             curing.0.remove(&pos);
+            continue;
         }
+        let had = curing.0.get(&pos).copied().unwrap_or_default();
+        let kept = std::array::from_fn(|i| if after.get(i).is_some() && before.get(i) == after.get(i) { had[i] } else { 0.0 });
+        curing.0.insert(pos, kept);
     }
 
     // Time as the world's clock tells it, so a paused game cures nothing. A jump (a new
@@ -61,15 +70,26 @@ fn cure_blocks(
         if !map.is_loaded(pos) {
             return true;
         }
-        let Some(cure) = &blocks.def(map.get_block(pos)).cures else { return false };
-        if has_condition(&map, &blocks, &clock, pos, cure.by) {
-            *progress += dt;
-            if *progress >= cure.seconds {
-                if let Ok(into) = blocks.by_name(&cure.into) {
-                    done.push((pos, into));
-                    return false;
+        let mut here = places(&blocks, map.get_block(pos));
+        if here.iter().all(|&b| blocks.def(b).cures.is_none()) {
+            return false;
+        }
+        let mut changed = false;
+        for (i, block) in here.iter_mut().enumerate() {
+            let Some(cure) = &blocks.def(*block).cures else { continue };
+            if has_condition(&map, &blocks, &clock, pos, cure.by) {
+                progress[i] += dt;
+                if progress[i] >= cure.seconds {
+                    if let Ok(into) = blocks.by_name(&cure.into) {
+                        *block = into;
+                        changed = true;
+                    }
                 }
             }
+        }
+        if changed {
+            let block = if here.len() == 1 { Some(here[0]) } else { blocks.pile_block(&here) };
+            done.extend(block.map(|b| (pos, b)));
         }
         true
     });

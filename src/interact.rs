@@ -14,7 +14,7 @@ use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 
 use crate::atlas::{destroy_stage_name, DESTROY_STAGES};
-use crate::blocks::{
+use crate::blocks::{PILE_SIZE, 
     BlockId, BlockRegistry, BlockTables, ItemStack, Rotation, Shape, AIR, AXIS_X, AXIS_Y, AXIS_Z,
 };
 use crate::chat::ChatState;
@@ -588,7 +588,7 @@ fn interact(
                 content.sounds.write(crate::sound::SoundEvent::at(&ev, hit.pos.as_vec3() + Vec3::splat(0.5)));
                 timers.breaks = timers.breaks.wrapping_add(1);
                 if harvests(def, in_hand) {
-                    if let Some(stack) = content.items.drop_of(registry, prev, drop_roll(hit.pos, timers.breaks)) {
+                    for stack in content.items.drops_of(registry, prev, drop_roll(hit.pos, timers.breaks)) {
                         drops.write(mined_drop(hit.pos, stack));
                     }
                 }
@@ -751,9 +751,13 @@ pub enum BlockUse {
 
 pub fn use_of(blocks: &BlockRegistry, items: &ItemRegistry, aimed: BlockId, main: &ItemStack, off: &ItemStack) -> BlockUse {
     let lit = blocks.def(aimed).lights_into.as_ref().and_then(|name| blocks.by_name(name).ok());
-    let stacked = blocks.def(aimed).stacks.as_ref().and_then(|s| {
-        let held = !main.is_empty() && items.by_name(&s.with) == Some(main.id);
-        held.then(|| blocks.by_name(&s.into).ok()).flatten()
+    // Holding one of a pile's family, with room left, adds it to the cell.
+    let held = (!main.is_empty()).then(|| items.block_of(main.id)).flatten();
+    let stacked = held.and_then(|held| {
+        let mut members = blocks.pile_members(aimed)?;
+        (members.len() < PILE_SIZE && blocks.def(held).pile == blocks.def(aimed).pile).then_some(())?;
+        members.push(held);
+        blocks.pile_block(&members)
     });
     if let Some(stacked) = stacked {
         return BlockUse::Stack(stacked);
@@ -799,7 +803,7 @@ fn pop_unsupported(
             // The top half of a tall plant falling with its bottom half
             // drops nothing: the bottom half drops the one item.
             if content.blocks.lower_half(prev).is_none() {
-                if let Some(stack) = content.items.drop_of(&content.blocks, prev, 0.0) {
+                for stack in content.items.drops_of(&content.blocks, prev, 0.0) {
                     drops.write(mined_drop(above, stack));
                 }
             }
@@ -1252,28 +1256,27 @@ mod tests {
     }
 
     #[test]
-    fn up_to_four_bricks_of_the_same_kind_share_a_cell() {
+    fn up_to_four_bricks_of_one_family_share_a_cell_in_any_mix() {
         let blocks = BlockRegistry::with_defaults();
         let items = ItemRegistry::with_defaults(&blocks);
-        for name in ["mudbrick_wet", "mudbrick", "clay_brick_wet", "clay_brick_dry", "brick"] {
-            let held = ItemStack::new(items.id(name), 1);
-            let mut at = blocks.id(name);
-            for n in 2..=4 {
-                let BlockUse::Stack(more) = use_of(&blocks, &items, at, &held, &ItemStack::EMPTY) else {
-                    panic!("{name}: no room for number {n}")
-                };
-                at = more;
-                assert_eq!(blocks.def(at).id, format!("{name}_{n}"));
-                assert_eq!(items.drop_of(&blocks, at, 0.5), Some(ItemStack::new(held.id, n)), "all of them come back");
-                // Drying or firing keeps the count.
-                if let Some(cure) = &blocks.def(at).cures {
-                    assert!(cure.into.ends_with(&format!("_{n}")), "{name} x{n} cures into {}", cure.into);
-                    assert!(blocks.by_name(&cure.into).is_ok());
-                }
-            }
-            assert_eq!(use_of(&blocks, &items, at, &held, &ItemStack::EMPTY), BlockUse::Place, "four is full");
-            let other = ItemStack::new(items.id("stick"), 1);
-            assert_eq!(use_of(&blocks, &items, blocks.id(name), &other, &ItemStack::EMPTY), BlockUse::Place);
+        let held = |name: &str| ItemStack::new(items.id(name), 1);
+        let add = |at: BlockId, name: &str| match use_of(&blocks, &items, at, &held(name), &ItemStack::EMPTY) {
+            BlockUse::Stack(more) => Some(more),
+            _ => None,
+        };
+        let mut at = blocks.id("brick");
+        for name in ["clay_brick_wet", "clay_brick_dry", "clay_brick_wet"] {
+            at = add(at, name).expect("room");
         }
+        assert_eq!(blocks.def(at).id, "brick+clay_brick_wet+clay_brick_dry+clay_brick_wet");
+        assert_eq!(add(at, "brick"), None, "four is full");
+        assert_eq!(add(blocks.id("brick"), "mudbrick"), None, "mud and clay don't mix");
+        assert_eq!(add(blocks.id("brick"), "stick"), None);
+        let mut back = items.drops_of(&blocks, at, 0.5);
+        back.sort_by_key(|s| s.count);
+        let many = |name: &str, n| ItemStack::new(items.id(name), n);
+        assert_eq!(back.len(), 3);
+        assert_eq!(back[2], many("clay_brick_wet", 2), "each brick comes back as it was: {back:?}");
+        assert!(back.contains(&many("brick", 1)) && back.contains(&many("clay_brick_dry", 1)));
     }
 }

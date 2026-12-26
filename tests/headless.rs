@@ -2053,12 +2053,12 @@ fn bricks_dry_in_the_sun_fire_by_a_campfire_and_remember_how_far_they_got() {
     app.update();
 
     pass(&mut app, 300.0);
-    let half = app.world().resource::<Curing>().0[&spot];
+    let half = app.world().resource::<Curing>().0[&spot][0];
     assert!((250.0..=310.0).contains(&half), "half dried: {half}");
     app.world_mut().resource_mut::<DayNightClock>().elapsed = craftmjne::sky::DAY_SECONDS + 10.0;
     app.update();
     pass(&mut app, 100.0);
-    assert_eq!(app.world().resource::<Curing>().0[&spot], half, "nothing dries at night");
+    assert_eq!(app.world().resource::<Curing>().0[&spot][0], half, "nothing dries at night");
 
     app.world_mut().resource_mut::<NextState<AppState>>().set(AppState::MainMenu);
     app.update();
@@ -2067,7 +2067,26 @@ fn bricks_dry_in_the_sun_fire_by_a_campfire_and_remember_how_far_they_got() {
     let mut app = reload_app(&temp);
     run_until_lit(&mut app);
     assert_eq!(name_at(&app, spot), "clay_brick_wet");
-    assert_eq!(app.world().resource::<Curing>().0.get(&spot), Some(&half), "progress was saved");
+    assert_eq!(app.world().resource::<Curing>().0.get(&spot).map(|p| p[0]), Some(half), "progress was saved");
+
+    // A second brick joins the half-dried one without setting it back.
+    app.world_mut().resource_mut::<DayNightClock>().elapsed = noon;
+    app.update();
+    put(&mut app, spot, "clay_brick_wet+clay_brick_wet");
+    app.update();
+    let both = app.world().resource::<Curing>().0[&spot];
+    assert!(both[0] >= half && both[1] < 2.0, "each brick has its own time: {both:?}");
+    pass(&mut app, 320.0);
+    assert_eq!(name_at(&app, spot), "clay_brick_dry+clay_brick_wet", "the first is done, the second is not");
+    app.world_mut().resource_mut::<DayNightClock>().elapsed = noon;
+    app.update();
+    pass(&mut app, 300.0);
+    assert_eq!(name_at(&app, spot), "clay_brick_dry+clay_brick_dry");
+    put(&mut app, spot, "clay_brick_wet");
+    // Back to one half-dried brick for what follows.
+    app.world_mut().resource_mut::<DayNightClock>().elapsed = noon;
+    app.update();
+    pass(&mut app, 300.0);
 
     app.world_mut().resource_mut::<DayNightClock>().elapsed = noon;
     app.update();

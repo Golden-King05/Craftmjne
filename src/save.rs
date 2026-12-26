@@ -40,7 +40,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// the second has to be refused, because "load it anyway" means writing it
 /// back out in the older format and quietly discarding whatever the newer
 /// build had stored.
-pub const SAVE_FORMAT: u32 = 14;
+pub const SAVE_FORMAT: u32 = 15;
 
 /// How a world's stored format relates to what this build can handle.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -311,7 +311,9 @@ pub struct CureSave {
     pub x: i32,
     pub y: i32,
     pub z: i32,
-    pub seconds: f32,
+    /// One count for each place in the cell.
+    #[serde(default)]
+    pub places: [f32; 4],
 }
 
 /// An item lying in the world (`items::DroppedItem`).

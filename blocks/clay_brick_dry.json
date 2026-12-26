@@ -11,8 +11,5 @@
     "by": "fire",
     "seconds": 90
   },
-  "stacks": {
-    "with": "clay_brick_dry",
-    "into": "clay_brick_dry_2"
-  }
+  "pile": "claybrick"
 }

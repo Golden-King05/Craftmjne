@@ -377,9 +377,11 @@ A **brick mold** (4 sticks + 1 fiber string) is needed for both kinds; it isn't 
 
 - **Clay** is a block in patches along river beds and banks, under delta water and in marsh
   mud. It drops 4 clay lumps. Only newly explored land has it.
-- **Up to 4 of the same brick share one spot**: right-click a brick on the ground while
-  holding more of it. Breaking the spot gives them all back. Adding one restarts that
-  spot's drying or firing, so fill it before you leave it.
+- **Up to 4 bricks share one spot**: right-click a brick on the ground while holding
+  another of the same material (mud with mud, clay with clay). Each brick keeps its own
+  drying and firing time, so a spot can hold a mix of stages and adding one sets nothing
+  back. Breaking the spot gives each brick back as it was. (The `pile` tag; a resource
+  pack's textures show on piles, but its shape for a single brick does not.)
 - Break a brick to pick it up, then set it down again for the next stage. Picking up one that
   is part way through starts that stage over.
 - Sun drying needs daylight and open sky; it pauses at night and under a roof. Firing needs

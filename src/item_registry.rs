@@ -284,10 +284,6 @@ impl ItemRegistry {
             if let Some(cure) = &def.cures {
                 assert!(blocks.by_name(&cure.into).is_ok(), "block {:?}: cures into unknown block {:?}", def.id, cure.into);
             }
-            if let Some(stacks) = &def.stacks {
-                assert!(reg.by_name.contains_key(&stacks.with), "block {:?}: stacks with unknown item {:?}", def.id, stacks.with);
-                assert!(blocks.by_name(&stacks.into).is_ok(), "block {:?}: stacks into unknown block {:?}", def.id, stacks.into);
-            }
             for drop in &def.sift {
                 assert!(reg.by_name.contains_key(&drop.item), "block {:?}: sifts out unknown item {:?}", def.id, drop.item);
             }
@@ -445,6 +441,22 @@ impl ItemRegistry {
 
     /// What mining `block` gives, given `roll` - a number in `0..1` drawn
     /// fresh for each break, compared against the drop's `chance`.
+    /// Everything breaking `block` gives: a pile hands back each thing in it.
+    pub fn drops_of(&self, blocks: &BlockRegistry, block: BlockId, roll: f32) -> Vec<ItemStack> {
+        let members = &blocks.def(block).members;
+        if members.is_empty() {
+            return self.drop_of(blocks, block, roll).into_iter().collect();
+        }
+        let mut stacks: Vec<ItemStack> = Vec::new();
+        for item in members.iter().filter_map(|&m| self.of_block(m)) {
+            match stacks.iter_mut().find(|s| s.id == item) {
+                Some(stack) => stack.count += 1,
+                None => stacks.push(ItemStack::new(item, 1)),
+            }
+        }
+        stacks
+    }
+
     pub fn drop_of(&self, blocks: &BlockRegistry, block: BlockId, roll: f32) -> Option<ItemStack> {
         let (id, count) = match &blocks.def(block).drops {
             Drops::Itself => (self.of_block(block)?, 1),

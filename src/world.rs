@@ -1237,7 +1237,7 @@ fn enter_world(
         edit_log.insert(pos, (id, word, ext));
     }
     commands.insert_resource(PendingEdits(grouped));
-    commands.insert_resource(crate::curing::Curing(data.curing.iter().map(|c| (IVec3::new(c.x, c.y, c.z), c.seconds)).collect()));
+    commands.insert_resource(crate::curing::Curing(data.curing.iter().map(|c| (IVec3::new(c.x, c.y, c.z), c.places)).collect()));
     commands.insert_resource(EditLog(edit_log));
 
     let mut fluid_grouped: HashMap<IVec2, Vec<(IVec3, BlockId, u8)>> = HashMap::new();
@@ -1495,7 +1495,7 @@ fn write_save(
     let mut data = data;
     crate::shelf::merge_into(&mut data, &carried.shelf);
     if let Some(curing) = &carried.curing {
-        data.curing = curing.0.iter().map(|(p, &seconds)| CureSave { x: p.x, y: p.y, z: p.z, seconds }).collect();
+        data.curing = curing.0.iter().map(|(p, &places)| CureSave { x: p.x, y: p.y, z: p.z, places }).collect();
         data.curing.sort_by_key(|c| (c.x, c.y, c.z));
     }
     persist(store.clone(), active.slug.clone(), data, kind);

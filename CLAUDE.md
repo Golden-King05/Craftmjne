@@ -470,6 +470,10 @@ etc.) instead of inventing a new approach:
   clamped per frame, and an unloaded cell keeps its entry. Recipes take `tools` (needed, not
   used up). Clay is placed by `TerrainGenerator::clay_at` inside `top_block`, so the far view
   agrees.
+  Bricks share cells through the `pile` tag: `add_pile_variants` derives a block for every
+  ordered mix of a family (`brick+clay_brick_wet`, at most 4 kinds per family), so saves and
+  the mesher need nothing new, `Curing` keeps one count per place, and `drops_of` returns
+  every brick. Code that walks all blocks may need to skip `!def.members.is_empty()`.
 
 ## Environment gotchas (this remote session, not Bevy)
 

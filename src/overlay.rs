@@ -281,10 +281,6 @@ pub fn qualify_block_refs(kd: &KindDir, value: &mut Value) {
     if let Some(cures) = value.get_mut("cures") {
         rewrite_str(cures, "into", thing);
     }
-    if let Some(stacks) = value.get_mut("stacks") {
-        rewrite_str(stacks, "with", thing);
-        rewrite_str(stacks, "into", thing);
-    }
     if let Some(Value::Array(sifts)) = value.get_mut("sift") {
         for drop in sifts {
             rewrite_str(drop, "item", thing);
