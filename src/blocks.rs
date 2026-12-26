@@ -294,6 +294,22 @@ pub(crate) fn parse_block_file_for_test(text: &str) -> Result<(), serde_json::Er
     serde_json::from_str::<BlockFile>(text).map(|_| ())
 }
 
+/// Which half of a fire-starting pair something is (the `spark` tag). Lighting
+/// takes one of each, one in each hand.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Spark {
+    Flint,
+    Striker,
+}
+
+/// One thing sifting a block can turn up (the `sift` tag).
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct SiftDrop {
+    pub item: String,
+    pub chance: f32,
+}
+
 /// A block file's `hardness` when it doesn't give one.
 pub const DEFAULT_HARDNESS: f32 = 1.0;
 
@@ -771,6 +787,11 @@ pub struct BlockDef {
     pub hardness: f32,
     /// What breaking it in Survival yields. See [`Drops`].
     pub drops: Drops,
+    /// Unlit fires: the block this one becomes when lit.
+    pub lights_into: Option<String>,
+    /// What a sieve can get out of this block; each entry is rolled on its own.
+    pub sift: Vec<SiftDrop>,
+    pub spark: Option<Spark>,
     /// How many of this block a single inventory/hotbar slot holds. See
     /// [`ItemStack`]; defaults to [`DEFAULT_MAX_STACK`].
     pub max_stack: u32,
@@ -947,6 +968,9 @@ impl Default for BlockDef {
             breakable: true,
             hardness: DEFAULT_HARDNESS,
             drops: Drops::Itself,
+            lights_into: None,
+            sift: Vec::new(),
+            spark: None,
             max_stack: DEFAULT_MAX_STACK,
             item: true,
             item_model: ItemModel::default(),
@@ -1026,6 +1050,12 @@ pub(crate) struct BlockFile {
     hardness: f32,
     #[serde(default)]
     drops: DropsFile,
+    #[serde(default)]
+    lights_into: Option<String>,
+    #[serde(default)]
+    sift: Vec<SiftDrop>,
+    #[serde(default)]
+    spark: Option<Spark>,
     #[serde(default = "default_max_stack")]
     max_stack: u32,
     #[serde(default = "default_true")]
@@ -1142,6 +1172,9 @@ impl BlockFile {
             breakable: self.breakable,
             hardness: self.hardness.max(0.0),
             drops: self.drops.into(),
+            lights_into: self.lights_into,
+            sift: self.sift,
+            spark: self.spark,
             max_stack: self.max_stack,
             item: self.item,
             item_model: self.item_model.unwrap_or(if floor { ItemModel::Face } else { ItemModel::Default }),

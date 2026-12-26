@@ -40,7 +40,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// the second has to be refused, because "load it anyway" means writing it
 /// back out in the older format and quietly discarding whatever the newer
 /// build had stored.
-pub const SAVE_FORMAT: u32 = 12;
+pub const SAVE_FORMAT: u32 = 13;
 
 /// How a world's stored format relates to what this build can handle.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -300,6 +300,9 @@ pub struct InventorySave {
     /// The stack picked up on the cursor with the inventory screen open.
     #[serde(default)]
     pub held: Option<SlotSave>,
+    /// What's in the offhand.
+    #[serde(default)]
+    pub offhand: Option<SlotSave>,
 }
 
 /// An item lying in the world (`items::DroppedItem`).
@@ -1077,7 +1080,7 @@ mod tests {
 
         assert!(store.load_data(&slug).player.is_none()); // fresh world: no save yet
 
-        let inventory = InventorySave {
+        let inventory = InventorySave { offhand: None,
             hotbar: vec![Some(SlotSave { block: "dirt".into(), count: 7, quality: 0 }), None],
             storage: vec![None, Some(SlotSave { block: "log".into(), count: 2, quality: 0 })],
             selected: 1,

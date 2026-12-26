@@ -1,5 +1,9 @@
 # Custom block models
 
+`blocks/<id>.json` here is a box model the game loads (format in `src/models.rs`, the same
+one resource packs use); the campfires are drawn by these. The `.bbmodel` notes below are
+about Blockbench files, which still aren't read.
+
 Every block renders as a plain textured cube by default. Drop a
 [Blockbench](https://www.blockbench.net/) file in this folder to give one
 specific block a real shape instead — no export step, no conversion: save

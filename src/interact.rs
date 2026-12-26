@@ -22,7 +22,7 @@ use crate::config::WORLD_HEIGHT;
 use crate::crafting::RecipeBook;
 use crate::inventory::{open_inventory, InventoryState};
 use crate::keybinds::{Action, Actions};
-use crate::item_registry::ItemRegistry;
+use crate::item_registry::{ItemId, ItemRegistry};
 use bevy::ecs::system::SystemParam;
 use crate::items::{impact_damage_scaled, throw_speed_with, ProjectileHit, SpawnDrop, SpawnProjectile, MINED_PICKUP_DELAY};
 use crate::light::{LightCell, MAX_LIGHT};
@@ -36,6 +36,8 @@ use crate::world::{Atlas, BlockSetEvent, ChunkMap};
 
 const REACH: f32 = 6.0;
 /// Seconds between hits while the button is held.
+/// Seconds between goes with the sieve.
+const SIFT_SECONDS: f32 = 1.0;
 const ACTION_REPEAT: f32 = 0.22; // seconds between repeats while a button is held
 /// After a block breaks, the next one starts after this pause, so holding
 /// the button on instant blocks (torches) doesn't clear a whole row in a
@@ -260,6 +262,16 @@ pub const HOTBAR_SLOTS: usize = 9;
 pub struct Hotbar {
     pub slots: Vec<ItemStack>,
     pub selected: usize,
+    /// What's in the other hand. Nothing is picked up or crafted into it.
+    pub offhand: ItemStack,
+}
+
+impl Hotbar {
+    /// Trades the selected slot with the other hand.
+    pub fn swap_offhand(&mut self) {
+        let selected = self.selected;
+        std::mem::swap(&mut self.slots[selected], &mut self.offhand);
+    }
 }
 
 /// Starts completely empty in both modes (Minecraft-style: nothing is
@@ -269,7 +281,7 @@ pub struct Hotbar {
 /// world's saved hotbar over this.
 impl Default for Hotbar {
     fn default() -> Self {
-        Self { slots: vec![ItemStack::EMPTY; HOTBAR_SLOTS], selected: 0 }
+        Self { slots: vec![ItemStack::EMPTY; HOTBAR_SLOTS], selected: 0, offhand: ItemStack::EMPTY }
     }
 }
 
@@ -282,6 +294,10 @@ struct ActionTimers {
     place_t: f32,
     /// Seconds until the next hit can land.
     attack_t: f32,
+    /// Time until the sieve can be shaken again (kept when the button is let go, so tapping is no faster).
+    sift_t: f32,
+    /// Counts sieve goes, so each one rolls differently.
+    sifts: u32,
     /// Blocks broken this session, mixed into each drop's random roll.
     breaks: u32,
 }
@@ -476,6 +492,8 @@ fn interact(
         // A thin box around something lying on the ground, a cube otherwise.
         let id = map.get_block(hit.pos);
         let flat = registry.def(id).shape == Shape::Floor;
+        // Flat things get a thin outline; a floor block with a height (a campfire) that tall.
+        let flat_height = Some(registry.def(id).height).filter(|h| *h < 1.0).unwrap_or(0.1);
         let colour = Color::srgba(0.05, 0.05, 0.05, 0.9);
         let boxes = content.tables.as_ref().and_then(|t| t.0.collision_boxes.get(id as usize)).and_then(|b| b.as_ref());
         if let Some(boxes) = boxes {
@@ -488,7 +506,7 @@ fn interact(
         } else {
             // A thin box around something lying on the ground, a cube otherwise.
             let (centre, size) = if flat {
-                (hit.pos.as_vec3() + Vec3::new(0.5, 0.05, 0.5), Vec3::new(1.002, 0.1, 1.002))
+                (hit.pos.as_vec3() + Vec3::new(0.5, flat_height * 0.5, 0.5), Vec3::new(1.002, flat_height, 1.002))
             } else if registry.def(id).shape == Shape::Plant {
                 // As tall as the plant, and as wide as its crossed pictures.
                 let h = registry.def(id).height;
@@ -504,6 +522,7 @@ fn interact(
     timers.break_t -= dt;
     timers.place_t -= dt;
     timers.attack_t -= dt;
+    timers.sift_t -= dt;
     if !act.pressed(Action::Attack) {
         timers.break_t = 0.0;
     }
@@ -575,6 +594,35 @@ fn interact(
                 }
             }
         }
+    }
+
+    // What right-clicking this block does with what's in the two hands.
+    let in_main = hotbar.slots[hotbar.selected];
+    let using = use_of(registry, &content.items, aimed, &in_main, &hotbar.offhand);
+    if let BlockUse::Light(lit) = using {
+        if act.pressed(Action::UseItem) && timers.place_t <= 0.0 {
+            timers.place_t = ACTION_REPEAT;
+            if let Some(prev) = map.set_block(hit.pos, lit) {
+                block_events.write(BlockSetEvent { pos: hit.pos, id: lit, prev });
+                let ev = crate::sound::resolve_event(&content.sound_set, &registry.def(lit).sound, "place");
+                content.sounds.write(crate::sound::SoundEvent::at(&ev, hit.pos.as_vec3() + Vec3::splat(0.5)));
+            }
+        }
+        if act.pressed(Action::UseItem) {
+            return;
+        }
+    }
+    if using == BlockUse::Sift {
+        if act.pressed(Action::UseItem) && timers.sift_t <= 0.0 {
+            timers.sift_t = SIFT_SECONDS;
+            timers.sifts = timers.sifts.wrapping_add(1);
+            for item in sift_finds(registry, &content.items, aimed, hit.pos, timers.sifts) {
+                drops.write(mined_drop(hit.pos + IVec3::Y, ItemStack::new(item, 1)));
+            }
+            let ev = crate::sound::resolve_event(&content.sound_set, &registry.def(aimed).sound, "break");
+            content.sounds.write(crate::sound::SoundEvent::at(&ev, hit.pos.as_vec3() + Vec3::splat(0.5)));
+        }
+        return;
     }
 
     // Place (right click / hold).
@@ -663,6 +711,42 @@ fn interact(
                 hotbar.slots[sel] = content.items.stack(id, content.items.max_stack(id));
             }
         }
+    }
+}
+
+/// What right-clicking a block does, ahead of placing anything.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BlockUse {
+    /// Light the fire: it becomes this block.
+    Light(BlockId),
+    /// Shake the sieve on it.
+    Sift,
+    /// Nothing special: whatever is held is placed as usual.
+    Place,
+}
+
+pub fn use_of(blocks: &BlockRegistry, items: &ItemRegistry, aimed: BlockId, main: &ItemStack, off: &ItemStack) -> BlockUse {
+    let lit = blocks.def(aimed).lights_into.as_ref().and_then(|name| blocks.by_name(name).ok());
+    match lit {
+        Some(lit) if items.can_spark(main, off) => BlockUse::Light(lit),
+        _ if items.is_sieve(main) && !blocks.def(aimed).sift.is_empty() => BlockUse::Sift,
+        _ => BlockUse::Place,
+    }
+}
+
+/// What one go of the sieve turns up: each entry of the block's `sift` list is rolled on its own.
+pub fn sift_finds(blocks: &BlockRegistry, items: &ItemRegistry, block: BlockId, pos: IVec3, go: u32) -> Vec<ItemId> {
+    let finds = blocks.def(block).sift.iter().enumerate();
+    finds
+        .filter(|(i, find)| drop_roll(pos + IVec3::splat(*i as i32 * 31), go) < find.chance)
+        .filter_map(|(_, find)| items.by_name(&find.item))
+        .collect()
+}
+
+/// The swap-hands control, while playing.
+fn swap_hands(act: Actions, windows: Query<&Window, With<bevy::window::PrimaryWindow>>, mut hotbar: ResMut<Hotbar>) {
+    if act.just_pressed(Action::SwapOffhand) && cursor_grabbed(windows) {
+        hotbar.swap_offhand();
     }
 }
 
@@ -845,6 +929,7 @@ impl Plugin for InteractPlugin {
                     interact.run_if(crate::shader_editor::editor_closed),
                     projectile_impacts,
                     pop_unsupported,
+                    swap_hands,
                     open_station.run_if(crate::shader_editor::editor_closed),
                     sync_crack_overlay,
                 )
@@ -1093,5 +1178,45 @@ mod tests {
         map.set_block(at, short);
         map.set_block(at + IVec3::Y, short);
         assert_eq!(unsupported_floor(&map, &reg, at + IVec3::Y), Some(short));
+    }
+
+    #[test]
+    fn a_fire_needs_flint_and_a_pebble_one_in_each_hand() {
+        let blocks = BlockRegistry::with_defaults();
+        let items = ItemRegistry::with_defaults(&blocks);
+        let held = |name: &str| ItemStack::new(items.id(name), 1);
+        let (flint, pebble, nothing) = (held("flint"), held("pebble"), ItemStack::EMPTY);
+        for kind in ["campfire_sticks", "campfire_logs"] {
+            let (unlit, lit) = (blocks.id(kind), blocks.id(&format!("{kind}_lit")));
+            let using = |main, off| use_of(&blocks, &items, unlit, &main, &off);
+            assert_eq!(using(flint, pebble), BlockUse::Light(lit));
+            assert_eq!(using(pebble, flint), BlockUse::Light(lit), "either way round");
+            for (main, off) in [(flint, nothing), (nothing, pebble), (flint, flint), (pebble, pebble), (held("stick"), flint)] {
+                assert_eq!(using(main, off), BlockUse::Place);
+            }
+            assert_eq!(use_of(&blocks, &items, lit, &flint, &pebble), BlockUse::Place, "already alight");
+            assert_eq!(items.drop_of(&blocks, lit, 0.5), Some(held(kind)), "a lit one gives back the unlit");
+        }
+        let (sticks, logs) = (blocks.def(blocks.id("campfire_sticks_lit")), blocks.def(blocks.id("campfire_logs_lit")));
+        assert!(logs.light.level > sticks.light.level, "logs burn brighter");
+    }
+
+    #[test]
+    fn sieving_gravel_turns_up_pebbles_often_and_flint_now_and_then() {
+        let blocks = BlockRegistry::with_defaults();
+        let items = ItemRegistry::with_defaults(&blocks);
+        let sieve = ItemStack::new(items.id("sieve"), 1);
+        let gravel = blocks.id("gravel");
+        assert_eq!(use_of(&blocks, &items, gravel, &sieve, &ItemStack::EMPTY), BlockUse::Sift);
+        assert_eq!(use_of(&blocks, &items, blocks.id("dirt"), &sieve, &ItemStack::EMPTY), BlockUse::Place);
+        let mut count = std::collections::HashMap::new();
+        for go in 0..1000 {
+            for item in sift_finds(&blocks, &items, gravel, IVec3::new(4, 30, -7), go) {
+                *count.entry(item).or_insert(0) += 1;
+            }
+        }
+        let (pebbles, flint) = (count[&items.id("pebble")], count[&items.id("flint")]);
+        assert!((230..370).contains(&pebbles), "about three in ten: {pebbles}");
+        assert!((40..130).contains(&flint), "about one in twelve: {flint}");
     }
 }

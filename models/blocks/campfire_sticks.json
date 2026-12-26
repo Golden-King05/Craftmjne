@@ -1,0 +1,79 @@
+{
+  "boxes": [
+    {
+      "from": [
+        2,
+        0,
+        4
+      ],
+      "to": [
+        14,
+        2,
+        6
+      ],
+      "textures": {
+        "all": "kindling"
+      }
+    },
+    {
+      "from": [
+        2,
+        0,
+        10
+      ],
+      "to": [
+        14,
+        2,
+        12
+      ],
+      "textures": {
+        "all": "kindling"
+      }
+    },
+    {
+      "from": [
+        4,
+        2,
+        2
+      ],
+      "to": [
+        6,
+        4,
+        14
+      ],
+      "textures": {
+        "all": "kindling"
+      }
+    },
+    {
+      "from": [
+        10,
+        2,
+        2
+      ],
+      "to": [
+        12,
+        4,
+        14
+      ],
+      "textures": {
+        "all": "kindling"
+      }
+    },
+    {
+      "from": [
+        7,
+        0,
+        7
+      ],
+      "to": [
+        9,
+        6,
+        9
+      ],
+      "textures": {
+        "all": "kindling"
+      }
+    }
+  ]
+}

@@ -87,6 +87,7 @@ pub fn split_unknown(data: &mut WorldData, blocks: &BlockRegistry, items: &ItemR
         inventory.hotbar.iter_mut().for_each(&mut shelve);
         inventory.storage.iter_mut().for_each(&mut shelve);
         shelve(&mut inventory.held);
+        shelve(&mut inventory.offhand);
     }
 
     // Stacks shelved by an earlier session: back if their item exists, else still shelved.
@@ -150,7 +151,7 @@ mod tests {
                 DroppedItemSave { x: 1.0, y: 0.0, z: 0.0, block: "gp:chip".into(), count: 4, quality: 0, age: 3.0 },
             ],
             known_items: vec!["stick".into(), "gp:chip".into()],
-            inventory: Some(InventorySave {
+            inventory: Some(InventorySave { offhand: None,
                 hotbar: vec![slot("stone", 3), slot("gp:chip", 7), None],
                 storage: vec![slot("gp:granite", 64), slot("dirt", 2)],
                 selected: 0,

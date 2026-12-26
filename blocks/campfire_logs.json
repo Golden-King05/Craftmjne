@@ -1,0 +1,10 @@
+{
+  "sound": "wood",
+  "id": "campfire_logs",
+  "name": "Log Campfire",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.5,
+  "hardness": 0.3,
+  "lights_into": "campfire_logs_lit"
+}

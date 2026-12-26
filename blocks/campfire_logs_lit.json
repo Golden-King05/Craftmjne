@@ -1,0 +1,19 @@
+{
+  "sound": "wood",
+  "id": "campfire_logs_lit",
+  "name": "Log Campfire (lit)",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.5,
+  "hardness": 0.3,
+  "item": false,
+  "drops": "campfire_logs",
+  "light": {
+    "level": 15,
+    "color": [
+      255,
+      170,
+      90
+    ]
+  }
+}

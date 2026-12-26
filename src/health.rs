@@ -183,12 +183,13 @@ fn tick_vitals(
     death.open = true;
     chat.open = false;
     inventory_screen.open = false;
-    let carried = hotbar.slots.iter().chain(inventory.slots.iter()).chain(std::iter::once(&held.0)).copied();
+    let carried = hotbar.slots.iter().chain(inventory.slots.iter()).chain([&held.0, &hotbar.offhand]).copied();
     for drop in death_drops(player.pos, carried) {
         drops.write(drop);
     }
     hotbar.slots.fill(ItemStack::EMPTY);
     inventory.slots.fill(ItemStack::EMPTY);
+    hotbar.offhand = ItemStack::EMPTY;
     held.0 = ItemStack::EMPTY;
     if let Ok(mut window) = windows.single_mut() {
         window.cursor_options.grab_mode = CursorGrabMode::None;

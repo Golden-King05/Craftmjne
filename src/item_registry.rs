@@ -26,7 +26,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::blocks::{find_data_dir, BlockId, BlockRegistry, Drops, AIR, DEFAULT_MAX_STACK};
+use crate::blocks::{Spark, find_data_dir, BlockId, BlockRegistry, Drops, AIR, DEFAULT_MAX_STACK};
 use crate::tools::{HeldTool, Tier, TierBook, ToolKind, ToolSpec, DEFAULT_TOOL_QUALITY, MAX_QUALITY};
 
 pub type ItemId = u16;
@@ -93,6 +93,10 @@ pub struct ItemDef {
     pub mass: f32,
     /// Left click throws it.
     pub throwable: bool,
+    /// Half of a fire-starting pair.
+    pub spark: Option<Spark>,
+    /// Sifts blocks that have a `sift` list, by right-clicking them.
+    pub sieve: bool,
     pub throw: crate::blocks::ThrowSpec,
     /// Seconds between melee hits while held.
     pub attack_cooldown: f32,
@@ -124,6 +128,10 @@ struct ItemFile {
     mass: Option<f32>,
     #[serde(default)]
     throwable: bool,
+    #[serde(default)]
+    spark: Option<Spark>,
+    #[serde(default)]
+    sieve: bool,
     attack_cooldown: Option<f32>,
     font: Option<String>,
     #[serde(flatten)]
@@ -210,6 +218,8 @@ impl ItemRegistry {
                     tool,
                     mass: file.mass.filter(|m| *m > 0.0).unwrap_or(crate::blocks::DEFAULT_MASS),
                     throwable: file.throwable,
+                    spark: file.spark,
+                    sieve: file.sieve,
                     throw: file.throw.spec(),
                     attack_cooldown: file.attack_cooldown.filter(|c| *c > 0.0).unwrap_or(crate::blocks::DEFAULT_ATTACK_COOLDOWN),
                     font: file.font.filter(|f| !f.trim().is_empty()),
@@ -221,7 +231,7 @@ impl ItemRegistry {
     }
 
     pub fn build(blocks: &BlockRegistry, plain: Vec<ItemDef>) -> Self {
-        let empty = ItemDef { id: "air".into(), name: "Nothing".into(), max_stack: 1, kind: ItemKind::Block(AIR), tool: None, mass: 0.0, throwable: false, throw: Default::default(), attack_cooldown: crate::blocks::DEFAULT_ATTACK_COOLDOWN, font: None };
+        let empty = ItemDef { id: "air".into(), name: "Nothing".into(), max_stack: 1, kind: ItemKind::Block(AIR), tool: None, mass: 0.0, throwable: false, spark: None, sieve: false, throw: Default::default(), attack_cooldown: crate::blocks::DEFAULT_ATTACK_COOLDOWN, font: None };
         let mut reg = Self {
             defs: vec![empty],
             by_name: HashMap::new(),
@@ -242,6 +252,8 @@ impl ItemRegistry {
                 tool: None,
                 mass: def.mass,
                 throwable: def.throwable,
+                spark: def.spark,
+                sieve: false,
                 throw: def.throw,
                 attack_cooldown: def.attack_cooldown,
                 font: def.font.clone(),
@@ -263,6 +275,14 @@ impl ItemRegistry {
         for def in blocks.defs.iter().skip(1) {
             if let Drops::Item { item, .. } = &def.drops {
                 assert!(reg.by_name.contains_key(item), "block {:?}: drops unknown item {item:?}", def.id);
+            }
+        }
+        for def in blocks.defs.iter().skip(1) {
+            if let Some(lit) = &def.lights_into {
+                assert!(blocks.by_name(lit).is_ok(), "block {:?}: lights into unknown block {lit:?}", def.id);
+            }
+            for drop in &def.sift {
+                assert!(reg.by_name.contains_key(&drop.item), "block {:?}: sifts out unknown item {:?}", def.id, drop.item);
             }
         }
         reg.tiles = vec![0; reg.defs.len()];
@@ -327,6 +347,16 @@ impl ItemRegistry {
     }
 
     /// Whether left click throws `stack` (it isn't empty and is throwable).
+    /// Whether these two hands can start a fire: a flint in one, a striker in the other.
+    pub fn can_spark(&self, main: &ItemStack, off: &ItemStack) -> bool {
+        let spark = |s: &ItemStack| (!s.is_empty()).then(|| self.def(s.id).spark).flatten();
+        matches!((spark(main), spark(off)), (Some(a), Some(b)) if a != b)
+    }
+
+    pub fn is_sieve(&self, stack: &ItemStack) -> bool {
+        !stack.is_empty() && self.def(stack.id).sieve
+    }
+
     pub fn throwable(&self, stack: &ItemStack) -> bool {
         !stack.is_empty() && self.def(stack.id).throwable
     }
@@ -434,10 +464,10 @@ mod tests {
         (blocks, items)
     }
 
-    /// The one plain item a shipped block drops: a registry built by hand needs it.
-    fn fiber() -> ItemDef {
+    /// The plain items shipped blocks drop or sift out, which a registry built by hand needs.
+    fn plain() -> Vec<ItemDef> {
         let (_, items) = shipped();
-        items.defs[items.id("fiber") as usize].clone()
+        ["fiber", "flint"].iter().map(|name| items.defs[items.id(name) as usize].clone()).collect()
     }
 
     #[test]
@@ -498,7 +528,7 @@ mod tests {
             drops: Drops::Item { item: "rubyy".into(), chance: 1.0, count: 1 },
             ..BlockDef::default()
         });
-        ItemRegistry::build(&blocks, vec![fiber()]);
+        ItemRegistry::build(&blocks, plain());
     }
 
     #[test]
@@ -513,11 +543,13 @@ mod tests {
             tool: None,
             mass: 1.0,
             throwable: false,
+            spark: None,
+            sieve: false,
             throw: Default::default(),
             attack_cooldown: crate::blocks::DEFAULT_ATTACK_COOLDOWN,
             font: None,
         };
-        ItemRegistry::build(&blocks, vec![fiber(), def]);
+        ItemRegistry::build(&blocks, plain().into_iter().chain([def]).collect());
     }
 
     #[test]
@@ -582,11 +614,13 @@ mod tests {
             tool: Some(ToolSpec { kind: ToolKind::Pickaxe, tier: "mithril".into() }),
             mass: 1.0,
             throwable: false,
+            spark: None,
+            sieve: false,
             throw: Default::default(),
             attack_cooldown: crate::blocks::DEFAULT_ATTACK_COOLDOWN,
             font: None,
         };
-        ItemRegistry::build(&blocks, vec![fiber(), def]).with_tiers(TierBook::with_defaults());
+        ItemRegistry::build(&blocks, plain().into_iter().chain([def]).collect()).with_tiers(TierBook::with_defaults());
     }
 
     #[test]

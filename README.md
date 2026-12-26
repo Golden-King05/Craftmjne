@@ -351,6 +351,21 @@ Breaking any of the four in Survival gives one **fiber**. Three fiber craft into
 binding, alongside its stick, twig and stone. The grass plant itself is only
 obtainable in Creative.
 
+### Fire: sieve, flint, campfires and the offhand
+
+- **Sieve** (5 fiber string + 4 sticks). Hold it and hold right-click on **gravel**: one
+  go a second, with a 30% chance of a pebble and, separately, 8% of **flint**. The gravel
+  isn't used up. What a block sifts into is its `sift` list (`blocks/gravel.json`).
+- **Campfires**: 5 sticks make a stick campfire, 3 logs a log campfire. They're walked
+  through, need ground under them, and give themselves back when broken. The log one burns
+  brighter (light 15 against 12); that is its only advantage so far. Their shapes are
+  `models/blocks/campfire_*.json`.
+- **Offhand**: **G** (D-pad left on a controller) swaps the selected slot with your other
+  hand. It also has its own slot on the inventory screen, shows left of the hotbar, and
+  nothing is ever picked up or crafted into it.
+- **Lighting a fire**: flint in one hand and a pebble in the other (either way round),
+  right-click the campfire. Neither is used up.
+
 ### Throwing
 
 **Left click with a pebble in hand throws it** (it stacks like any block item).

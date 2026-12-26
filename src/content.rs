@@ -530,6 +530,7 @@ mod tests {
         assert!(wanted.contains("blocks") && wanted.contains("rarities"), "the scan found the folders: {wanted:?}");
         // Found next to the textures (`packs::core_root`) rather than by name.
         wanted.insert("shaders".to_string());
+        wanted.insert("models".to_string());
         for workflow in [".github/workflows/release.yml", ".github/workflows/dev-build.yml"] {
             let yaml = std::fs::read_to_string(workflow).unwrap();
             for name in &wanted {
@@ -606,5 +607,24 @@ mod tests {
         let m3 = Scratch::new();
         m3.file("rarities/dark.json", r#"{"id": "dark", "min": 50, "color": [2.0, 0.0, 0.0]}"#);
         assert!(try_build_content(&with(&[m3.source("m")])).err().expect("refused").contains("0..1"));
+    }
+
+    #[test]
+    fn the_games_campfires_are_drawn_by_their_models() {
+        let c = build_content(&ContentPaths::vanilla());
+        // A name nobody painted would show as the magenta checkerboard.
+        let painted = crate::atlas::default_painters();
+        let models = load_block_models(&c.registry, &ContentPaths::vanilla().models());
+        let names: Vec<String> = models.texture_names().into_iter().collect();
+        for name in names.iter().map(String::as_str).chain(["flint", "sieve", "fiber", "fiber_string", "campfire_sticks", "campfire_logs"]) {
+            assert!(painted.contains(name), "nobody painted {name:?}");
+        }
+        for (name, boxes) in [("campfire_sticks", 5), ("campfire_sticks_lit", 7), ("campfire_logs", 4), ("campfire_logs_lit", 6)] {
+            let id = c.registry.id(name) as usize;
+            let model = c.tables.pack_models[id].as_ref().unwrap_or_else(|| panic!("{name} has no model"));
+            assert_eq!(model.boxes.len(), boxes, "{name}");
+            assert!(model.boxes.iter().all(|b| b.tiles.iter().any(Option::is_some)), "{name}");
+            assert!(c.tables.collision_boxes.get(id).is_none_or(Option::is_none), "{name} can be walked through");
+        }
     }
 }

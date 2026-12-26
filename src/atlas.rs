@@ -133,7 +133,7 @@ impl Painters {
         self.entries.push((name.into(), Box::new(f)));
     }
 
-    fn contains(&self, name: &str) -> bool {
+    pub(crate) fn contains(&self, name: &str) -> bool {
         self.entries.iter().any(|(n, _)| n == name)
     }
 
@@ -835,6 +835,75 @@ pub fn default_painters() -> Painters {
         }
     });
 
+    // Campfire parts: the wood its sticks are drawn with, and a flame on a clear tile.
+    p.register("kindling", |t, rng| {
+        for y in 0..16 {
+            for x in 0..16 {
+                let j = (rng() - 0.5) * 30.0;
+                t.px(x, y, [132.0 + j, 96.0 + j, 56.0 + j]);
+            }
+        }
+    });
+    p.register("flame", |t, rng| {
+        for y in 1..16_i32 {
+            let half = 1 + (y - 1) * 5 / 14;
+            for x in (8 - half)..(8 + half) {
+                let edge = (x - 8).abs().max((x - 7).abs());
+                if y < 9 && rng() < 0.25 {
+                    continue; // ragged toward the tip
+                }
+                let core = edge <= half / 2 && y > 8;
+                let c = if core { [255.0, 232.0, 120.0] } else if edge < half - 1 { [255.0, 160.0, 40.0] } else { [224.0, 88.0, 24.0] };
+                t.px(x, y, c);
+            }
+        }
+    });
+    // The campfires' flat pictures (inventory, dropped item).
+    for (name, logs, lit) in [("campfire_sticks", false, false), ("campfire_sticks_lit", false, true), ("campfire_logs", true, false), ("campfire_logs_lit", true, true)] {
+        p.register(name, move |t, rng| {
+            let thick = if logs { 3 } else { 1 };
+            if lit {
+                for y in 3..11 {
+                    let half = 1 + (y - 3) / 2;
+                    for x in (8 - half)..(8 + half) {
+                        t.px(x, y, if y > 6 && (6..10).contains(&x) { [255.0, 224.0, 110.0] } else { [240.0, 128.0, 32.0] });
+                    }
+                }
+            }
+            for i in 2..14 {
+                for w in 0..thick {
+                    let j = (rng() - 0.5) * 20.0;
+                    let y = 9 + i / 3 + w;
+                    t.px(i, y, [128.0 + j, 90.0 + j, 52.0 + j]);
+                    t.px(15 - i, y, [104.0 + j, 72.0 + j, 42.0 + j]);
+                }
+            }
+        });
+    }
+    p.register("flint", |t, rng| {
+        for y in 3..14_i32 {
+            let half = 6 - (y - 8_i32).abs();
+            for x in (8 - half)..(8 + half) {
+                let j = (rng() - 0.5) * 16.0;
+                let glint = if x < 8 && y < 8 { 34.0 } else { 0.0 };
+                t.px(x, y, [112.0 + j + glint, 114.0 + j + glint, 126.0 + j + glint]);
+            }
+        }
+    });
+    p.register("sieve", |t, rng| {
+        for y in 3..13 {
+            for x in 2..14 {
+                let j = (rng() - 0.5) * 14.0;
+                let rim = x < 4 || x > 11 || y < 5 || y > 10;
+                if rim {
+                    t.px(x, y, [138.0 + j, 102.0 + j, 60.0 + j]);
+                } else if x % 2 == 0 || y % 2 == 0 {
+                    t.px(x, y, [184.0 + j, 172.0 + j, 112.0 + j]); // the string mesh
+                }
+            }
+        }
+    });
+
     // A straight, peeled stick: lighter and cleaner than a twig.
     p.register("stick", |t, rng| {
         for i in 2..15 {
@@ -980,7 +1049,7 @@ mod tests {
         let a = build_atlas(&default_painters());
         let b = build_atlas(&default_painters());
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.indices.len(), 36 + DESTROY_STAGES);
+        assert_eq!(a.indices.len(), 44 + DESTROY_STAGES);
         // No custom textures are supplied in this test run, so the atlas
         // stays at the base procedural resolution.
         assert_eq!(a.tile_size, BASE_TILE_SIZE);

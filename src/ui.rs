@@ -266,13 +266,15 @@ fn rebuild_hotbar(
     *built = true;
     commands.entity(root).despawn_related::<Children>();
 
-    for (i, &stack) in hotbar.slots.iter().enumerate() {
-        let selected = i == hotbar.selected;
+    let offhand = (!hotbar.offhand.is_empty()).then_some((hotbar.offhand, false, 14.0));
+    let slots = hotbar.slots.iter().enumerate().map(|(i, &stack)| (stack, i == hotbar.selected, 0.0));
+    for (stack, selected, gap) in offhand.into_iter().chain(slots) {
         let slot = commands
             .spawn((
                 Node {
                     width: Val::Px(46.0),
                     height: Val::Px(46.0),
+                    margin: UiRect::right(Val::Px(gap)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     ..default()

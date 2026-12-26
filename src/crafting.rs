@@ -373,7 +373,7 @@ pub fn learn_items(
         .slots
         .iter()
         .chain(&inventory.slots)
-        .chain(std::iter::once(&held.0))
+        .chain([&held.0, &hotbar.offhand])
         .filter(|s| !s.is_empty() && !known.0.contains(&s.id))
         .map(|s| s.id)
         .collect();
@@ -496,7 +496,7 @@ mod tests {
         let none = HashSet::new();
         assert!(ids(&none, &none).is_empty(), "nothing known, nothing shown");
         let knows_log = HashSet::from([items.id("log")]);
-        assert_eq!(ids(&none, &knows_log), vec!["planks".to_string()]);
+        assert_eq!(ids(&none, &knows_log), vec!["campfire_logs".to_string(), "planks".to_string()]);
         let knows_stick = HashSet::from([items.id("stick")]);
         assert!(!ids(&none, &knows_stick).contains(&"test_bench_only".to_string()), "away from a bench");
         assert!(ids(&HashSet::from([bench]), &knows_stick).contains(&"test_bench_only".to_string()));

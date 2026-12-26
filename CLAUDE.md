@@ -454,6 +454,16 @@ etc.) instead of inventing a new approach:
   actually-tested change rather than an archaeology exercise through commits.
   A variant that's only reachable by editing the const needs `#[allow
   (dead_code)]` on it specifically (with a comment saying why) or it warns.
+- **Fire (sieve, campfires, offhand).** All block/item data: `lights_into` (unlit fire),
+  `sift` (what a sieve gets out), `spark` (`flint`/`striker`, one in each hand lights),
+  `sieve`. What a right click does is the pure `interact::use_of`. The offhand is
+  `Hotbar::offhand`, so it travels with the hotbar; anything that lists a player's stacks
+  (save, shelf, death, discovery) must include it. Campfires are `shape: "floor"` blocks
+  drawn by the game's own box models in `models/blocks/`, which both release workflows
+  have to copy. A texture name nobody painted shows as magenta, not an error: a
+  screenshot found `log` (the tile is `log_side`), and
+  `the_games_campfires_are_drawn_by_their_models` now checks names against the painters.
+  The stone tools' icons have never had painters.
 
 ## Environment gotchas (this remote session, not Bevy)
 

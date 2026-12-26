@@ -68,6 +68,7 @@ pub struct HeldStack(pub ItemStack);
 pub enum SlotRef {
     Hotbar(usize),
     Storage(usize),
+    Offhand,
 }
 
 /// A plain click on a slot with `held` on the cursor: pick the slot's stack
@@ -93,10 +94,11 @@ pub fn click_slot(held: &mut ItemStack, slot: &mut ItemStack, max_stack: u32) {
 /// Shift-click: moves a stack from the hotbar into storage, or from storage
 /// into the hotbar - topping up stacks of the same item first, then the
 /// first empty slots. What doesn't fit stays where it was.
-pub fn quick_move(from: SlotRef, hotbar: &mut [ItemStack], storage: &mut [ItemStack], max_stack: impl Fn(ItemId) -> u32) {
+pub fn quick_move(from: SlotRef, hotbar: &mut Hotbar, storage: &mut [ItemStack], max_stack: impl Fn(ItemId) -> u32) {
     let (source, dest) = match from {
-        SlotRef::Hotbar(i) => (&mut hotbar[i], storage),
-        SlotRef::Storage(i) => (&mut storage[i], hotbar),
+        SlotRef::Hotbar(i) => (&mut hotbar.slots[i], storage),
+        SlotRef::Storage(i) => (&mut storage[i], &mut hotbar.slots[..]),
+        SlotRef::Offhand => (&mut hotbar.offhand, storage),
     };
     if source.is_empty() {
         return;
@@ -146,6 +148,7 @@ pub fn inventory_to_save(hotbar: &Hotbar, inventory: &Inventory, held: &HeldStac
         storage: stacks_to_save(&inventory.slots, registry),
         selected: hotbar.selected,
         held: stack_to_save(held.0, registry),
+        offhand: stack_to_save(hotbar.offhand, registry),
     }
 }
 
@@ -168,6 +171,7 @@ pub fn restore_inventory(
     hotbar.slots = stacks_from_save(&saved.hotbar, hotbar.slots.len(), registry);
     inventory.slots = stacks_from_save(&saved.storage, inventory.slots.len(), registry);
     hotbar.selected = saved.selected.min(hotbar.slots.len() - 1);
+    hotbar.offhand = saved.offhand.as_ref().map(|s| stack_from_save(s, registry)).unwrap_or(ItemStack::EMPTY);
     if let Some(stack) = saved.held.as_ref().map(|s| stack_from_save(s, registry)).filter(|s| !s.is_empty()) {
         let left = give(&mut hotbar.slots, &mut inventory.slots, stack, registry.max_stack(stack.id));
         held.0 = ItemStack { count: left, ..stack };
@@ -371,12 +375,13 @@ fn click_slots(
             continue;
         }
         if shift && held.0.is_empty() {
-            quick_move(slot, &mut hotbar.slots, &mut inventory.slots, |id| registry.max_stack(id));
+            quick_move(slot, &mut hotbar, &mut inventory.slots, |id| registry.max_stack(id));
             continue;
         }
         let target = match slot {
             SlotRef::Hotbar(i) => &mut hotbar.slots[i],
             SlotRef::Storage(i) => &mut inventory.slots[i],
+            SlotRef::Offhand => &mut hotbar.offhand,
         };
         let max = registry.max_stack(if held.0.is_empty() { target.id } else { held.0.id });
         click_slot(&mut held.0, target, max);
@@ -543,6 +548,8 @@ fn spawn_hotbar_and_storage(panel: &mut ChildSpawnerCommands, icons: &ItemIcons,
     }
     label(panel, "Hotbar");
     spawn_slot_row(panel, icons, hotbar.slots.iter().enumerate().map(|(i, s)| (SlotRef::Hotbar(i), *s)));
+    label(panel, &crate::lang::tr("Offhand"));
+    spawn_slot_row(panel, icons, std::iter::once((SlotRef::Offhand, hotbar.offhand)));
 }
 
 /// The crafting panel: discovered recipes usable here, craftable ones lit.
@@ -915,6 +922,10 @@ impl Plugin for InventoryPlugin {
 mod tests {
     use super::*;
 
+    fn hands(slots: Vec<ItemStack>) -> Hotbar {
+        Hotbar { slots, selected: 0, offhand: ItemStack::EMPTY }
+    }
+
     fn stack(id: ItemId, count: u32) -> ItemStack {
         ItemStack::new(id, count)
     }
@@ -946,27 +957,37 @@ mod tests {
     }
 
     #[test]
+    fn the_offhand_takes_a_click_and_a_shift_click_sends_it_back_to_storage() {
+        let mut hotbar = hands(vec![stack(3, 1)]);
+        let mut storage = vec![ItemStack::EMPTY];
+        hotbar.swap_offhand();
+        assert_eq!((hotbar.offhand, hotbar.slots[0]), (stack(3, 1), ItemStack::EMPTY));
+        quick_move(SlotRef::Offhand, &mut hotbar, &mut storage, |_| 64);
+        assert_eq!((hotbar.offhand, storage[0]), (ItemStack::EMPTY, stack(3, 1)));
+    }
+
+    #[test]
     fn shift_click_moves_between_hotbar_and_storage() {
-        let mut hotbar = vec![stack(3, 10), stack(4, 1), ItemStack::EMPTY];
+        let mut hotbar = hands(vec![stack(3, 10), stack(4, 1), ItemStack::EMPTY]);
         let mut storage = vec![ItemStack::EMPTY, stack(3, 60), ItemStack::EMPTY];
         quick_move(SlotRef::Hotbar(0), &mut hotbar, &mut storage, |_| 64);
         assert_eq!(storage[1], stack(3, 64), "topped up the matching stack first");
         assert_eq!(storage[0], stack(3, 6), "then the first empty slot");
-        assert!(hotbar[0].is_empty());
+        assert!(hotbar.slots[0].is_empty());
 
         quick_move(SlotRef::Storage(1), &mut hotbar, &mut storage, |_| 64);
-        assert_eq!(hotbar[0], stack(3, 64), "storage -> hotbar's first empty slot");
+        assert_eq!(hotbar.slots[0], stack(3, 64), "storage -> hotbar's first empty slot");
         assert!(storage[1].is_empty());
-        assert_eq!(hotbar[1], stack(4, 1), "an unrelated hotbar stack is untouched");
+        assert_eq!(hotbar.slots[1], stack(4, 1), "an unrelated hotbar stack is untouched");
     }
 
     #[test]
     fn shift_click_into_a_full_area_leaves_the_rest_where_it_was() {
-        let mut hotbar = vec![stack(3, 10)];
+        let mut hotbar = hands(vec![stack(3, 10)]);
         let mut storage = vec![stack(3, 60), stack(9, 1)];
         quick_move(SlotRef::Hotbar(0), &mut hotbar, &mut storage, |_| 64);
         assert_eq!(storage[0], stack(3, 64));
-        assert_eq!(hotbar[0], stack(3, 6), "the 6 that didn't fit stay put");
+        assert_eq!(hotbar.slots[0], stack(3, 6), "the 6 that didn't fit stay put");
     }
 
     #[test]
@@ -994,6 +1015,20 @@ mod tests {
     }
 
     #[test]
+    fn the_offhand_is_saved_and_a_new_world_starts_with_it_empty() {
+        let blocks = crate::blocks::BlockRegistry::with_defaults();
+        let registry = ItemRegistry::with_defaults(&blocks);
+        let (mut hotbar, mut inventory, mut held) = (Hotbar::default(), Inventory::default(), HeldStack::default());
+        hotbar.offhand = stack(registry.id("flint"), 1);
+        let saved = inventory_to_save(&hotbar, &inventory, &held, &registry);
+        let flint = hotbar.offhand;
+        restore_inventory(Some(&saved), &mut hotbar, &mut inventory, &mut held, &registry);
+        assert_eq!(hotbar.offhand, flint);
+        restore_inventory(None, &mut hotbar, &mut inventory, &mut held, &registry);
+        assert!(hotbar.offhand.is_empty());
+    }
+
+    #[test]
     fn a_stack_saved_on_the_cursor_comes_back_into_the_inventory() {
         let blocks = crate::blocks::BlockRegistry::with_defaults();
         let registry = ItemRegistry::with_defaults(&blocks);
@@ -1001,6 +1036,7 @@ mod tests {
             hotbar: vec![],
             storage: vec![],
             selected: 0,
+            offhand: None,
             held: Some(SlotSave { block: "stick".into(), count: 5, quality: 0 }),
         };
         let (mut hotbar, mut inventory, mut held) = (Hotbar::default(), Inventory::default(), HeldStack::default());
@@ -1034,7 +1070,7 @@ mod tests {
 
     #[test]
     fn shift_click_carries_quality_and_only_tops_up_the_same_quality() {
-        let mut hotbar = vec![tool(33), ItemStack::EMPTY];
+        let mut hotbar = hands(vec![tool(33), ItemStack::EMPTY]);
         let mut storage = vec![tool(90), ItemStack::EMPTY];
         quick_move(SlotRef::Hotbar(0), &mut hotbar, &mut storage, |_| 5);
         assert_eq!(storage[0], tool(90), "the other quality is left alone");
@@ -1043,10 +1079,10 @@ mod tests {
 
     #[test]
     fn a_tool_that_doesnt_fit_stays_behind_with_its_quality() {
-        let mut hotbar = vec![tool(61)];
+        let mut hotbar = hands(vec![tool(61)]);
         let mut storage = vec![tool(10)];
         quick_move(SlotRef::Hotbar(0), &mut hotbar, &mut storage, |_| 1);
-        assert_eq!(hotbar[0], tool(61));
+        assert_eq!(hotbar.slots[0], tool(61));
     }
 
     #[test]
@@ -1088,7 +1124,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(bevy::input::InputPlugin);
         app.insert_resource(items).init_resource::<PadState>().init_resource::<HeldStack>().init_resource::<MenuFocus>();
-        app.insert_resource(Hotbar { slots: vec![ItemStack::EMPTY; 9], selected: 0 });
+        app.insert_resource(Hotbar { slots: vec![ItemStack::EMPTY; 9], selected: 0, offhand: ItemStack::EMPTY });
         let mut inv = Inventory::default();
         inv.slots[0] = ItemStack::new(stone, 12);
         app.insert_resource(inv);

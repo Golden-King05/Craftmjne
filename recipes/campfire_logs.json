@@ -1,0 +1,13 @@
+{
+  "station": "hand",
+  "inputs": [
+    {
+      "item": "log",
+      "count": 3
+    }
+  ],
+  "output": {
+    "item": "campfire_logs",
+    "count": 1
+  }
+}

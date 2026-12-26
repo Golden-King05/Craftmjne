@@ -277,6 +277,12 @@ pub fn qualify_block_refs(kd: &KindDir, value: &mut Value) {
     let thing = |s: &str| kd.qualify_ref(s, |l| &l.things);
     rewrite_str(value, "freezes_to", thing);
     rewrite_str(value, "upper", thing);
+    rewrite_str(value, "lights_into", thing);
+    if let Some(Value::Array(sifts)) = value.get_mut("sift") {
+        for drop in sifts {
+            rewrite_str(drop, "item", thing);
+        }
+    }
     match value.get_mut("drops") {
         Some(Value::String(s)) => *s = thing(s),
         Some(d @ Value::Object(_)) => rewrite_str(d, "item", thing),

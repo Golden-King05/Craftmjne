@@ -1,0 +1,6 @@
+{
+  "id": "sieve",
+  "name": "Sieve",
+  "max_stack": 1,
+  "sieve": true
+}

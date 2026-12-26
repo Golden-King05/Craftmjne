@@ -1,0 +1,19 @@
+{
+  "sound": "wood",
+  "id": "campfire_sticks_lit",
+  "name": "Stick Campfire (lit)",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.3,
+  "hardness": 0.3,
+  "item": false,
+  "drops": "campfire_sticks",
+  "light": {
+    "level": 12,
+    "color": [
+      255,
+      170,
+      90
+    ]
+  }
+}

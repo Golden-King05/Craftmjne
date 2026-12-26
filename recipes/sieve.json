@@ -1,0 +1,17 @@
+{
+  "station": "hand",
+  "inputs": [
+    {
+      "item": "fiber_string",
+      "count": 5
+    },
+    {
+      "item": "stick",
+      "count": 4
+    }
+  ],
+  "output": {
+    "item": "sieve",
+    "count": 1
+  }
+}

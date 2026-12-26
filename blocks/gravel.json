@@ -4,5 +4,9 @@
   "name": "Gravel",
   "hardness": 1.0,
   "tool": "shovel",
-  "tool_response": 0.5
+  "tool_response": 0.5,
+  "sift": [
+    { "item": "pebble", "chance": 0.3 },
+    { "item": "flint", "chance": 0.08 }
+  ]
 }

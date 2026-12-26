@@ -85,6 +85,7 @@ jobs:
           cp -r lang "$stage/lang"
           cp -r entities "$stage/entities"
           cp -r shaders "$stage/shaders"
+          cp -r models "$stage/models"
           cp -r third_party "$stage/third_party"
           cp -r textures "$stage/textures"
 
