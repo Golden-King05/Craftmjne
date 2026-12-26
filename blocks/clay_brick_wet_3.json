@@ -1,0 +1,26 @@
+{
+  "sound": "gravel",
+  "id": "clay_brick_wet_3",
+  "name": "Wet Clay Brick (x3)",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.5,
+  "hardness": 0,
+  "cures": {
+    "into": "clay_brick_dry_3",
+    "by": "sun",
+    "seconds": 600
+  },
+  "item": false,
+  "textures": {
+    "all": "clay_brick_wet"
+  },
+  "drops": {
+    "item": "clay_brick_wet",
+    "count": 3
+  },
+  "stacks": {
+    "with": "clay_brick_wet",
+    "into": "clay_brick_wet_4"
+  }
+}

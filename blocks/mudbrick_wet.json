@@ -10,5 +10,9 @@
     "into": "mudbrick",
     "by": "sun",
     "seconds": 600
+  },
+  "stacks": {
+    "with": "mudbrick_wet",
+    "into": "mudbrick_wet_2"
   }
 }

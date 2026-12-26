@@ -625,6 +625,28 @@ fn interact(
         return;
     }
 
+    if let BlockUse::Stack(more) = using {
+        if act.pressed(Action::UseItem) {
+            if timers.place_t <= 0.0 {
+                timers.place_t = ACTION_REPEAT;
+                if let Some(prev) = map.set_block(hit.pos, more) {
+                    block_events.write(BlockSetEvent { pos: hit.pos, id: more, prev });
+                    let ev = crate::sound::resolve_event(&content.sound_set, &registry.def(more).sound, "place");
+                    content.sounds.write(crate::sound::SoundEvent::at(&ev, hit.pos.as_vec3() + Vec3::splat(0.5)));
+                    if *mode == GameMode::Survival {
+                        let selected = hotbar.selected;
+                        let stack = &mut hotbar.slots[selected];
+                        stack.count -= 1;
+                        if stack.count == 0 {
+                            *stack = ItemStack::EMPTY;
+                        }
+                    }
+                }
+            }
+            return;
+        }
+    }
+
     // Place (right click / hold).
     // Right-clicking a crafting station opens it instead (`open_station`);
     // hold shift to place a block against one.
@@ -721,12 +743,21 @@ pub enum BlockUse {
     Light(BlockId),
     /// Shake the sieve on it.
     Sift,
+    /// Put one more of the held thing in the same cell: it becomes this block.
+    Stack(BlockId),
     /// Nothing special: whatever is held is placed as usual.
     Place,
 }
 
 pub fn use_of(blocks: &BlockRegistry, items: &ItemRegistry, aimed: BlockId, main: &ItemStack, off: &ItemStack) -> BlockUse {
     let lit = blocks.def(aimed).lights_into.as_ref().and_then(|name| blocks.by_name(name).ok());
+    let stacked = blocks.def(aimed).stacks.as_ref().and_then(|s| {
+        let held = !main.is_empty() && items.by_name(&s.with) == Some(main.id);
+        held.then(|| blocks.by_name(&s.into).ok()).flatten()
+    });
+    if let Some(stacked) = stacked {
+        return BlockUse::Stack(stacked);
+    }
     match lit {
         Some(lit) if items.can_spark(main, off) => BlockUse::Light(lit),
         _ if items.is_sieve(main) && !blocks.def(aimed).sift.is_empty() => BlockUse::Sift,
@@ -1218,5 +1249,31 @@ mod tests {
         let (pebbles, flint) = (count[&items.id("pebble")], count[&items.id("flint")]);
         assert!((230..370).contains(&pebbles), "about three in ten: {pebbles}");
         assert!((40..130).contains(&flint), "about one in twelve: {flint}");
+    }
+
+    #[test]
+    fn up_to_four_bricks_of_the_same_kind_share_a_cell() {
+        let blocks = BlockRegistry::with_defaults();
+        let items = ItemRegistry::with_defaults(&blocks);
+        for name in ["mudbrick_wet", "mudbrick", "clay_brick_wet", "clay_brick_dry", "brick"] {
+            let held = ItemStack::new(items.id(name), 1);
+            let mut at = blocks.id(name);
+            for n in 2..=4 {
+                let BlockUse::Stack(more) = use_of(&blocks, &items, at, &held, &ItemStack::EMPTY) else {
+                    panic!("{name}: no room for number {n}")
+                };
+                at = more;
+                assert_eq!(blocks.def(at).id, format!("{name}_{n}"));
+                assert_eq!(items.drop_of(&blocks, at, 0.5), Some(ItemStack::new(held.id, n)), "all of them come back");
+                // Drying or firing keeps the count.
+                if let Some(cure) = &blocks.def(at).cures {
+                    assert!(cure.into.ends_with(&format!("_{n}")), "{name} x{n} cures into {}", cure.into);
+                    assert!(blocks.by_name(&cure.into).is_ok());
+                }
+            }
+            assert_eq!(use_of(&blocks, &items, at, &held, &ItemStack::EMPTY), BlockUse::Place, "four is full");
+            let other = ItemStack::new(items.id("stick"), 1);
+            assert_eq!(use_of(&blocks, &items, blocks.id(name), &other, &ItemStack::EMPTY), BlockUse::Place);
+        }
     }
 }

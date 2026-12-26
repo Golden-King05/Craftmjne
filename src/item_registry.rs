@@ -284,6 +284,10 @@ impl ItemRegistry {
             if let Some(cure) = &def.cures {
                 assert!(blocks.by_name(&cure.into).is_ok(), "block {:?}: cures into unknown block {:?}", def.id, cure.into);
             }
+            if let Some(stacks) = &def.stacks {
+                assert!(reg.by_name.contains_key(&stacks.with), "block {:?}: stacks with unknown item {:?}", def.id, stacks.with);
+                assert!(blocks.by_name(&stacks.into).is_ok(), "block {:?}: stacks into unknown block {:?}", def.id, stacks.into);
+            }
             for drop in &def.sift {
                 assert!(reg.by_name.contains_key(&drop.item), "block {:?}: sifts out unknown item {:?}", def.id, drop.item);
             }

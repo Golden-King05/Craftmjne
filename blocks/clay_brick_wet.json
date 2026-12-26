@@ -10,5 +10,9 @@
     "into": "clay_brick_dry",
     "by": "sun",
     "seconds": 600
+  },
+  "stacks": {
+    "with": "clay_brick_wet",
+    "into": "clay_brick_wet_2"
   }
 }

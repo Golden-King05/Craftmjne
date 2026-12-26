@@ -1,0 +1,26 @@
+{
+  "sound": "dirt",
+  "id": "mudbrick_wet_3",
+  "name": "Wet Mudbrick (x3)",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.5,
+  "hardness": 0,
+  "cures": {
+    "into": "mudbrick_3",
+    "by": "sun",
+    "seconds": 600
+  },
+  "item": false,
+  "textures": {
+    "all": "mudbrick_wet"
+  },
+  "drops": {
+    "item": "mudbrick_wet",
+    "count": 3
+  },
+  "stacks": {
+    "with": "mudbrick_wet",
+    "into": "mudbrick_wet_4"
+  }
+}

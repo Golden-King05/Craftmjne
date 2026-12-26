@@ -1,0 +1,34 @@
+{
+  "boxes": [
+    {
+      "from": [
+        2,
+        0,
+        2
+      ],
+      "to": [
+        14,
+        4,
+        7
+      ],
+      "textures": {
+        "all": "clay_brick_dry_face"
+      }
+    },
+    {
+      "from": [
+        2,
+        0,
+        9
+      ],
+      "to": [
+        14,
+        4,
+        14
+      ],
+      "textures": {
+        "all": "clay_brick_dry_face"
+      }
+    }
+  ]
+}

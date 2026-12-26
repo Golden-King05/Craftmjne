@@ -328,6 +328,14 @@ pub struct CureSpec {
     pub seconds: f32,
 }
 
+/// Several of a thing in one cell (the `stacks` tag): right-clicking this block with the item
+/// `with` turns it into `into`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct StackSpec {
+    pub with: String,
+    pub into: String,
+}
+
 /// A block file's `hardness` when it doesn't give one.
 pub const DEFAULT_HARDNESS: f32 = 1.0;
 
@@ -813,6 +821,7 @@ pub struct BlockDef {
     pub cures: Option<CureSpec>,
     /// Hot enough to fire what stands beside it.
     pub heat: bool,
+    pub stacks: Option<StackSpec>,
     /// How many of this block a single inventory/hotbar slot holds. See
     /// [`ItemStack`]; defaults to [`DEFAULT_MAX_STACK`].
     pub max_stack: u32,
@@ -994,6 +1003,7 @@ impl Default for BlockDef {
             spark: None,
             cures: None,
             heat: false,
+            stacks: None,
             max_stack: DEFAULT_MAX_STACK,
             item: true,
             item_model: ItemModel::default(),
@@ -1083,6 +1093,8 @@ pub(crate) struct BlockFile {
     cures: Option<CureSpec>,
     #[serde(default)]
     heat: bool,
+    #[serde(default)]
+    stacks: Option<StackSpec>,
     #[serde(default = "default_max_stack")]
     max_stack: u32,
     #[serde(default = "default_true")]
@@ -1204,6 +1216,7 @@ impl BlockFile {
             spark: self.spark,
             cures: self.cures,
             heat: self.heat,
+            stacks: self.stacks,
             max_stack: self.max_stack,
             item: self.item,
             item_model: self.item_model.unwrap_or(if floor { ItemModel::Face } else { ItemModel::Default }),

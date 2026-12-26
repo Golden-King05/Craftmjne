@@ -1,0 +1,21 @@
+{
+  "sound": "dirt",
+  "id": "mudbrick_2",
+  "name": "Mudbrick (x2)",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.25,
+  "hardness": 0,
+  "item": false,
+  "textures": {
+    "all": "mudbrick"
+  },
+  "drops": {
+    "item": "mudbrick",
+    "count": 2
+  },
+  "stacks": {
+    "with": "mudbrick",
+    "into": "mudbrick_3"
+  }
+}

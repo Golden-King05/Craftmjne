@@ -1,0 +1,26 @@
+{
+  "sound": "stone",
+  "id": "clay_brick_dry_2",
+  "name": "Dried Clay Brick (x2)",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.25,
+  "hardness": 0,
+  "cures": {
+    "into": "brick_2",
+    "by": "fire",
+    "seconds": 90
+  },
+  "item": false,
+  "textures": {
+    "all": "clay_brick_dry"
+  },
+  "drops": {
+    "item": "clay_brick_dry",
+    "count": 2
+  },
+  "stacks": {
+    "with": "clay_brick_dry",
+    "into": "clay_brick_dry_3"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "sound": "stone",
+  "id": "brick_4",
+  "name": "Brick (x4)",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.5,
+  "hardness": 0,
+  "item": false,
+  "textures": {
+    "all": "brick"
+  },
+  "drops": {
+    "item": "brick",
+    "count": 4
+  }
+}
