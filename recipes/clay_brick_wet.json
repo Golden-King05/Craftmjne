@@ -1,0 +1,16 @@
+{
+  "station": "hand",
+  "inputs": [
+    {
+      "item": "clay_lump",
+      "count": 1
+    }
+  ],
+  "tools": [
+    "brick_mold"
+  ],
+  "output": {
+    "item": "clay_brick_wet",
+    "count": 1
+  }
+}

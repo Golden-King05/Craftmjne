@@ -366,6 +366,23 @@ obtainable in Creative.
 - **Lighting a fire**: flint in one hand and a pebble in the other (either way round),
   right-click the campfire. Neither is used up.
 
+### Bricks: mudbrick and fired brick
+
+A **brick mold** (4 sticks + 1 fiber string) is needed for both kinds; it isn't used up.
+
+| | Make | Then | Block |
+|---|---|---|---|
+| Mudbrick | 1 mud + 1 fiber gives 4 wet mudbricks | set them down to **dry in the sun** (10 minutes of daylight) | 4 mudbricks make **Mudbricks** |
+| Fired brick | 1 clay lump gives 1 wet clay brick | dry it in the sun (10 minutes), then set it **beside a lit campfire** (90 seconds) | 4 bricks make **Bricks** |
+
+- **Clay** is a block in patches along river beds and banks, under delta water and in marsh
+  mud. It drops 4 clay lumps. Only newly explored land has it.
+- Break a brick to pick it up, then set it down again for the next stage. Picking up one that
+  is part way through starts that stage over.
+- Sun drying needs daylight and open sky; it pauses at night and under a roof. Firing needs
+  the dried brick directly next to a lit campfire (not diagonal), so one fire takes four.
+- Progress is saved, and pauses while you are too far away for the chunk to be loaded.
+
 ### Throwing
 
 **Left click with a pebble in hand throws it** (it stacks like any block item).

@@ -1,0 +1,17 @@
+{
+  "station": "hand",
+  "inputs": [
+    {
+      "item": "stick",
+      "count": 4
+    },
+    {
+      "item": "fiber_string",
+      "count": 1
+    }
+  ],
+  "output": {
+    "item": "brick_mold",
+    "count": 1
+  }
+}

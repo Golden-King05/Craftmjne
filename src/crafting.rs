@@ -78,6 +78,8 @@ pub struct Recipe {
     pub id: String,
     pub station: Station,
     pub inputs: Vec<ItemStack>,
+    /// Needed in the inventory but not used up (a brick mold).
+    pub tools: Vec<ItemId>,
     pub output: ItemStack,
     /// `Some` for a recipe made by knapping instead of crafted at once.
     pub knap: Option<KnapSpec>,
@@ -109,6 +111,8 @@ struct RecipeFile {
     #[serde(default)]
     station: Option<String>,
     inputs: Vec<StackFile>,
+    #[serde(default)]
+    tools: Vec<String>,
     output: StackFile,
     knap: Option<KnapFile>,
 }
@@ -155,6 +159,13 @@ impl RecipeBook {
                     }
                 }
             }
+            if let Some(serde_json::Value::Array(tools)) = value.get_mut("tools") {
+                for tool in tools {
+                    if let serde_json::Value::String(s) = tool {
+                        *s = thing(s);
+                    }
+                }
+            }
             if let Some(output) = value.get_mut("output") {
                 rewrite_str(output, "item", thing);
             }
@@ -195,6 +206,11 @@ impl RecipeBook {
             assert!(!file.inputs.is_empty(), "recipe {path:?} has no inputs");
             let inputs: Vec<ItemStack> = file.inputs.iter().map(stack).collect();
             let output = stack(&file.output);
+            let tools: Vec<ItemId> = file
+                .tools
+                .iter()
+                .map(|name| items.by_name(name).unwrap_or_else(|| panic!("recipe {path:?}: unknown tool item {name:?}")))
+                .collect();
             let knap = file.knap.as_ref().map(|k| {
                 let stone = items
                     .by_name(&k.stone)
@@ -212,6 +228,7 @@ impl RecipeBook {
                 id: recipe_id,
                 station,
                 inputs,
+                tools,
                 output,
                 knap,
             };
@@ -255,6 +272,9 @@ pub fn count_of<'a>(slots: impl IntoIterator<Item = &'a ItemStack>, item: ItemId
 
 /// How many times `recipe` could be crafted from these slots right now.
 pub fn times_craftable(recipe: &Recipe, hotbar: &[ItemStack], storage: &[ItemStack]) -> u32 {
+    if recipe.tools.iter().any(|&tool| count_of(hotbar.iter().chain(storage), tool) == 0) {
+        return 0;
+    }
     recipe
         .inputs
         .iter()
@@ -487,6 +507,7 @@ mod tests {
             id: "test_bench_only".into(),
             station: Station::Block(bench),
             inputs: vec![ItemStack::new(items.id("stick"), 1)],
+            tools: Vec::new(),
             output: ItemStack::new(items.id("dirt"), 1),
             knap: None,
         });
@@ -512,6 +533,7 @@ mod tests {
             id: "t".into(),
             station: Station::Block(bench),
             inputs: vec![ItemStack::new(1, 1)],
+            tools: Vec::new(),
             output: ItemStack::new(1, 1),
             knap: None,
         });

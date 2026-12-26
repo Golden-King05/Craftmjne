@@ -8,6 +8,7 @@
   "hardness": 0.3,
   "item": false,
   "drops": "campfire_sticks",
+  "heat": true,
   "light": {
     "level": 12,
     "color": [

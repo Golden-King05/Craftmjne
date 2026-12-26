@@ -904,6 +904,68 @@ pub fn default_painters() -> Painters {
         }
     });
 
+    // Clay and the bricks made of it and of mud: each stage a material tile for the
+    // block's model and a picture of the brick for the inventory.
+    p.register("clay", |t, rng| t.noisy_fill(rng, [150.0, 152.0, 164.0], 10.0));
+    p.register("mudbricks", |t, rng| {
+        for y in 0..16i32 {
+            for x in 0..16i32 {
+                let j = (rng() - 0.5) * 16.0;
+                let joint = y % 4 == 3 || (x + if (y / 4) % 2 == 0 { 0 } else { 4 }) % 8 == 7;
+                let c = if joint { [92.0, 72.0, 52.0] } else { [148.0, 116.0, 80.0] };
+                t.px(x, y, c.map(|v: f32| v + j));
+            }
+        }
+    });
+    for (name, face, colour, straw) in [
+        ("mudbrick_wet", "mudbrick_wet_face", [96.0, 74.0, 52.0], true),
+        ("mudbrick", "mudbrick_face", [160.0, 126.0, 86.0], true),
+        ("clay_brick_wet", "clay_brick_wet_face", [128.0, 130.0, 144.0], false),
+        ("clay_brick_dry", "clay_brick_dry_face", [186.0, 164.0, 146.0], false),
+        ("brick", "brick_face", [168.0, 78.0, 56.0], false),
+    ] {
+        p.register(face, move |t, rng| {
+            t.noisy_fill(rng, colour, 14.0);
+            if straw {
+                for _ in 0..9 {
+                    let (x, y) = ((rng() * 14.0) as i32, (rng() * 16.0) as i32);
+                    t.px(x, y, [182.0, 168.0, 100.0]);
+                    t.px(x + 1, y, [182.0, 168.0, 100.0]);
+                }
+            }
+        });
+        p.register(name, move |t, rng| {
+            for y in 5..12_i32 {
+                for x in 2..14_i32 {
+                    let j = (rng() - 0.5) * 14.0;
+                    let shade = if y >= 10 || x >= 12 { -34.0 } else if y == 5 { 24.0 } else { 0.0 };
+                    t.px(x, y, colour.map(|v: f32| v + j + shade));
+                }
+            }
+        });
+    }
+    p.register("clay_lump", |t, rng| {
+        for y in 4..13_i32 {
+            let half = 6 - (y - 9).abs();
+            for x in (8 - half)..(8 + half) {
+                let j = (rng() - 0.5) * 14.0;
+                let lit = if y < 8 { 20.0 } else { 0.0 };
+                t.px(x, y, [142.0 + j + lit, 146.0 + j + lit, 162.0 + j + lit]);
+            }
+        }
+    });
+    p.register("brick_mold", |t, rng| {
+        for y in 3..13_i32 {
+            for x in 1..15_i32 {
+                let j = (rng() - 0.5) * 14.0;
+                let wall = !(3..13).contains(&x) || !(5..11).contains(&y) || x == 8 || x == 7;
+                if wall {
+                    t.px(x, y, [172.0 + j, 132.0 + j, 80.0 + j]);
+                }
+            }
+        }
+    });
+
     // A straight, peeled stick: lighter and cleaner than a twig.
     p.register("stick", |t, rng| {
         for i in 2..15 {
@@ -1049,7 +1111,7 @@ mod tests {
         let a = build_atlas(&default_painters());
         let b = build_atlas(&default_painters());
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.indices.len(), 44 + DESTROY_STAGES);
+        assert_eq!(a.indices.len(), 58 + DESTROY_STAGES);
         // No custom textures are supplied in this test run, so the atlas
         // stays at the base procedural resolution.
         assert_eq!(a.tile_size, BASE_TILE_SIZE);

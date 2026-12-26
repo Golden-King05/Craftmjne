@@ -1,0 +1,20 @@
+{
+  "station": "hand",
+  "inputs": [
+    {
+      "item": "mud",
+      "count": 1
+    },
+    {
+      "item": "fiber",
+      "count": 1
+    }
+  ],
+  "tools": [
+    "brick_mold"
+  ],
+  "output": {
+    "item": "mudbrick_wet",
+    "count": 4
+  }
+}

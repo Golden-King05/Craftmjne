@@ -37,7 +37,7 @@ use crate::item_registry::ItemStack;
 use crate::items::{give, DroppedItem, LoadedItems};
 use crate::player::Player;
 use crate::render::ChunkMaterials;
-use crate::save::{AutosaveOptions, BlockEdit, DroppedItemSave, EntitySave, FluidCell, GameMode, InventorySave, PlayerSave, SaveStore, WorldData};
+use crate::save::{AutosaveOptions, BlockEdit, CureSave, DroppedItemSave, EntitySave, FluidCell, GameMode, InventorySave, PlayerSave, SaveStore, WorldData};
 use crate::sky::{DayNightClock, NEW_WORLD_START_TIME};
 use crate::state::{ActiveWorld, AppState};
 use crate::snapshot::ChunkStore;
@@ -1237,6 +1237,7 @@ fn enter_world(
         edit_log.insert(pos, (id, word, ext));
     }
     commands.insert_resource(PendingEdits(grouped));
+    commands.insert_resource(crate::curing::Curing(data.curing.iter().map(|c| (IVec3::new(c.x, c.y, c.z), c.seconds)).collect()));
     commands.insert_resource(EditLog(edit_log));
 
     let mut fluid_grouped: HashMap<IVec2, Vec<(IVec3, BlockId, u8)>> = HashMap::new();
@@ -1477,6 +1478,7 @@ fn write_save(
     });
     let (inventory, items, known_items, entities) = carried.snapshot();
     let data = WorldData {
+        curing: Vec::new(),
         player,
         edits,
         fluids,
@@ -1492,6 +1494,10 @@ fn write_save(
     // back into the file untouched.
     let mut data = data;
     crate::shelf::merge_into(&mut data, &carried.shelf);
+    if let Some(curing) = &carried.curing {
+        data.curing = curing.0.iter().map(|(p, &seconds)| CureSave { x: p.x, y: p.y, z: p.z, seconds }).collect();
+        data.curing.sort_by_key(|c| (c.x, c.y, c.z));
+    }
     persist(store.clone(), active.slug.clone(), data, kind);
 }
 
@@ -1511,6 +1517,7 @@ pub struct CarriedState<'w, 's> {
     entities: Query<'w, 's, &'static WorldEntity, Without<BlockModel>>,
     entity_registry: Option<Res<'w, EntityRegistry>>,
     shelf: Res<'w, crate::shelf::Shelf>,
+    curing: Option<Res<'w, crate::curing::Curing>>,
 }
 
 impl CarriedState<'_, '_> {

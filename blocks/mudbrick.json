@@ -1,0 +1,9 @@
+{
+  "sound": "dirt",
+  "id": "mudbrick",
+  "name": "Mudbrick",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.25,
+  "hardness": 0
+}

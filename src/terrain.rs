@@ -58,6 +58,8 @@ const TREE_CANOPY_RADIUS: i32 = 2;
 const TWIG_RADIUS: i32 = 2;
 /// Chance a column under a tree has a twig lying on it.
 const TWIG_CHANCE: f32 = 0.09;
+/// How high the clay noise must reach for wet ground to be clay; lower is more clay.
+const CLAY_PATCH: f64 = 0.2;
 /// Chance any other dry, open column has a pebble on it.
 const PEBBLE_CHANCE: f32 = 0.016;
 /// Grass plants grow in patches this many blocks across; each patch has its
@@ -736,6 +738,7 @@ struct TerrainIds {
     coal: BlockId,
     iron: BlockId,
     mud: BlockId,
+    clay: BlockId,
     salt: BlockId,
     pebble: BlockId,
     twig: BlockId,
@@ -822,6 +825,7 @@ impl TerrainGenerator {
                 coal: reg.id("coal_ore"),
                 iron: reg.id("iron_ore"),
                 mud: reg.id("mud"),
+                clay: reg.id("clay"),
                 salt: reg.id("salt"),
                 pebble: reg.id("pebble"),
                 pebble_water: reg.id("pebble@water"),
@@ -1949,12 +1953,24 @@ impl TerrainGenerator {
     /// are bare rock; the Mountain biome is rock up to the snow line; the
     /// Snow biome is snow (over beaches too); then beaches and river banks,
     /// the altitude snow cap, and grass.
-    fn top_block(&self, col: &ColumnProfile, biome: Biome, coast: CoastPart, rock: bool, rise: i32) -> BlockId {
+    /// Whether this column's ground is clay: patches in the beds and banks of rivers, under
+    /// delta water and among marsh mud - where slow water drops its finest silt.
+    fn clay_at(&self, wx: i32, wz: i32, col: &ColumnProfile) -> bool {
+        let wet_ground = col.in_river
+            || col.river_bank
+            || col.surface == Surface::Mud
+            || (col.surface == Surface::Silt && col.water_top.is_some());
+        wet_ground && self.coast.fbm2(wx as f64 * 0.045 + 61.0, wz as f64 * 0.045 - 29.0, 2) > CLAY_PATCH
+    }
+
+    fn top_block(&self, at: (i32, i32), col: &ColumnProfile, biome: Biome, coast: CoastPart, rock: bool, rise: i32) -> BlockId {
         let ids = &self.ids;
         let h = col.height;
         let beach = h <= SEA_LEVEL + 1 || col.river_bank;
         let snowy = h >= SNOW_LINE;
-        if col.surface == Surface::Silt {
+        if self.clay_at(at.0, at.1, col) {
+            ids.clay
+        } else if col.surface == Surface::Silt {
             // Delta land is green right down to the water.
             if biome == Biome::Snow { ids.snow } else if col.water_top.is_some() { ids.sand } else { ids.grass }
         } else if col.surface == Surface::Mud {
@@ -2059,7 +2075,7 @@ impl TerrainGenerator {
                 // At full detail this is `generate`'s own rule.
                 let steep = if stride == 1 { drop >= 4 && rise >= 3 } else { drop + rise >= 6 * stride && drop > 0 && rise > 0 };
                 let rock = matches!(coast, CoastPart::Platform | CoastPart::Stack) || steep;
-                let block = self.top_block(col, biome, coast, rock, rise);
+                let block = self.top_block((wx, wz), col, biome, coast, rock, rise);
                 let mut sample = FarSample { top: (h + 1) as f32, block, water: false };
                 if stride > 2 && block == ids.grass && h > SEA_LEVEL + 2 {
                     let wooded = 1.0 - (-biome.tree_chance() * 10.0).exp();
@@ -2136,8 +2152,10 @@ impl TerrainGenerator {
                 let underwater = col.water_top.is_some();
 
                 let beach = h <= SEA_LEVEL + 1 || col.river_bank;
-                let top_id = self.top_block(&col, biome, coast, rock, rise);
-                let fill_id = if col.surface == Surface::Mud {
+                let top_id = self.top_block((wx, wz), &col, biome, coast, rock, rise);
+                let fill_id = if top_id == ids.clay {
+                    ids.clay
+                } else if col.surface == Surface::Mud {
                     ids.mud
                 } else if col.surface == Surface::Salt {
                     ids.sand
@@ -3629,7 +3647,8 @@ mod tests {
 
         let (x, z) = find_surface(&gen, Surface::Mud, false);
         let h = gen.effective_height(x, z);
-        assert_eq!(block_at(x, h, z), gen.ids.mud, "marsh ground is mud");
+        let ground = block_at(x, h, z);
+        assert!(ground == gen.ids.mud || ground == gen.ids.clay, "marsh ground is mud or clay: {ground}");
 
         let (x, z) = find_surface(&gen, Surface::Salt, true);
         let col = gen.column_profile(x, z);
@@ -4540,5 +4559,27 @@ mod river_probe {
             println!("seed {seed}: river columns {:.1}% of land; heads {heads} ({rivers} reach river size); length p50 {} p90 {}; ends {ends:?}", 100.0 * river as f64 / land as f64, lens.get(lens.len() / 2).unwrap_or(&0), lens.get(lens.len() * 9 / 10).unwrap_or(&0));
             println!("  land above water 6 blocks out [<=0,1,2,3-4,5-8,9+]: {sunk:?}; dry dips beside rivers: {dry_dips}");
         }
+    }
+
+    /// Clay is found where slow water lies, often enough to be worth looking for.
+    #[test]
+    fn river_beds_hold_patches_of_clay() {
+        let reg = BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(7, &reg);
+        let (mut river, mut clay) = (0u32, 0u32);
+        for z in (-3000..3000).step_by(7) {
+            for x in (-3000..3000).step_by(7) {
+                let col = gen.column_profile(x, z);
+                if col.in_river || col.river_bank {
+                    river += 1;
+                    clay += gen.clay_at(x, z, &col) as u32;
+                } else if col.surface == Surface::Normal {
+                    assert!(!gen.clay_at(x, z, &col), "no clay in ordinary ground");
+                }
+            }
+        }
+        eprintln!("clay on {clay} of {river} river columns");
+        assert!(river > 500, "{river}");
+        assert!((river / 20..river / 2).contains(&clay), "clay on {clay} of {river} river columns");
     }
 }

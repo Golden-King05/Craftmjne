@@ -619,6 +619,14 @@ fn spawn_crafting_panel(
                                 TextColor(Color::srgba(1.0, 1.0, 1.0, dim)),
                             ));
                             text.spawn(Node { column_gap: Val::Px(6.0), ..default() }).with_children(|inputs| {
+                                for &tool in &recipe.tools {
+                                    let have = crate::crafting::count_of(hotbar.slots.iter().chain(&inventory.slots), tool) > 0;
+                                    inputs.spawn((
+                                        Text::new(icons.name(tool)),
+                                        TextFont { font_size: 12.0, ..default() },
+                                        TextColor(if have { Color::srgba(0.75, 0.95, 0.75, dim) } else { Color::srgba(1.0, 0.55, 0.5, 0.9) }),
+                                    ));
+                                }
                                 for input in &recipe.inputs {
                                     let have = crate::crafting::count_of(
                                         hotbar.slots.iter().chain(&inventory.slots),

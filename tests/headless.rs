@@ -102,7 +102,7 @@ fn reload_app(temp: &TempSaves) -> App {
 /// (chat, the inventory screen, input).
 fn add_gameplay(app: &mut App) {
     app.init_asset::<bevy::pbr::StandardMaterial>();
-    app.add_plugins((WorldPlugin, LightPlugin, ItemsPlugin, craftmjne::entities::EntitiesPlugin, craftmjne::block_models::BlockModelsPlugin, craftmjne::states::StatesPlugin));
+    app.add_plugins((WorldPlugin, LightPlugin, ItemsPlugin, craftmjne::entities::EntitiesPlugin, craftmjne::block_models::BlockModelsPlugin, craftmjne::states::StatesPlugin, craftmjne::curing::CuringPlugin));
     app.init_resource::<craftmjne::crafting::NearbyStations>();
     app.init_resource::<ButtonInput<KeyCode>>();
     app.init_resource::<craftmjne::chat::ChatState>();
@@ -2013,4 +2013,75 @@ fn the_autosave_interval_is_respected() {
     assert!(!store.autosave_path(&slug).exists(), "too early");
     jump_clock(&mut app, 70); // now past three minutes
     assert!(run_until(&mut app, |_| store.autosave_path(&slug).is_file(), 500), "on time");
+}
+
+/// Wet bricks dry in daylight but not at night, the half-done state survives a reload, and a
+/// dried clay brick only fires with a lit campfire beside it.
+#[test]
+fn bricks_dry_in_the_sun_fire_by_a_campfire_and_remember_how_far_they_got() {
+    use craftmjne::curing::Curing;
+    use craftmjne::sky::DayNightClock;
+
+    /// Moves the world's clock on in half-second frames.
+    fn pass(app: &mut App, seconds: f32) {
+        for _ in 0..(seconds * 2.0) as u32 {
+            app.world_mut().resource_mut::<DayNightClock>().elapsed += 0.5;
+            app.update();
+        }
+    }
+    fn put(app: &mut App, pos: IVec3, name: &str) {
+        let id = app.world().resource::<BlockRegistry>().id(name);
+        let prev = app.world_mut().resource_mut::<ChunkMap>().set_block(pos, id).expect("loaded");
+        app.world_mut().send_event(BlockSetEvent { pos, id, prev });
+        app.update();
+    }
+    fn name_at(app: &App, pos: IVec3) -> String {
+        let id = app.world().resource::<ChunkMap>().get_block(pos);
+        app.world().resource::<BlockRegistry>().def(id).id.clone()
+    }
+
+    let temp = temp_saves();
+    let mut app = headless_app(&temp);
+    run_until_lit(&mut app);
+    let spot = open_air_run(&app, 4);
+    let noon = craftmjne::sky::DAY_SECONDS / 2.0;
+    app.world_mut().resource_mut::<DayNightClock>().elapsed = noon;
+    put(&mut app, spot - IVec3::Y, "stone");
+    put(&mut app, spot, "clay_brick_wet");
+    run_until_lit(&mut app);
+    app.world_mut().resource_mut::<DayNightClock>().elapsed = noon;
+    app.update();
+
+    pass(&mut app, 300.0);
+    let half = app.world().resource::<Curing>().0[&spot];
+    assert!((250.0..=310.0).contains(&half), "half dried: {half}");
+    app.world_mut().resource_mut::<DayNightClock>().elapsed = craftmjne::sky::DAY_SECONDS + 10.0;
+    app.update();
+    pass(&mut app, 100.0);
+    assert_eq!(app.world().resource::<Curing>().0[&spot], half, "nothing dries at night");
+
+    app.world_mut().resource_mut::<NextState<AppState>>().set(AppState::MainMenu);
+    app.update();
+    app.update();
+    drop(app);
+    let mut app = reload_app(&temp);
+    run_until_lit(&mut app);
+    assert_eq!(name_at(&app, spot), "clay_brick_wet");
+    assert_eq!(app.world().resource::<Curing>().0.get(&spot), Some(&half), "progress was saved");
+
+    app.world_mut().resource_mut::<DayNightClock>().elapsed = noon;
+    app.update();
+    pass(&mut app, 320.0);
+    assert_eq!(name_at(&app, spot), "clay_brick_dry");
+    pass(&mut app, 200.0);
+    assert_eq!(name_at(&app, spot), "clay_brick_dry", "sun alone never fires it");
+
+    let fire = spot + IVec3::X;
+    put(&mut app, fire - IVec3::Y, "stone");
+    put(&mut app, fire, "campfire_sticks");
+    pass(&mut app, 100.0);
+    assert_eq!(name_at(&app, spot), "clay_brick_dry", "an unlit fire is no fire");
+    put(&mut app, fire, "campfire_sticks_lit");
+    pass(&mut app, 95.0);
+    assert_eq!(name_at(&app, spot), "brick");
 }

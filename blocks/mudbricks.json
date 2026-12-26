@@ -1,0 +1,7 @@
+{
+  "sound": "dirt",
+  "id": "mudbricks",
+  "name": "Mudbricks",
+  "hardness": 0.8,
+  "tool": "pickaxe"
+}

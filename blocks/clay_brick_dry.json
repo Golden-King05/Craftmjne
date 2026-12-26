@@ -1,0 +1,14 @@
+{
+  "sound": "stone",
+  "id": "clay_brick_dry",
+  "name": "Dried Clay Brick",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.25,
+  "hardness": 0,
+  "cures": {
+    "into": "brick",
+    "by": "fire",
+    "seconds": 90
+  }
+}

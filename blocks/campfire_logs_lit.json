@@ -8,6 +8,7 @@
   "hardness": 0.3,
   "item": false,
   "drops": "campfire_logs",
+  "heat": true,
   "light": {
     "level": 15,
     "color": [

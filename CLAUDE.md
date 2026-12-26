@@ -464,6 +464,12 @@ etc.) instead of inventing a new approach:
   screenshot found `log` (the tile is `log_side`), and
   `the_games_campfires_are_drawn_by_their_models` now checks names against the painters.
   The stone tools' icons have never had painters.
+- **Curing (bricks).** `cures: {into, by: sun|fire, seconds}` and `heat` are block tags;
+  `curing.rs` holds seconds-so-far per cell (`Curing`, saved as `WorldData::curing`), seeded
+  only from `BlockSetEvent`s, so generated blocks never cure. Time comes from the day clock,
+  clamped per frame, and an unloaded cell keeps its entry. Recipes take `tools` (needed, not
+  used up). Clay is placed by `TerrainGenerator::clay_at` inside `top_block`, so the far view
+  agrees.
 
 ## Environment gotchas (this remote session, not Bevy)
 

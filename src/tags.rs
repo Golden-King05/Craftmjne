@@ -68,6 +68,8 @@ pub const DEFINITION_TAGS: &[DefinitionTag] = &[
     tag("overlay", Block, Appearance, "A tinted decal texture layered over a face."),
     tag("item_model", Block, Appearance, "How the inventory icon is drawn."),
     tag("custom_item_model", Block, Appearance, "Model path for item_model: custom."),
+    tag("cures", Block, World, "Turns into another block after time in the sun or beside a fire."),
+    tag("heat", Block, World, "Hot enough to fire what stands beside it."),
     tag("lights_into", Block, World, "An unlit fire: the block it becomes when lit."),
     tag("sift", Block, Mining, "What a sieve can get out of it: a list of items and chances."),
     tag("spark", Both, World, "Half of a fire-starting pair: \"flint\" or \"striker\"."),

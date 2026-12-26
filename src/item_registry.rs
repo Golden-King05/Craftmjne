@@ -281,6 +281,9 @@ impl ItemRegistry {
             if let Some(lit) = &def.lights_into {
                 assert!(blocks.by_name(lit).is_ok(), "block {:?}: lights into unknown block {lit:?}", def.id);
             }
+            if let Some(cure) = &def.cures {
+                assert!(blocks.by_name(&cure.into).is_ok(), "block {:?}: cures into unknown block {:?}", def.id, cure.into);
+            }
             for drop in &def.sift {
                 assert!(reg.by_name.contains_key(&drop.item), "block {:?}: sifts out unknown item {:?}", def.id, drop.item);
             }
@@ -467,7 +470,7 @@ mod tests {
     /// The plain items shipped blocks drop or sift out, which a registry built by hand needs.
     fn plain() -> Vec<ItemDef> {
         let (_, items) = shipped();
-        ["fiber", "flint"].iter().map(|name| items.defs[items.id(name) as usize].clone()).collect()
+        ["clay_lump", "fiber", "flint"].iter().map(|name| items.defs[items.id(name) as usize].clone()).collect()
     }
 
     #[test]

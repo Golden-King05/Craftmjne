@@ -1,0 +1,13 @@
+{
+  "station": "hand",
+  "inputs": [
+    {
+      "item": "brick",
+      "count": 4
+    }
+  ],
+  "output": {
+    "item": "bricks",
+    "count": 1
+  }
+}

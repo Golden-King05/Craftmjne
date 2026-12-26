@@ -16,6 +16,7 @@ pub mod commands;
 pub mod config;
 pub mod content;
 pub mod crafting;
+pub mod curing;
 pub mod damage;
 pub mod delta;
 pub mod drainage;

@@ -1,0 +1,14 @@
+{
+  "sound": "dirt",
+  "id": "mudbrick_wet",
+  "name": "Wet Mudbrick",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.25,
+  "hardness": 0,
+  "cures": {
+    "into": "mudbrick",
+    "by": "sun",
+    "seconds": 600
+  }
+}

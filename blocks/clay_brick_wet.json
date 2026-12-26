@@ -1,0 +1,14 @@
+{
+  "sound": "gravel",
+  "id": "clay_brick_wet",
+  "name": "Wet Clay Brick",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.25,
+  "hardness": 0,
+  "cures": {
+    "into": "clay_brick_dry",
+    "by": "sun",
+    "seconds": 600
+  }
+}

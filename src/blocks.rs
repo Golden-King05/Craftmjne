@@ -310,6 +310,24 @@ pub struct SiftDrop {
     pub chance: f32,
 }
 
+/// What a curing block needs around it (the `cures` tag).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CureBy {
+    /// Daylight and open sky.
+    Sun,
+    /// A block with `heat` beside it.
+    Fire,
+}
+
+/// A block that turns into another after `seconds` of `by` (see `curing.rs`).
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct CureSpec {
+    pub into: String,
+    pub by: CureBy,
+    pub seconds: f32,
+}
+
 /// A block file's `hardness` when it doesn't give one.
 pub const DEFAULT_HARDNESS: f32 = 1.0;
 
@@ -792,6 +810,9 @@ pub struct BlockDef {
     /// What a sieve can get out of this block; each entry is rolled on its own.
     pub sift: Vec<SiftDrop>,
     pub spark: Option<Spark>,
+    pub cures: Option<CureSpec>,
+    /// Hot enough to fire what stands beside it.
+    pub heat: bool,
     /// How many of this block a single inventory/hotbar slot holds. See
     /// [`ItemStack`]; defaults to [`DEFAULT_MAX_STACK`].
     pub max_stack: u32,
@@ -971,6 +992,8 @@ impl Default for BlockDef {
             lights_into: None,
             sift: Vec::new(),
             spark: None,
+            cures: None,
+            heat: false,
             max_stack: DEFAULT_MAX_STACK,
             item: true,
             item_model: ItemModel::default(),
@@ -1056,6 +1079,10 @@ pub(crate) struct BlockFile {
     sift: Vec<SiftDrop>,
     #[serde(default)]
     spark: Option<Spark>,
+    #[serde(default)]
+    cures: Option<CureSpec>,
+    #[serde(default)]
+    heat: bool,
     #[serde(default = "default_max_stack")]
     max_stack: u32,
     #[serde(default = "default_true")]
@@ -1175,6 +1202,8 @@ impl BlockFile {
             lights_into: self.lights_into,
             sift: self.sift,
             spark: self.spark,
+            cures: self.cures,
+            heat: self.heat,
             max_stack: self.max_stack,
             item: self.item,
             item_model: self.item_model.unwrap_or(if floor { ItemModel::Face } else { ItemModel::Default }),

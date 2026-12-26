@@ -1,0 +1,12 @@
+{
+  "sound": "gravel",
+  "id": "clay",
+  "name": "Clay",
+  "hardness": 1.0,
+  "tool": "shovel",
+  "tool_response": 0.5,
+  "drops": {
+    "item": "clay_lump",
+    "count": 4
+  }
+}

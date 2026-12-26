@@ -800,9 +800,9 @@ mod tests {
     /// English and not yet translated (the translations are done when asked for), lower the affected entries
     /// here on purpose - the test then keeps them from slipping further.
     const SHIPPED_PERCENT: &[(&str, u8)] = &[
-        ("ar", 97), ("en", 100), ("en-GB", 100), ("en-NZ", 100), ("en-IN", 100), ("en-ZA", 100), ("es-ES", 97), ("es-MX", 97), ("es-PR", 97), ("pt-PT", 97),
-        ("pt-BR", 97), ("fr-FR", 97), ("hi", 97), ("zh-Hans", 97), ("zh-Hant", 97), ("zh-Hans-TW", 97), ("zh-Hant-TW", 97), ("zh-Hans-SG", 97),
-        ("zh-Hant-SG", 97), ("yue-Hant", 97), ("yue-Hans", 97),
+        ("ar", 94), ("en", 100), ("en-GB", 100), ("en-NZ", 100), ("en-IN", 100), ("en-ZA", 100), ("es-ES", 94), ("es-MX", 94), ("es-PR", 94), ("pt-PT", 94),
+        ("pt-BR", 94), ("fr-FR", 94), ("hi", 94), ("zh-Hans", 94), ("zh-Hant", 94), ("zh-Hans-TW", 94), ("zh-Hant-TW", 94), ("zh-Hans-SG", 94),
+        ("zh-Hant-SG", 94), ("yue-Hant", 94), ("yue-Hans", 94),
     ];
 
     #[test]

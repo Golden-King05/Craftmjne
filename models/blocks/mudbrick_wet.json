@@ -1,0 +1,19 @@
+{
+  "boxes": [
+    {
+      "from": [
+        2,
+        0,
+        5
+      ],
+      "to": [
+        14,
+        4,
+        11
+      ],
+      "textures": {
+        "all": "mudbrick_wet_face"
+      }
+    }
+  ]
+}

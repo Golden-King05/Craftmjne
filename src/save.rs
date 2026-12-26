@@ -40,7 +40,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// the second has to be refused, because "load it anyway" means writing it
 /// back out in the older format and quietly discarding whatever the newer
 /// build had stored.
-pub const SAVE_FORMAT: u32 = 13;
+pub const SAVE_FORMAT: u32 = 14;
 
 /// How a world's stored format relates to what this build can handle.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -305,6 +305,15 @@ pub struct InventorySave {
     pub offhand: Option<SlotSave>,
 }
 
+/// A block part way through drying or firing (`curing.rs`).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub struct CureSave {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub seconds: f32,
+}
+
 /// An item lying in the world (`items::DroppedItem`).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct DroppedItemSave {
@@ -363,6 +372,9 @@ pub struct FluidCell {
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct WorldData {
+    /// Drying and firing in progress.
+    #[serde(default)]
+    pub curing: Vec<CureSave>,
     pub player: Option<PlayerSave>,
     pub edits: Vec<BlockEdit>,
     #[serde(default)]
@@ -1088,6 +1100,7 @@ mod tests {
         };
         let item = DroppedItemSave { x: 1.5, y: 9.0, z: -2.0, block: "cobblestone".into(), count: 3, quality: 0, age: 12.0 };
         let data = WorldData {
+            curing: Vec::new(),
             player: Some(PlayerSave {
                 x: 1.0,
                 y: 2.0,

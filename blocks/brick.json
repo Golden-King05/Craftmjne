@@ -1,0 +1,9 @@
+{
+  "sound": "stone",
+  "id": "brick",
+  "name": "Brick",
+  "shape": "floor",
+  "replaceable": false,
+  "height": 0.25,
+  "hardness": 0
+}
