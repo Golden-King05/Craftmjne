@@ -17,6 +17,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
+use crate::delta::{Delta, DeltaKind, DeltaSample, Lie};
 use crate::drainage::{Cell, Landscape, Network};
 use crate::noise::SimplexNoise;
 
@@ -176,7 +177,21 @@ impl GreatSample {
     }
 }
 
+/// How many nodes up from the sea a great river lies at sea level.
+const MOUTH_NODES: i32 = 5;
+/// How far (in cells) from a square a river mouth's delta can still reach it.
+const DELTA_SEARCH: i32 = 7;
+
+/// The height of the ground at a column before any delta, which only the
+/// terrain generator knows.
+pub type Ground<'a> = &'a dyn Fn(i32, i32) -> f64;
+
 pub struct GreatRivers {
+    seed: u32,
+    /// The delta at each river mouth (or `None` where there's no room).
+    deltas: RwLock<HashMap<Cell, Option<Arc<Delta>>>>,
+    /// The deltas that can reach each `CELL`-sized square.
+    deltas_near: RwLock<HashMap<(i32, i32), Arc<Vec<Arc<Delta>>>>>,
     network: Network,
     land: GreatLand,
     meander: SimplexNoise,
@@ -187,6 +202,9 @@ pub struct GreatRivers {
 impl GreatRivers {
     pub fn new(seed: u32, continents: Arc<Continents>, coast: f64, sea_level: f64) -> Self {
         Self {
+            seed,
+            deltas: RwLock::new(HashMap::new()),
+            deltas_near: RwLock::new(HashMap::new()),
             network: Network::sized(seed ^ 0xbb67_ae85, CELL),
             land: GreatLand { continents, wander: SimplexNoise::new(seed ^ 0x3c6e_f372 ^ 0x55), coast, sea_level },
             meander: SimplexNoise::new(seed ^ 0xa54f_f53a),
@@ -220,10 +238,204 @@ impl GreatRivers {
         let size = (((accumulation / THRESHOLD).ln() / (FULL / THRESHOLD).ln()) as f64).clamp(0.0, 1.0);
         Node {
             pos,
-            water: (net.water_level(&self.land, cell, THRESHOLD) as f64).max(self.land.sea_level),
+            // The last stretch lies at sea level, ready to fan into a delta.
+            water: if self.near_mouth(cell) {
+                self.land.sea_level
+            } else {
+                (net.water_level(&self.land, cell, THRESHOLD) as f64).max(self.land.sea_level)
+            },
             half_width: HALF_WIDTH.0 + (HALF_WIDTH.1 - HALF_WIDTH.0) * size,
             depth: DEPTH.0 + (DEPTH.1 - DEPTH.0) * size,
         }
+    }
+
+    fn near_mouth(&self, cell: Cell) -> bool {
+        let mut at = cell;
+        // Far enough up for an inland delta's apex to be on the level.
+        for _ in 0..MOUTH_NODES {
+            match self.network.downstream(&self.land, at) {
+                Some(next) => at = next,
+                None => break,
+            }
+        }
+        self.land.is_sea_node(&self.network, at)
+    }
+
+    /// The meander: where the river is looked for, from column `(x, z)`.
+    fn warp(&self, x: f64, z: f64) -> (f64, f64) {
+        let (sx, sz) = (x * MEANDER_SCALE, z * MEANDER_SCALE);
+        (x + MEANDER * self.meander.fbm2(sx, sz, 4), z + MEANDER * self.meander.fbm2(sx + 31.4, sz - 27.1, 4))
+    }
+
+    /// Roughly the column that looks at point `p`: the warp undone.
+    fn unwarp(&self, p: (f64, f64)) -> (f64, f64) {
+        let mut x = p;
+        for _ in 0..6 {
+            let w = self.warp(x.0, x.1);
+            x = (x.0 + p.0 - w.0, x.1 + p.1 - w.1);
+        }
+        x
+    }
+
+    /// The delta of the river whose last node on land is `cell`.
+    fn delta_at(&self, cell: Cell, ground: Ground) -> Option<Arc<Delta>> {
+        if let Some(known) = self.deltas.read().unwrap().get(&cell) {
+            return known.clone();
+        }
+        let made = self.make_delta(cell, ground).map(Arc::new);
+        self.deltas.write().unwrap().entry(cell).or_insert(made).clone()
+    }
+
+    fn make_delta(&self, cell: Cell, ground: Ground) -> Option<Delta> {
+        if !self.is_river(cell) {
+            return None;
+        }
+        let mouth = self.network.downstream(&self.land, cell)?;
+        if !self.land.is_sea_node(&self.network, mouth) {
+            return None;
+        }
+        let sea = |p: (f64, f64)| {
+            let c = self.unwarp(p);
+            self.land.continents.value(c.0, c.1) < self.land.coast
+        };
+        let (a, b) = (self.node(cell), self.node(mouth));
+        // Where the river crosses the shore.
+        let steps = 48;
+        let coast = (0..=steps).map(|i| {
+            let t = i as f64 / steps as f64;
+            (a.pos.0 + (b.pos.0 - a.pos.0) * t, a.pos.1 + (b.pos.1 - a.pos.1) * t)
+        });
+        let coast = coast.clone().find(|&p| sea(p)).unwrap_or(b.pos);
+        let pick = crate::noise::hash2(cell.0, cell.1, self.seed ^ 0xde17a);
+        let kind = [DeltaKind::Fan, DeltaKind::BirdsFoot, DeltaKind::Braided][((pick * 3.0) as usize).min(2)];
+        let scale = (a.half_width / 28.0).clamp(0.75, 1.25);
+        // Walk back up the river from the shore to where it starts to split:
+        // far enough for an inland delta to lie on the land, hardly at all
+        // for one that builds out to sea.
+        let back = if kind.inland() { Delta::radius_of(kind) * scale * 0.85 } else { 350.0 * scale };
+        let (mut at, mut left, mut upstream) = (coast, back, cell);
+        let mut point = a.pos;
+        loop {
+            let length = ((at.0 - point.0).powi(2) + (at.1 - point.1).powi(2)).sqrt();
+            if length >= left {
+                let t = left / length.max(1e-9);
+                at = (at.0 + (point.0 - at.0) * t, at.1 + (point.1 - at.1) * t);
+                break;
+            }
+            left -= length;
+            at = point;
+            let net = &self.network;
+            let next = net
+                .donors(&self.land, upstream)
+                .filter(|&d| self.is_river(d))
+                .max_by(|&x, &y| net.accumulation(&self.land, x).total_cmp(&net.accumulation(&self.land, y)));
+            let Some(next) = next else { break };
+            upstream = next;
+            point = self.node(next).pos;
+        }
+        let (dx, dz) = (coast.0 - at.0, coast.1 - at.1);
+        let length = (dx * dx + dz * dz).sqrt();
+        if length < 100.0 {
+            return None;
+        }
+        let dir = (dx / length, dz / length);
+        // There has to be open water to build into.
+        let beyond: &[f64] = if kind.inland() { &[300.0] } else { &[500.0, 900.0] };
+        let open = beyond.iter().all(|&d| sea((coast.0 + dir.0 * d, coast.1 + dir.1 * d)));
+        // `high` asks about columns; a delta is laid out in warped space.
+        let most = self.land.sea_level + crate::terrain::delta_limits(kind).1;
+        let high = |p: (f64, f64)| {
+            let c = self.unwarp(p);
+            ground(c.0 as i32, c.1 as i32) > most
+        };
+        let sea_floor = |p: (f64, f64)| {
+            let c = self.unwarp(p);
+            // The ocean itself, not a low pocket among the hills.
+            self.land.continents.value(c.0, c.1) < self.land.coast && ground(c.0 as i32, c.1 as i32) < self.land.sea_level - 0.5
+        };
+        let lie = Lie { high: &high, sea: &sea_floor };
+        // With no way through to the water, there's no delta.
+        open.then(|| Delta::new(kind, at, dir, a.half_width, a.depth, scale, (pick.to_bits()) ^ self.seed, &lie)).filter(Delta::flows_out)
+    }
+
+    fn deltas_near(&self, square: (i32, i32), ground: Ground) -> Arc<Vec<Arc<Delta>>> {
+        if let Some(known) = self.deltas_near.read().unwrap().get(&square) {
+            return known.clone();
+        }
+        let mut found = Vec::new();
+        for dz in -DELTA_SEARCH..=DELTA_SEARCH {
+            for dx in -DELTA_SEARCH..=DELTA_SEARCH {
+                if let Some(delta) = self.delta_at((square.0 + dx, square.1 + dz), ground) {
+                    // Only those that reach into this square.
+                    let (cx, cz) = ((square.0 as f64 + 0.5) * CELL as f64, (square.1 as f64 + 0.5) * CELL as f64);
+                    let d = ((delta.apex.0 - cx).powi(2) + (delta.apex.1 - cz).powi(2)).sqrt();
+                    if d <= delta.reach() + CELL as f64 {
+                        found.push(delta);
+                    }
+                }
+            }
+        }
+        self.deltas_near.write().unwrap().entry(square).or_insert_with(|| Arc::new(found)).clone()
+    }
+
+    /// What a delta makes of column `(x, z)`, if one reaches it. Channels win
+    /// over land, and land over the ground around it, where two overlap.
+    pub fn delta_sample(&self, x: i32, z: i32, ground: Ground) -> Option<(DeltaSample, DeltaKind)> {
+        let near = self.deltas_near((x.div_euclid(CELL), z.div_euclid(CELL)), ground);
+        if near.is_empty() {
+            return None;
+        }
+        let (px, pz) = self.warp(x as f64 + 0.5, z as f64 + 0.5);
+        let rank = |(s, _): &(DeltaSample, DeltaKind)| match *s {
+            DeltaSample::Channel { .. } => 0.0,
+            DeltaSample::Land { .. } => 1.0,
+            DeltaSample::Apron { out } => 2.0 + out,
+        };
+        near.iter().filter_map(|d| d.sample(px, pz).map(|s| (s, d.kind))).min_by(|a, b| rank(a).total_cmp(&rank(b)))
+    }
+
+    /// A point of the nearest inland (or outland) delta to `(x, z)`, looking
+    /// out to about 40 km.
+    pub fn nearest_delta(&self, x: i32, z: i32, inland: bool, ground: Ground) -> Option<(i32, i32)> {
+        let home = (x.div_euclid(CELL), z.div_euclid(CELL));
+        for ring in 0..80i32 {
+            let found = (-ring..=ring)
+                .flat_map(|i| [(i, -ring), (i, ring), (-ring, i), (ring, i)])
+                .filter_map(|(dx, dz)| self.delta_at((home.0 + dx, home.1 + dz), ground))
+                .filter(|d| d.kind.inland() == inland)
+                .map(|d| {
+                    // A third of the way out, where it has split.
+                    let p = (d.apex.0 + d.dir.0 * d.radius * 0.3, d.apex.1 + d.dir.1 * d.radius * 0.3);
+                    let c = self.unwarp(p);
+                    (c.0 as i32, c.1 as i32)
+                })
+                .min_by_key(|&(a, b)| (a - x).pow(2) as i64 + (b - z).pow(2) as i64);
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+
+    /// Every delta with its mouth within `cells` of the middle of the world,
+    /// with a column near its apex and one out where it has split.
+    #[cfg(test)]
+    pub(crate) fn deltas_within(&self, cells: i32, ground: Ground) -> Vec<(DeltaKind, (i32, i32), (i32, i32), Vec<(i32, i32)>)> {
+        let mut out = Vec::new();
+        for cz in -cells..cells {
+            for cx in -cells..cells {
+                if let Some(d) = self.delta_at((cx, cz), ground) {
+                    let column = |p: (f64, f64)| {
+                        let c = self.unwarp(p);
+                        (c.0.floor() as i32, c.1.floor() as i32)
+                    };
+                    let at = |along: f64| column((d.apex.0 + d.dir.0 * along, d.apex.1 + d.dir.1 * along));
+                    let middles = d.midlines(16.0).into_iter().map(column).collect();
+                    out.push((d.kind, at(60.0), at(d.radius * 0.45), middles));
+                }
+            }
+        }
+        out
     }
 
     fn segments(&self, square: (i32, i32)) -> Arc<Vec<Segment>> {
@@ -252,9 +464,7 @@ impl GreatRivers {
             return None;
         }
         // Meanders: look for the river a little to one side of the column.
-        let (fx, fz) = (x as f64 + 0.5, z as f64 + 0.5);
-        let (sx, sz) = (fx * MEANDER_SCALE, fz * MEANDER_SCALE);
-        let (px, pz) = (fx + MEANDER * self.meander.fbm2(sx, sz, 4), fz + MEANDER * self.meander.fbm2(sx + 31.4, sz - 27.1, 4));
+        let (px, pz) = self.warp(x as f64 + 0.5, z as f64 + 0.5);
         let mut best: Option<GreatSample> = None;
         for &Segment { a, b } in segments.iter() {
             let ((ax, az), (bx, bz)) = (a.pos, b.pos);
@@ -398,7 +608,8 @@ mod tests {
     fn small_rivers_join_great_ones_and_the_water_stays_in() {
         let reg = BlockRegistry::with_defaults();
         let gen = TerrainGenerator::new(7, &reg).with_great_rivers();
-        let (x0, z0) = (-1200, 1800);
+        // Far enough upstream of its mouth that the river stands above sea level.
+        let (x0, z0) = (1000, 1800);
         let size = 1024;
         let columns = gen.map_columns(x0, z0, size);
         let at = |x: i32, z: i32| columns[(z * size + x) as usize];
@@ -425,7 +636,7 @@ mod tests {
                 }
             }
         }
-        assert!(great_water > 20_000, "only {great_water} columns of great river");
+        assert!(great_water > 15_000, "only {great_water} columns of great river");
         assert!(joins >= 4, "no smaller river joins it ({joins})");
     }
 

@@ -26,6 +26,7 @@
 
 use crate::biome::{self, Biome};
 use crate::blocks::{BlockId, BlockRegistry, Transparency, AIR, AXIS_Y, FLUID_FALLING, FLUID_SOURCE};
+use crate::delta::{DeltaKind, DeltaSample};
 use crate::config::{block_index, CHUNK_SIZE, CS, H, SEA_LEVEL, WORLD_HEIGHT};
 use crate::light::{sky_falling_into, LightCell, MAX_LIGHT};
 use crate::noise::{hash2, hash3, SimplexNoise};
@@ -361,6 +362,34 @@ fn soft_ceiling(h: f64) -> f64 {
     SOFT_CEILING_START + room * (1.0 - (-(h - SOFT_CEILING_START) / room).exp())
 }
 
+/// Blocks above the sea up to which a delta levels the ground flat, and up to
+/// which it touches it at all.
+pub(crate) fn delta_limits(kind: DeltaKind) -> (f64, f64) {
+    if kind.inland() {
+        (9.0, 14.0)
+    } else {
+        (4.0, 7.0)
+    }
+}
+
+/// The ground a delta leaves: flat at sea level inside, cut down into its
+/// channels, and ramping into the land and sea floor around it.
+fn delta_ground(ground: f64, delta: DeltaSample, kind: DeltaKind) -> f64 {
+    let sea = SEA_LEVEL as f64;
+    let (flat, most) = delta_limits(kind);
+    match delta {
+        DeltaSample::Channel { depth } => ground.min(sea - depth),
+        // Flat, ramping up to meet ground that stands higher.
+        DeltaSample::Land { .. } => sea + 1.0 + (ground - sea - flat).max(0.0) * (most - 1.0) / (most - flat),
+        // Easing off as the ground rises, so higher land keeps its own shape.
+        DeltaSample::Apron { out } => {
+            let eased = ground.min(sea + 2.0 + out * 0.25 + out * out * 0.0012).max(sea - 2.0 - out * 0.08);
+            let keep = ((ground - sea - flat) / (most - flat)).clamp(0.0, 1.0);
+            eased + (ground - eased) * keep
+        }
+    }
+}
+
 fn smoothstep(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -523,6 +552,8 @@ pub struct ColumnProfile {
 /// Ground a wetland lays down (see `TerrainGenerator::wetland`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Surface {
+    /// River silt on a delta: grass, however close to the water.
+    Silt,
     /// Whatever the biome and altitude would put there.
     #[default]
     Normal,
@@ -985,10 +1016,25 @@ impl TerrainGenerator {
         (self.base_height(wx, wz).floor() as i32).clamp(2, WORLD_HEIGHT - 8)
     }
 
+    /// The ground as the far map draws it: with great river valleys and
+    /// deltas, without the small rivers.
+    pub(crate) fn map_height(&self, wx: i32, wz: i32) -> i32 {
+        (self.natural_height(wx, wz).floor() as i32).clamp(2, WORLD_HEIGHT - 8)
+    }
+
     /// The terrain rivers flow over: `base_height` plus the `Biome::drier`
     /// boost, before any river has cut into it. What `drainage.rs`
     /// routes water across, and what a river's banks are measured against.
     fn natural_height(&self, wx: i32, wz: i32) -> f64 {
+        let mut ground = self.ground_before_delta(wx, wz);
+        if let Some((d, kind)) = self.delta_at(wx, wz) {
+            ground = delta_ground(ground, d, kind);
+        }
+        ground.clamp(2.0, (WORLD_HEIGHT - 8) as f64)
+    }
+
+    /// `natural_height` as it would be with no delta there.
+    fn ground_before_delta(&self, wx: i32, wz: i32) -> f64 {
         let boost = biome::drier_strength(&self.climate, wx, wz) as f64 * DRIER_HEIGHT_BOOST;
         let mut ground = self.base_height(wx, wz) + boost;
         if let Some(great) = self.great_sample(wx, wz) {
@@ -1000,7 +1046,30 @@ impl TerrainGenerator {
                 ground = great.shape(ground, broad, fine);
             }
         }
-        ground.clamp(2.0, (WORLD_HEIGHT - 8) as f64)
+        ground
+    }
+
+    /// What the delta here, if any, makes of column `(x, z)`.
+    pub fn delta_sample(&self, wx: i32, wz: i32) -> Option<DeltaSample> {
+        self.delta_at(wx, wz).map(|d| d.0)
+    }
+
+    /// `delta_sample`, with the kind of delta. Hills stand where they are: an
+    /// inland delta levels the plain it lies on, an outland one only fills
+    /// bays and shore.
+    fn delta_at(&self, wx: i32, wz: i32) -> Option<(DeltaSample, DeltaKind)> {
+        let ground = |x, z| self.ground_before_delta(x, z);
+        let (sample, kind) = self.great.as_ref()?.delta_sample(wx, wz, &ground)?;
+        let here = ground(wx, wz);
+        // Hills stand: nothing of a delta goes into one.
+        if here > SEA_LEVEL as f64 + delta_limits(kind).1 {
+            return None;
+        }
+        // Out where the sea is already deeper than a channel, it's just sea.
+        match sample {
+            DeltaSample::Channel { depth } if here <= SEA_LEVEL as f64 - depth - 2.0 => None,
+            _ => Some((sample, kind)),
+        }
     }
 
     /// Every river segment that could shape a column in the area `x0..=x1`,
@@ -1081,6 +1150,30 @@ impl TerrainGenerator {
         let Some((_, up)) = up else { return here };
         let (d, u) = (net.node_pos(down), net.node_pos(up));
         (0.5 * here.0 + 0.25 * (d.0 + u.0), 0.5 * here.1 + 0.25 * (d.1 + u.1))
+    }
+
+    /// One column of delta land: its height, what covers it, and whether it
+    /// holds a pool.
+    fn delta_land(&self, wx: i32, wz: i32, kind: DeltaKind, bank: f64, rim: bool) -> (i32, Surface, bool) {
+        let m = self.terrain.fbm2(wx as f64 * 0.018 + 57.0, wz as f64 * 0.018 - 23.0, 3);
+        // Sand along the seaward edge.
+        if rim {
+            return (SEA_LEVEL, Surface::Normal, false);
+        }
+        match kind {
+            // Fertile ground, with the odd marsh.
+            DeltaKind::Fan if m > 0.46 && bank > 14.0 => (SEA_LEVEL - 1, Surface::Mud, true),
+            DeltaKind::Fan if m > 0.34 && bank > 14.0 => (SEA_LEVEL, Surface::Mud, false),
+            DeltaKind::Fan => (SEA_LEVEL + 1, Surface::Silt, false),
+            // Firm ground only on the levees beside each channel.
+            DeltaKind::BirdsFoot if bank < 20.0 => (SEA_LEVEL + 1, Surface::Silt, false),
+            DeltaKind::BirdsFoot if m > 0.08 => (SEA_LEVEL - 1, Surface::Mud, true),
+            DeltaKind::BirdsFoot => (SEA_LEVEL, Surface::Mud, false),
+            // Green islands, mud banks and tidal pools.
+            DeltaKind::Braided if m < -0.02 => (SEA_LEVEL + 1, Surface::Silt, false),
+            DeltaKind::Braided if m > 0.3 => (SEA_LEVEL - 1, Surface::Mud, true),
+            DeltaKind::Braided => (SEA_LEVEL, Surface::Mud, false),
+        }
     }
 
     /// The bend the river at `cell` has cut off, if it has: only a real river
@@ -1484,8 +1577,10 @@ impl TerrainGenerator {
         }
 
         // A great river's own channel, over anything else here.
+        // Where a delta has taken over, the single channel is gone.
+        let in_delta = matches!(self.delta_sample(wx, wz), Some(DeltaSample::Channel { .. } | DeltaSample::Land { .. }));
         let great = self.great_sample(wx, wz);
-        if let Some(g) = great {
+        if let Some(g) = great.filter(|_| !in_delta) {
             if g.distance <= g.half_width + 4.0 {
                 near_river = true;
             }
@@ -1569,6 +1664,32 @@ impl TerrainGenerator {
                 // The old channel's banks: a block up, then easing to the
                 // land around, so its whole course can be read off the ground.
                 h = h.min(o.water + 1.0 + (o.distance - o.width - 2.0).max(0.0) * 0.6);
+            }
+        }
+
+        // A delta takes over everything on it. All of it stands at sea level.
+        if let Some((d, kind)) = self.delta_at(wx, wz).filter(|_| dry <= 0.0 && offset.abs() < 0.5) {
+            h = delta_ground(h, d, kind);
+            match d {
+                DeltaSample::Channel { .. } => {
+                    (river_water, pond, surface, oxbow, river_bank, top_level) = (Some(SEA_LEVEL), None, Surface::Normal, None, false, FLUID_SOURCE);
+                    near_river = true;
+                }
+                DeltaSample::Land { kind, bank, rim } => {
+                    (river_water, oxbow, river_bank) = (None, None, false);
+                    // A neighbour outside the delta may stand higher.
+                    near_river = true;
+                    if h > (SEA_LEVEL + 1) as f64 {
+                        // The ramp up to higher ground.
+                        (surface, pond) = (Surface::Silt, None);
+                    } else {
+                        let (ground, what, pool) = self.delta_land(wx, wz, kind, bank, rim);
+                        h = ground as f64;
+                        surface = what;
+                        pond = pool.then_some(SEA_LEVEL);
+                    }
+                }
+                DeltaSample::Apron { .. } => {}
             }
         }
 
@@ -1789,7 +1910,10 @@ impl TerrainGenerator {
         let h = col.height;
         let beach = h <= SEA_LEVEL + 1 || col.river_bank;
         let snowy = h >= SNOW_LINE;
-        if col.surface == Surface::Mud {
+        if col.surface == Surface::Silt {
+            // Delta land is green right down to the water.
+            if biome == Biome::Snow { ids.snow } else if col.water_top.is_some() { ids.sand } else { ids.grass }
+        } else if col.surface == Surface::Mud {
             ids.mud
         } else if col.surface == Surface::Salt {
             ids.salt
@@ -2322,8 +2446,9 @@ impl crate::drainage::Landscape for TerrainGenerator {
     /// is invisible anyway - its surface can't go below sea level.
     fn is_sea(&self, x: f64, z: f64) -> bool {
         let (wx, wz) = (x.floor() as i32, z.floor() as i32);
-        // A great river's channel is as good as the sea: rivers end there.
-        if self.great_sample(wx, wz).is_some_and(|g| g.wet()) {
+        // A great river's channel is as good as the sea: rivers end there,
+        // and at a delta.
+        if self.great_sample(wx, wz).is_some_and(|g| g.wet()) || matches!(self.delta_sample(wx, wz), Some(DeltaSample::Channel { .. } | DeltaSample::Land { .. })) {
             return true;
         }
         self.continent_value(wx, wz) < OCEAN_THRESHOLD - OPEN_SEA_MARGIN
@@ -2379,6 +2504,8 @@ impl crate::drainage::Landscape for TerrainGenerator {
 pub enum Feature {
     River,
     GreatRiver,
+    InlandDelta,
+    OutlandDelta,
     Oxbow,
     Ocean,
     Mountain,
@@ -2387,7 +2514,7 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Feature; 7] = [Feature::River, Feature::GreatRiver, Feature::Oxbow, Feature::Ocean, Feature::Mountain, Feature::Marsh, Feature::SaltSea];
+    pub const ALL: [Feature; 9] = [Feature::River, Feature::GreatRiver, Feature::InlandDelta, Feature::OutlandDelta, Feature::Oxbow, Feature::Ocean, Feature::Mountain, Feature::Marsh, Feature::SaltSea];
 
     /// The lowercase name a player types to refer to this feature in chat
     /// commands - the inverse of `Feature::parse`.
@@ -2395,6 +2522,8 @@ impl Feature {
         match self {
             Feature::River => "river",
             Feature::GreatRiver => "great_river",
+            Feature::InlandDelta => "inland_delta",
+            Feature::OutlandDelta => "outland_delta",
             Feature::Oxbow => "oxbow",
             Feature::Ocean => "ocean",
             Feature::Mountain => "mountain",
@@ -2422,6 +2551,10 @@ impl Feature {
             // the steps a search takes.
             Feature::Oxbow => gen.column_profile(wx, wz).oxbow,
             Feature::GreatRiver => gen.great_sample(wx, wz).is_some_and(|g| g.wet()),
+            Feature::InlandDelta | Feature::OutlandDelta => matches!(
+                gen.delta_at(wx, wz),
+                Some((DeltaSample::Land { .. } | DeltaSample::Channel { .. }, kind)) if kind.inland() == (self == Feature::InlandDelta)
+            ),
             Feature::Ocean => gen.surface_height(wx, wz) < SEA_LEVEL,
             // The landform, not the biome on top of it: anywhere inside a
             // real range (`mountainness`), whatever altitude zone this
@@ -2509,6 +2642,10 @@ impl TerrainGenerator {
         // network knows where they are.
         if feature == Feature::GreatRiver {
             return self.great.as_ref()?.nearest(origin_x, origin_z);
+        }
+        if matches!(feature, Feature::InlandDelta | Feature::OutlandDelta) {
+            let ground = |x, z| self.ground_before_delta(x, z);
+            return self.great.as_ref()?.nearest_delta(origin_x, origin_z, feature == Feature::InlandDelta, &ground);
         }
         locate_nearest(origin_x, origin_z, |x, z| feature.matches_column(self, x, z))
     }
@@ -3803,6 +3940,65 @@ mod tests {
 
     /// A smaller river that reaches a great one ends there, rather than
     /// running on across it or along its bed.
+    #[test]
+    fn great_rivers_end_in_deltas_that_hold_their_water_and_spare_the_hills() {
+        let registry = BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(7, &registry).with_great_rivers();
+        let deltas = gen.great.as_ref().unwrap().deltas_within(60, &|x, z| gen.ground_before_delta(x, z));
+        // Every channel is water the whole way: round high ground or through
+        // it, never gone and back again.
+        for (kind, _, _, middles) in &deltas {
+            for &(x, z) in middles {
+                // (Within a chunk: turning a point of the meandering
+                // layout back into a column is only that exact.)
+                let wet = (-16..=16).step_by(4).any(|dz| (-16..=16).step_by(4).any(|dx| gen.column_profile(x + dx, z + dz).water_top.is_some()));
+                assert!(wet, "{kind:?}: a channel is dry at ({x}, {z})");
+            }
+        }
+        for kind in [DeltaKind::Fan, DeltaKind::BirdsFoot, DeltaKind::Braided] {
+            let &(_, apex, middle, _) = deltas.iter().find(|d| d.0 == kind).unwrap_or_else(|| panic!("no {kind:?} delta"));
+            let (mut land, mut water) = (0, 0);
+            for centre in [apex, middle] {
+                let size = 384;
+                let (x0, z0) = (centre.0 - size / 2, centre.1 - size / 2);
+                let columns = gen.map_columns(x0, z0, size);
+                for z in 1..size - 1 {
+                    for x in 1..size - 1 {
+                        let (wx, wz) = (x0 + x, z0 + z);
+                        let col = &columns[(z * size + x) as usize];
+                        if let Some(top) = col.water_top {
+                            for n in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                                let other = &columns[((z + n.1) * size + x + n.0) as usize];
+                                assert!(
+                                    other.water_top.is_some() || other.height >= top,
+                                    "{kind:?}: water at {top} beside open air at ({wx}, {wz}), ground {}",
+                                    other.height
+                                );
+                            }
+                        }
+                        match gen.delta_sample(wx, wz) {
+                            Some(DeltaSample::Land { .. }) => land += 1,
+                            Some(DeltaSample::Channel { .. }) => water += 1,
+                            _ => {}
+                        }
+                        // A hill is exactly what it would be with no delta.
+                        let before = gen.ground_before_delta(wx, wz);
+                        if before > SEA_LEVEL as f64 + delta_limits(kind).1 {
+                            assert_eq!(gen.map_height(wx, wz), (before.floor() as i32).min(WORLD_HEIGHT - 8), "{kind:?} cut a hill at ({wx}, {wz})");
+                        }
+                    }
+                }
+            }
+            assert!(land > 20_000 && water > 2_000, "{kind:?}: {land} land and {water} channel columns");
+        }
+        for (feature, inland) in [(Feature::InlandDelta, true), (Feature::OutlandDelta, false)] {
+            let (x, z) = gen.locate_feature(feature, 0, 0).expect("a delta");
+            // The point found is out where the delta has split.
+            let near = (-8..=8).flat_map(|j| (-8..=8).map(move |i| (x + i * 40, z + j * 40)));
+            assert!(near.into_iter().any(|(x, z)| gen.delta_at(x, z).is_some_and(|d| d.1.inland() == inland)), "{feature:?} at ({x}, {z})");
+        }
+    }
+
     #[test]
     fn a_small_river_ends_where_it_meets_a_great_one() {
         let reg = BlockRegistry::with_defaults();

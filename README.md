@@ -135,6 +135,8 @@ To see a screen without playing, run with `CRAFT_SHOT=<screen>` and
 Screens: `main`, `worlds`, `create`, `world-options`, `mods`, `settings-<section>`,
 `pause`, `inventory`, `game`. On a machine with no GPU/display use `xvfb-run` with Mesa's
 software Vulkan (`mesa-vulkan-drivers`, plus `libxkbcommon-x11-0`).
+`CRAFT_SHOT=far` looks out from height; `CRAFT_AT=x,z,height,yaw` chooses the
+spot, in a world with great rivers.
 
 ### Flight mode
 
@@ -694,6 +696,19 @@ they were, with air above.)
   and the smaller rivers around it flow down into it instead of having to
   reach the sea. `/locate feature great_river` finds the nearest. Worlds made
   earlier keep the layout they had.
+- **Deltas.** A great river splits up where it meets the sea, a few kilometres
+  across, everything at sea level. There are two families. **Inland** deltas lie
+  on the mainland, the river splitting well before the coast: a rounded fan with
+  a few branches (like the Nile's), or a wide braided maze of channels, islands,
+  mud and tidal pools (like Bangladesh's). **Outland** deltas reach out into the
+  water: long fingers of levee along each channel with marsh behind (the
+  "bird's foot" below New Orleans). An inland delta levels the low plain it
+  lies on; hills and mountains stand where they are. Nothing is cut
+  through: channels bend round high ground, a branch with no way round runs
+  back into another or isn't there at all, and every branch that is there ends
+  in the sea or in another channel. A river mouth
+  gets a delta only where there's open sea to run into. `/locate feature inland_delta` and
+  `outland_delta` find the nearest.
 - **Oxbow lakes.** On flat lowland a river has sometimes cut off a bend. The
   old course leaves the river, swings round a loop and comes back a little
   further down, as wide as the river it came from. Still water is left in the
@@ -822,7 +837,7 @@ mainly as a place to type `/`-prefixed commands.
   for `plains`/`forest`/`alpha_plains`/`snow`/`mountain` (the last being a
   range's desolate upper slopes - see "World generation") and the seas `warm_sea`/`temperate_sea`/
   `cold_sea`/`icebergs`; `feature` searches for
-  `river`/`great_river`/`oxbow`/`ocean`/`mountain`/`marsh`/`salt_sea` against the generator's real terrain (the
+  `river`/`great_river`/`inland_delta`/`outland_delta`/`oxbow`/`ocean`/`mountain`/`marsh`/`salt_sea` against the generator's real terrain (the
   same checks worldgen itself uses, not a second guess at what they mean -
   `feature mountain` finds the range itself, `biome mountain` its peaks);
   `structure` is reserved for when this game actually generates
@@ -1104,6 +1119,7 @@ src/
 ├── atlas.rs     # Painters resource: procedural tiles + optional textures/blocks/*.png -> RGBA atlas
 ├── icons.rs     # bakes isometric ItemModel::Default inventory icons from the atlas
 ├── great.rs     # great rivers and the continents that hold them
+├── delta.rs     # the shapes of river deltas
 ├── map.rs       # the --map picture of a world from above
 ├── terrain.rs   # TerrainGenerator: heightmap, oceans, rivers, biomes, caves, ores, trees
 ├── snapshot.rs  # saves each generated chunk once so later generator changes never alter it

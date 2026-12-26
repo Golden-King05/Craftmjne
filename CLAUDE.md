@@ -4031,4 +4031,34 @@ etc.) instead of inventing a new approach:
     read an unset length and panic. Set the flag other threads check last.
   - Not done: oxbows and deltas at great-river scale, great rivers in the
     World Options screen as a choice, and no look at them from inside the game.
-
+- **Deltas are a shape (`delta.rs`) placed at each great river mouth (`great.rs`), and
+  the user's split is inland (Bangladesh, the Nile: on the mainland) and outland (New
+  Orleans: into the water).** Everything in a delta is at sea level and the last
+  `MOUTH_NODES` of the river are too, so channels are just ground below the sea and
+  nothing can leak.
+  - How high ground a delta may level is per family (`terrain::delta_limits`): an inland
+    one needs to flatten a plain, an outland one only fills bays. Land ramps up to meet
+    the limit, so there's no step. The first version exempted ground near the apex and
+    sliced a 180-high headland in half; only a picture showed it.
+  - Nothing upstream of the apex belongs to the delta, so the river arrives by its own
+    channel.
+  - **Nothing is ever carved through** (the user's words, after seeing a cut gap). The
+    first hill rule dropped whole columns, so a river vanished at an island and came
+    back beyond it; the second cut through, which was rejected too. So the channels are
+    *laid out* clear of high ground (`delta::clear` checks the whole width plus a
+    margin), steering round with one side held until past (switching sides dithered in
+    front of an island), else rejoining a neighbour, else the branch doesn't exist. The
+    check must not include the spot the channel stands on, or one step inside the margin
+    blocks every direction. How high a delta may level is `delta_limits` (9/14 above the
+    sea inland, 4/7 outland); it was 26/40, which flattened real hills.
+  - **"No branch ends on land" means every channel can be followed downstream to a
+    mouth**, not "no loose ends": a cross-channel joining two dead branches passes the
+    second test. Mouths must reach the ocean (`continents.value < coast`), since a low
+    pocket among hills is also below sea level. Mouth runs build no land beside them,
+    or a bird's-foot levee wraps the tip and seals it.
+  - `map::render_far` drew `surface_height`, which has no valleys or deltas, so a first
+    look showed no delta at all while the world had one. It uses `map_height` now.
+  - `CRAFT_SHOT=far CRAFT_AT=x,z,height,yaw` looks at a place in game.
+  - Known, older than deltas: where a mountain meets the sea, `coast_steepness` flips
+    beach to cliff over ~15 blocks, a ~50-block drop along a clean line. Not changed.
+  - Not done: deltas on small rivers, and no sediment blocks of their own.

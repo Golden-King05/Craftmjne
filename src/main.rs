@@ -245,9 +245,12 @@ fn enter_smoke_world(
     store: Res<SaveStore>,
     mut next_state: ResMut<NextState<AppState>>,
 ) {
-    let (slug, meta) = store
+    let (slug, mut meta) = store
         .create_world("smoke-test", settings.seed, GameMode::default())
         .expect("create smoke-test world");
+    // Looking somewhere in particular is for a world as the game makes it
+    // now, with great rivers.
+    meta.great_rivers = view_point().is_some();
     commands.insert_resource(ActiveWorld { slug, meta });
     next_state.set(AppState::InGame);
 }
@@ -337,6 +340,13 @@ fn open_shader_editor(
 }
 
 /// The `far` screenshot: from high above the start, looking out over the far terrain.
+/// `CRAFT_AT=x,z,height,yaw` chooses where `CRAFT_SHOT=far` looks from.
+fn view_point() -> Option<[f32; 4]> {
+    let value = std::env::var("CRAFT_AT").ok()?;
+    let mut parts = value.split(',').map(|p| p.trim().parse().ok());
+    Some([parts.next()??, parts.next()??, parts.next()??, parts.next()??])
+}
+
 fn look_out(mut players: Query<&mut craftmjne::player::Player>) {
     for mut player in &mut players {
         if player.spawned {
@@ -345,6 +355,10 @@ fn look_out(mut players: Query<&mut craftmjne::player::Player>) {
             player.pos.y = 150.0;
             player.pitch = -0.42;
             player.yaw = 1.1;
+            if let Some([x, z, y, yaw]) = view_point() {
+                player.pos = Vec3::new(x, y, z);
+                player.yaw = yaw;
+            }
         }
     }
 }

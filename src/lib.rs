@@ -17,6 +17,7 @@ pub mod config;
 pub mod content;
 pub mod crafting;
 pub mod damage;
+pub mod delta;
 pub mod drainage;
 pub mod emoji;
 pub mod font_gen;

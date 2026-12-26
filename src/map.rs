@@ -10,8 +10,10 @@
 
 use image::{Rgb, RgbImage};
 
+use crate::delta::DeltaSample;
 use crate::terrain::{Surface, TerrainGenerator};
 
+const SILT: [u8; 3] = [80, 140, 60];
 const RIVER: [u8; 3] = [40, 110, 255];
 const STILL_WATER: [u8; 3] = [20, 40, 120];
 const MUD: [u8; 3] = [120, 85, 50];
@@ -30,6 +32,7 @@ pub fn render(gen: &TerrainGenerator, centre: (i32, i32), size: u32) -> RgbImage
         match column.surface {
             Surface::Mud => return Rgb(MUD),
             Surface::Salt => return Rgb(SALT),
+            Surface::Silt => return Rgb(SILT),
             Surface::Normal => {}
         }
         let slope = column.height - at(x.saturating_sub(1), z.saturating_sub(1)).height;
@@ -44,7 +47,7 @@ pub fn render(gen: &TerrainGenerator, centre: (i32, i32), size: u32) -> RgbImage
 pub fn render_far(gen: &TerrainGenerator, centre: (i32, i32), size: u32, scale: u32) -> RgbImage {
     let (n, s) = (size as i32, scale as i32);
     let threads = std::thread::available_parallelism().map_or(1, |t| t.get()) as i32;
-    let rows: Vec<Vec<(i32, bool, bool)>> = std::thread::scope(|scope| {
+    let rows: Vec<Vec<(i32, bool, bool, bool)>> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..threads)
             .map(|t| {
                 scope.spawn(move || {
@@ -56,9 +59,10 @@ pub fn render_far(gen: &TerrainGenerator, centre: (i32, i32), size: u32, scale: 
                             (0..n)
                                 .map(|col| {
                                     let x = centre.0 + (col - n / 2) * s;
-                                    let great = gen.great_sample(x, z).is_some_and(|g| g.distance <= g.half_width.max(s as f64 * 1.1));
-                                    let height = gen.surface_height(x, z);
-                                    (height, height < crate::config::SEA_LEVEL, great)
+                                    let great = gen.great_sample(x, z).is_some_and(|g| g.distance <= g.half_width.max(s as f64 * 1.1)) && gen.delta_sample(x, z).is_none();
+                                    let height = gen.map_height(x, z);
+                                    let delta = matches!(gen.delta_sample(x, z), Some(DeltaSample::Land { .. }));
+                                    (height, height < crate::config::SEA_LEVEL, great, delta)
                                 })
                                 .collect::<Vec<_>>()
                         })
@@ -66,14 +70,18 @@ pub fn render_far(gen: &TerrainGenerator, centre: (i32, i32), size: u32, scale: 
                 })
             })
             .collect();
-        let done: Vec<Vec<Vec<(i32, bool, bool)>>> = workers.into_iter().map(|w| w.join().expect("a map worker panicked")).collect();
+        let done: Vec<Vec<Vec<(i32, bool, bool, bool)>>> = workers.into_iter().map(|w| w.join().expect("a map worker panicked")).collect();
         (0..n as usize).map(|row| done[row % threads as usize][row / threads as usize].clone()).collect()
     });
     RgbImage::from_fn(size, size, |x, z| {
-        let (height, sea, great) = rows[z as usize][x as usize];
+        let (height, sea, great, delta) = rows[z as usize][x as usize];
         if sea {
             return Rgb(STILL_WATER);
         }
+        if delta {
+            return Rgb(if height > crate::config::SEA_LEVEL { SILT } else { MUD });
+        }
+        // A delta's channels replace the single one.
         if great {
             return Rgb(RIVER);
         }
