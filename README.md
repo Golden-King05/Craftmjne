@@ -708,7 +708,9 @@ they were, with air above.)
   back into another or isn't there at all, and every branch that is there ends
   in the sea or in another channel. A river mouth
   gets a delta only where there's open sea to run into. Ground near a channel is
-  dry and wooded, growing muddier and then pooled further off. `/locate feature inland_delta` and
+  dry and wooded, growing muddier further off. Narrow creeks break through the
+  banks and wind into the wetland to pools, so the standing water is fed by
+  the river. `/locate feature inland_delta` and
   `outland_delta` find the nearest.
 - **Oxbow lakes.** On flat lowland a river has sometimes cut off a bend. The
   old course leaves the river, swings round a loop and comes back a little

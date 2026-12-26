@@ -1180,16 +1180,19 @@ impl TerrainGenerator {
         (0.5 * here.0 + 0.25 * (d.0 + u.0), 0.5 * here.1 + 0.25 * (d.1 + u.1))
     }
 
-    /// One column of delta land: its height, what covers it, and whether it
-    /// holds a pool.
-    fn delta_land(&self, wx: i32, wz: i32, kind: DeltaKind, bank: f64, rim: bool) -> (i32, Surface, bool) {
+    /// One column of delta land: its height and what covers it.
+    fn delta_land(&self, wx: i32, wz: i32, kind: DeltaKind, bank: f64, rim: bool, soft: bool) -> (i32, Surface) {
         let (x, z) = (wx as f64, wz as f64);
         let broad = self.terrain.fbm2(x * 0.018 + 57.0, z * 0.018 - 23.0, 3);
         let fine = self.terrain.fbm2(x * 0.09 - 11.0, z * 0.09 + 29.0, 2);
         let speck = hash2(wx, wz, self.seed ^ 0x5117) as f64;
         // Sand along the seaward edge.
         if rim {
-            return (SEA_LEVEL, Surface::Normal, false);
+            return (SEA_LEVEL, Surface::Normal);
+        }
+        // The margin of a creek or pool: low, and part mud.
+        if soft {
+            return (SEA_LEVEL, if speck < 0.55 { Surface::Mud } else { Surface::Silt });
         }
         // How wet the ground is: dry on the bank of a channel, wetter the
         // further from one, ragged all the way so nothing changes on a line.
@@ -1201,17 +1204,15 @@ impl TerrainGenerator {
         };
         let wet = away * 0.85 + lean + broad * 0.6 + fine * 0.3 + (speck - 0.5) * 0.12;
         if wet < 0.42 {
-            (SEA_LEVEL + 1, Surface::Silt, false)
+            (SEA_LEVEL + 1, Surface::Silt)
         } else if wet < 0.66 {
-            (SEA_LEVEL, Surface::Silt, false)
-        } else if wet < 0.92 {
-            // Grass giving way to mud, tuft by tuft.
-            let muddy = speck < (wet - 0.66) / 0.26;
-            (SEA_LEVEL, if muddy { Surface::Mud } else { Surface::Silt }, false)
-        } else if wet < 1.02 {
-            (SEA_LEVEL, Surface::Mud, false)
+            (SEA_LEVEL, Surface::Silt)
         } else {
-            (SEA_LEVEL - 1, Surface::Mud, true)
+            // Grass giving way to mud, tuft by tuft, and never wholly. No
+            // pools of its own: standing water is the creeks' (`delta.rs`),
+            // so all of it is joined to the river.
+            let muddy = speck < ((wet - 0.66) / 0.5).min(0.6);
+            (SEA_LEVEL, if muddy { Surface::Mud } else { Surface::Silt })
         }
     }
 
@@ -1716,7 +1717,7 @@ impl TerrainGenerator {
                     (river_water, pond, surface, oxbow, river_bank, top_level) = (Some(SEA_LEVEL), None, Surface::Normal, None, false, FLUID_SOURCE);
                     near_river = true;
                 }
-                DeltaSample::Land { kind, bank, rim } => {
+                DeltaSample::Land { kind, bank, rim, soft } => {
                     (river_water, oxbow, river_bank) = (None, None, false);
                     // A neighbour outside the delta may stand higher.
                     near_river = true;
@@ -1724,10 +1725,10 @@ impl TerrainGenerator {
                         // The ramp up to higher ground.
                         (surface, pond) = (Surface::Silt, None);
                     } else {
-                        let (ground, what, pool) = self.delta_land(wx, wz, kind, bank, rim);
+                        let (ground, what) = self.delta_land(wx, wz, kind, bank, rim, soft);
                         h = ground as f64;
                         surface = what;
-                        pond = pool.then_some(SEA_LEVEL);
+                        pond = None;
                     }
                 }
                 DeltaSample::Apron { .. } => {}
@@ -4066,6 +4067,39 @@ mod tests {
                 }
             }
             assert!(land > 20_000 && water > 2_000, "{kind:?}: {land} land and {water} channel columns");
+            // Most of the standing water on it is fed by the river through
+            // creeks, not scattered beside it.
+            {
+                let size = 384i32;
+                // Around the stretch of channel nearest the delta's middle.
+                let middles = &deltas.iter().find(|d| d.0 == kind).unwrap().3;
+                let centre = *middles.iter().min_by_key(|m| (m.0 - middle.0).pow(2) + (m.1 - middle.1).pow(2)).unwrap();
+                let (x0, z0) = (centre.0 - size / 2, centre.1 - size / 2);
+                let columns = gen.map_columns(x0, z0, size);
+                let sample: Vec<_> = (0..size * size).map(|i| gen.delta_sample(x0 + i % size, z0 + i / size)).collect();
+                // (A channel built out over deep water is just the sea there,
+                // so open water counts as the river's too.)
+                let mut seen: Vec<bool> = (0..columns.len()).map(|i| columns[i].water_top.is_some() && matches!(sample[i], None | Some(DeltaSample::Apron { .. }) | Some(DeltaSample::Channel { depth: 2.02.. }))).collect();
+                let mut todo: Vec<i32> = (0..size * size).filter(|&i| seen[i as usize]).collect();
+                while let Some(i) = todo.pop() {
+                    let (x, z) = (i % size, i / size);
+                    for (a, b) in [(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)] {
+                        let n = (a + b * size) as usize;
+                        if (0..size).contains(&a) && (0..size).contains(&b) && !seen[n] && columns[n].water_top.is_some() {
+                            seen[n] = true;
+                            todo.push(n as i32);
+                        }
+                    }
+                }
+                // Water on delta ground, not counting the rivers or the sea.
+                let pool = |i: &usize| columns[*i].water_top.is_some() && matches!(sample[*i], Some(DeltaSample::Land { .. }) | Some(DeltaSample::Channel { .. })) && !matches!(sample[*i], Some(DeltaSample::Channel { depth }) if depth > 2.02);
+                let all = (0..columns.len()).filter(pool).count();
+                let fed = (0..columns.len()).filter(pool).filter(|&i| seen[i]).count();
+                // (A bird's foot's creeks mostly lie over the bay, where they
+                // are simply sea.)
+                assert!(kind == DeltaKind::BirdsFoot || all > 1_000, "{kind:?}: no wetland water at all ({all})");
+                assert!(fed * 10 >= all * 9, "{kind:?}: only {fed} of {all} columns of standing water reach the river");
+            }
             // Not a strip of grass beside flat marsh: trees stand on the
             // higher ground, and grass gives way to mud a few columns at a time.
             let columns = gen.map_columns(middle.0 - 128, middle.1 - 128, 256);

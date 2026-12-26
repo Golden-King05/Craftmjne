@@ -54,8 +54,9 @@ pub enum DeltaSample {
     /// In a distributary: how deep it is here, in blocks.
     Channel { depth: f64 },
     /// Delta land. `bank` is the distance to the nearest channel's edge
-    /// (capped), `rim` whether it's at the seaward edge.
-    Land { kind: DeltaKind, bank: f64, rim: bool },
+    /// (capped), `rim` whether it's at the seaward edge, `soft` whether it's
+    /// the wet margin of a creek or pool.
+    Land { kind: DeltaKind, bank: f64, rim: bool, soft: bool },
     /// Just outside, `out` blocks from the land's edge.
     Apron { out: f64 },
 }
@@ -68,7 +69,16 @@ struct Channel {
     depth: f64,
     /// The last run out to open water, which no land is built along.
     mouth: bool,
+    /// A creek or one of its pools: small, shallow, ragged, and no levee.
+    creek: bool,
 }
+
+/// How far out from a creek or pool the ground stays soft.
+const SOFT: f64 = 5.0;
+/// River stretches within this of a creek's start count towards crowding.
+const CROWDED: f64 = 70.0;
+/// Length of one stretch of a creek.
+const CREEK_STEP: f64 = 18.0;
 
 /// What a delta needs to know about the ground it's laid on.
 pub struct Lie<'a> {
@@ -162,6 +172,7 @@ impl Delta {
         };
         delta.grow(&mut Rng { seed, n: 0 }, half.max(10.0), depth.max(3.0), lie);
         delta.reach_the_sea(lie);
+        delta.creeks(&mut Rng { seed: seed ^ 0xc4ee, n: 0 }, lie);
         delta.file();
         delta
     }
@@ -196,7 +207,7 @@ impl Delta {
             DeltaKind::Braided => (4, 0.1, 1.08, 0.34),
         };
         // The river's mouth, rounded off where it meets the first channel.
-        self.channels.push(Channel { a: self.apex, b: self.point(STEP, 0.0), half, depth, mouth: false });
+        self.channels.push(Channel { a: self.apex, b: self.point(STEP, 0.0), half, depth, mouth: false, creek: false });
         let mut todo = vec![Branch { at: self.point(STEP, 0.0), heading: 0.0, half, depth, splits, split_after: first * r, side: 1.0 }];
         while let Some(mut branch) = todo.pop() {
             let mut run = 0.0;
@@ -236,7 +247,7 @@ impl Delta {
                     // Blocked: back into another channel, or this branch
                     // never was (`reach_the_sea` takes it out).
                     if let Some(join) = self.rejoin(branch.at, branch.half, lie) {
-                        self.channels.push(Channel { a: branch.at, b: join, half: branch.half, depth: branch.depth, mouth: false });
+                        self.channels.push(Channel { a: branch.at, b: join, half: branch.half, depth: branch.depth, mouth: false, creek: false });
                     }
                     break;
                 };
@@ -244,7 +255,7 @@ impl Delta {
                     branch.side = (heading - branch.heading).signum();
                 }
                 let next = self.step(branch.at, heading, STEP);
-                self.channels.push(Channel { a: branch.at, b: next, half: branch.half, depth: branch.depth, mouth: false });
+                self.channels.push(Channel { a: branch.at, b: next, half: branch.half, depth: branch.depth, mouth: false, creek: false });
                 branch.at = next;
                 run += STEP;
             }
@@ -261,7 +272,7 @@ impl Delta {
                     (130.0..330.0).contains(&d)
                 });
                 if let Some(&(b, _)) = near.filter(|&&(b, _)| clear(lie, a, b, (half * 0.5).max(3.0))) {
-                    self.channels.push(Channel { a, b, half: (half * 0.5).max(3.0), depth: 2.0, mouth: false });
+                    self.channels.push(Channel { a, b, half: (half * 0.5).max(3.0), depth: 2.0, mouth: false, creek: false });
                 }
             }
         }
@@ -343,6 +354,74 @@ impl Delta {
         self.channels.retain(|_| alive.next() == Some(true));
     }
 
+    /// Small creeks breaking out through the banks of the distributaries and
+    /// winding off into the wetland, each to a pool: the standing water is
+    /// fed by the river, not scattered beside it.
+    fn creeks(&mut self, rng: &mut Rng, lie: &Lie) {
+        let rivers: Vec<Channel> = self.channels.iter().skip(1).filter(|c| !c.mouth).copied().collect();
+        let often = match self.kind {
+            DeltaKind::Fan => 0.4,
+            DeltaKind::BirdsFoot => 0.9,
+            DeltaKind::Braided => 0.85,
+        };
+        for &c in &rivers {
+            let length = ((c.b.0 - c.a.0).powi(2) + (c.b.1 - c.a.1).powi(2)).sqrt().max(1e-9);
+            let along = (c.b.1 - c.a.1).atan2(c.b.0 - c.a.0);
+            for side in [-1.0, 1.0] {
+                if rng.next() > often * (length / STEP).min(1.0) || self.channels.len() > 1800 {
+                    continue;
+                }
+                // From the middle of the channel, so that it's joined to it.
+                let t = 0.15 + 0.7 * rng.next();
+                let start = (c.a.0 + (c.b.0 - c.a.0) * t, c.a.1 + (c.b.1 - c.a.1) * t);
+                // Where channels already crowd together there's no wetland
+                // left between them to feed.
+                let near = rivers.iter().filter(|o| segment_distance(start, o.a, o.b) < CROWDED).count();
+                if near > 4 {
+                    continue;
+                }
+                let heading = along + side * (1.0 + rng.next() * 0.6);
+                let steps = 5 + (rng.next() * 10.0) as i32;
+                self.creek(rng, lie, start, heading, steps, c.half, true);
+            }
+        }
+    }
+
+    /// One creek from `from`, `clear_of` blocks of it being river already.
+    #[allow(clippy::too_many_arguments)]
+    fn creek(&mut self, rng: &mut Rng, lie: &Lie, from: (f64, f64), mut heading: f64, steps: i32, clear_of: f64, fork: bool) {
+        let mut at = from;
+        let mut walked = 0.0;
+        for i in 0..steps {
+            heading += (rng.next() - 0.5) * 1.3;
+            let next = (at.0 + heading.cos() * CREEK_STEP, at.1 + heading.sin() * CREEK_STEP);
+            // Not up into high ground, nor off the delta's own land.
+            // (A bird's foot's creek may also cut out through its finger.)
+            let finger = self.kind == DeltaKind::BirdsFoot && walked < 3.0 * CREEK_STEP;
+            if !clear(lie, at, next, 3.0) || (self.past_land(next) > 0.0 && !finger) {
+                break;
+            }
+            self.channels.push(Channel { a: at, b: next, half: 2.2, depth: 2.0, mouth: false, creek: true });
+            at = next;
+            walked += CREEK_STEP;
+            if fork && i == steps / 2 && rng.next() < 0.5 {
+                let turn = if rng.next() < 0.5 { 1.2 } else { -1.2 };
+                self.creek(rng, lie, at, heading + turn, steps / 2 + 1, 0.0, false);
+            }
+        }
+        // Where it ends, it spreads into a pool of no particular shape.
+        if walked > clear_of + 10.0 {
+            for _ in 0..3 {
+                let spread = 5.0 + rng.next() * 9.0;
+                let turn = rng.next() * std::f64::consts::TAU;
+                let off = (at.0 + turn.cos() * spread, at.1 + turn.sin() * spread);
+                if clear(lie, at, off, 12.0) {
+                    self.channels.push(Channel { a: at, b: off, half: 4.0 + rng.next() * 7.0, depth: 2.0, mouth: false, creek: true });
+                }
+            }
+        }
+    }
+
     /// Whether any channel gets to the sea.
     pub fn flows_out(&self) -> bool {
         self.channels.iter().any(|c| c.mouth)
@@ -396,7 +475,7 @@ impl Delta {
     #[cfg(test)]
     pub(crate) fn midlines(&self, every: f64) -> Vec<(f64, f64)> {
         let mut out = Vec::new();
-        for c in &self.channels {
+        for c in self.channels.iter().filter(|c| !c.creek) {
             let length = ((c.b.0 - c.a.0).powi(2) + (c.b.1 - c.a.1).powi(2)).sqrt();
             let n = (length / every).ceil().max(1.0) as usize;
             out.extend((0..=n).map(|i| {
@@ -422,15 +501,22 @@ impl Delta {
         // at this point.
         let mut bank = BANK_REACH;
         let mut deep: Option<f64> = None;
+        let mut soft = false;
+        // Ragged edges for the creeks and pools.
+        let fray = 1.0 + 0.45 * self.wobble.fbm2(x * 0.07 + 31.0, z * 0.07 - 17.0, 2);
         if let Some(near) = self.buckets.get(&((x / BUCKET).floor() as i32, (z / BUCKET).floor() as i32)) {
             for &i in near {
                 let c = self.channels[i as usize];
                 let d = segment_distance((x, z), c.a, c.b);
-                if !c.mouth {
+                let mut half = c.half;
+                if c.creek {
+                    half *= fray;
+                    soft |= d <= half + SOFT;
+                } else if !c.mouth {
                     bank = bank.min(d - c.half);
                 }
-                if d <= c.half {
-                    let k = 1.0 - (d / c.half).powi(2);
+                if d <= half {
+                    let k = 1.0 - (d / half).powi(2);
                     deep = Some(deep.unwrap_or(0.0).max(1.0 + (c.depth - 1.0) * k));
                 }
             }
@@ -454,7 +540,7 @@ impl Delta {
         }
         if out <= 0.0 {
             let rim = r > edge - 45.0 && self.kind != DeltaKind::BirdsFoot;
-            return Some(DeltaSample::Land { kind: self.kind, bank: bank.max(0.0), rim });
+            return Some(DeltaSample::Land { kind: self.kind, bank: bank.max(0.0), rim, soft });
         }
         (out < APRON).then_some(DeltaSample::Apron { out })
     }
@@ -546,15 +632,34 @@ mod tests {
                 let island = |p: (f64, f64)| (p.0.powi(2) + (p.1 - 900.0).powi(2)).sqrt() < 200.0;
                 let d = Delta::new(kind, (0.0, 0.0), (0.0, 1.0), 36.0, 7.0, 1.0, seed, &Lie { high: &island, sea: &sea });
                 assert!(d.flows_out(), "{kind:?} {seed}: nothing reaches the sea");
-                assert!(d.reaching().iter().all(|&r| r), "{kind:?} {seed}: a branch stops short");
+                // (Creeks end in their pools: the rule is the branches'.)
+                assert!(d.reaching().iter().zip(&d.channels).all(|(&r, c)| r || c.creek), "{kind:?} {seed}: a branch stops short");
                 // Each channel either carries on or is itself the way out.
-                assert!(d.onward().iter().zip(&d.channels).all(|(next, c)| c.mouth || !next.is_empty()), "{kind:?} {seed}: a dead end");
+                assert!(d.onward().iter().zip(&d.channels).all(|(next, c)| c.mouth || c.creek || !next.is_empty()), "{kind:?} {seed}: a dead end");
                 for m in d.channels.iter().filter(|c| c.mouth) {
                     assert!(sea(m.b), "{kind:?} {seed}: a mouth at {:?} is on land", m.b);
                     let after = (m.b.0 * 2.0 - m.a.0, m.b.1 * 2.0 - m.a.1);
                     assert!(!matches!(d.sample(m.b.0, m.b.1), Some(DeltaSample::Land { .. })), "{kind:?} {seed}: blocked");
                     let ahead = (m.b.0 + (after.0 - m.b.0) * 0.1, m.b.1 + (after.1 - m.b.1) * 0.1);
                     assert!(sea(ahead) || matches!(d.sample(ahead.0, ahead.1), Some(DeltaSample::Channel { .. })), "{kind:?} {seed}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn creeks_break_out_of_the_river_and_end_in_pools() {
+        for seed in [1, 2, 3] {
+            for kind in [DeltaKind::Fan, DeltaKind::BirdsFoot, DeltaKind::Braided] {
+                let d = delta(kind, seed);
+                let creeks: Vec<&Channel> = d.channels.iter().filter(|c| c.creek).collect();
+                assert!(creeks.len() > 30, "{kind:?} {seed}: only {} creek stretches", creeks.len());
+                assert!(creeks.iter().any(|c| c.half >= 4.0), "{kind:?} {seed}: no pools");
+                // Each starts on a river's channel or where another creek got to.
+                for c in &creeks {
+                    let from_river = d.channels.iter().any(|r| !r.creek && segment_distance(c.a, r.a, r.b) < 1.0);
+                    let from_creek = creeks.iter().any(|o| o.b == c.a);
+                    assert!(from_river || from_creek, "{kind:?} {seed}: a creek from nowhere at {:?}", c.a);
                 }
             }
         }
@@ -572,7 +677,7 @@ mod tests {
 
     #[test]
     fn a_braided_delta_is_a_maze_and_a_birds_foot_is_mostly_sea() {
-        let channels = |k| delta(k, 1).channels.len();
+        let channels = |k| delta(k, 1).channels.iter().filter(|c| !c.creek).count();
         assert!(channels(DeltaKind::Braided) > 2 * channels(DeltaKind::Fan), "braided should have far more channel");
         let land = |k| survey(&delta(k, 1)).0;
         assert!(land(DeltaKind::BirdsFoot) * 2 < land(DeltaKind::Fan), "a bird's foot is fingers, not a fan");

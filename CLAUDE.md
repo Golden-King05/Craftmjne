@@ -4073,4 +4073,12 @@ etc.) instead of inventing a new approach:
   - **Delta ground is one wetness value** (distance from a channel plus noise) running
     grass, low grass, grass and mud mixed, mud, pool. Fixed bands read as a painted
     stripe beside flat marsh.
+  - **Wetland water is laid out from the river, not scattered by noise.** The pools were a
+    noise field kept away from the channels, and none of them connected (measured: 0%);
+    the user saw a river running separately through unrelated puddles. Creeks
+    (`Delta::creeks`, a `Channel` flagged `creek`: shallow, ragged, no levee) start in the
+    middle of a distributary and end in pools, and `delta_land` makes no water of its own.
+    They're dead ends by design, so the "every branch reaches the sea" rule skips them.
+    Over a bay a creek is simply sea (`delta_at` drops it), so count connectivity with open
+    water as the river's.
   - Not done: deltas on small rivers, and no sediment blocks of their own.
