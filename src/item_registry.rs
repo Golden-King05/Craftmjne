@@ -434,6 +434,12 @@ mod tests {
         (blocks, items)
     }
 
+    /// The one plain item a shipped block drops: a registry built by hand needs it.
+    fn fiber() -> ItemDef {
+        let (_, items) = shipped();
+        items.defs[items.id("fiber") as usize].clone()
+    }
+
     #[test]
     fn every_block_with_an_item_gets_one_under_the_same_name() {
         let (blocks, items) = shipped();
@@ -476,6 +482,7 @@ mod tests {
         assert_eq!(drop("grass", 0.5), one("dirt"));
         assert_eq!(drop("dirt", 0.5), one("dirt"));
         assert_eq!(drop("log", 0.5), one("log"));
+        assert_eq!(drop("grass_short", 0.99), one("fiber"), "every time, not by chance");
         assert_eq!(drop("ice", 0.0), None);
         assert_eq!(drop("leaves", 0.0), one("twig"), "a lucky roll");
         assert_eq!(drop("leaves", 0.99), None, "leaves only drop twigs sometimes");
@@ -491,7 +498,7 @@ mod tests {
             drops: Drops::Item { item: "rubyy".into(), chance: 1.0, count: 1 },
             ..BlockDef::default()
         });
-        ItemRegistry::build(&blocks, Vec::new());
+        ItemRegistry::build(&blocks, vec![fiber()]);
     }
 
     #[test]
@@ -510,7 +517,7 @@ mod tests {
             attack_cooldown: crate::blocks::DEFAULT_ATTACK_COOLDOWN,
             font: None,
         };
-        ItemRegistry::build(&blocks, vec![def]);
+        ItemRegistry::build(&blocks, vec![fiber(), def]);
     }
 
     #[test]
@@ -579,7 +586,7 @@ mod tests {
             attack_cooldown: crate::blocks::DEFAULT_ATTACK_COOLDOWN,
             font: None,
         };
-        ItemRegistry::build(&blocks, vec![def]).with_tiers(TierBook::with_defaults());
+        ItemRegistry::build(&blocks, vec![fiber(), def]).with_tiers(TierBook::with_defaults());
     }
 
     #[test]

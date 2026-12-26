@@ -5,6 +5,7 @@
   "shape": "plant",
   "height": 0.5,
   "hardness": 0,
+  "drops": "fiber",
   "tinted": {
     "top": true
   }

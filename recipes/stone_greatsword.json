@@ -12,6 +12,10 @@
     {
       "item": "twig",
       "count": 2
+    },
+    {
+      "item": "fiber_string",
+      "count": 1
     }
   ],
   "output": {

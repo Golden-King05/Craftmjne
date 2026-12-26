@@ -415,6 +415,19 @@ mod tests {
     }
 
     #[test]
+    fn three_fiber_twist_into_string_and_every_stone_tool_needs_it() {
+        let (_, items, book) = shipped();
+        let s = |name: &str, count| ItemStack::new(items.id(name), count);
+        let string = recipe(&book, &items, "fiber_string");
+        assert_eq!((string.inputs.clone(), string.output), (vec![s("fiber", 3)], s("fiber_string", 1)));
+        let tools: Vec<_> = book.recipes.iter().filter(|r| r.knap.is_some()).collect();
+        assert!(tools.len() >= 7, "{}", tools.len());
+        for tool in tools {
+            assert!(tool.inputs.contains(&s("fiber_string", 1)), "{} has no binding", tool.id);
+        }
+    }
+
+    #[test]
     fn from_a_log_to_a_crafting_bench() {
         let (_, items, book) = shipped();
         let max = 124;

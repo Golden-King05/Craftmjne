@@ -1,0 +1,5 @@
+{
+  "station": "hand",
+  "inputs": [{ "item": "fiber", "count": 3 }],
+  "output": { "item": "fiber_string", "count": 1 }
+}

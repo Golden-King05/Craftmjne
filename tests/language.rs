@@ -148,8 +148,11 @@ fn a_mod_can_add_a_language_translate_itself_and_translate_another_mod() {
     // The mod's English key is part of what every percentage is measured against: Galego inherits it from
     // Spanish, French gets it from the add-on, and Portuguese has nobody translating it - so it drops below 100.
     let languages = app.world().resource::<Languages>();
-    assert_eq!(languages.catalog.percent("gl"), 100);
-    assert_eq!(languages.catalog.percent("fr-FR"), 100);
+    // Compared with Spanish rather than 100: new game text waits to be translated.
+    let spanish = languages.catalog.percent("es-ES");
+    assert_eq!(languages.catalog.percent("gl"), spanish);
+    assert_eq!(languages.catalog.percent("fr-FR"), spanish);
     assert!(languages.catalog.percent("pt-BR") < 100, "an untranslated mod string lowers the percentage on its own");
+    assert_eq!(languages.catalog.lookup("pt-BR", "block.granite:granite"), Some("Granite"), "nobody translated it");
     lang::install(std::sync::Arc::new(lang::Catalog::default()), "en");
 }

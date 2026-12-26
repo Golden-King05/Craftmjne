@@ -2392,11 +2392,14 @@ mod tests {
             own + reg.upper_half(id).map_or(0.0, |u| reg.def(u).height)
         };
         assert_eq!([total("grass_short"), total("grass_plain"), total("grass_medium"), total("grass_large")], [0.5, 1.0, 1.5, 2.0]);
-        // The top halves aren't items of their own: they drop their bottom half.
+        // Every grass plant, either half of it, gives fiber.
+        for name in ["grass_short", "grass_plain", "grass_medium", "grass_medium_top", "grass_large", "grass_large_top"] {
+            assert!(matches!(&reg.def(reg.id(name)).drops, Drops::Item { item, count: 1, .. } if item == "fiber"), "{name}");
+        }
+        // The top halves aren't items of their own.
         for (lower, upper) in [("grass_medium", "grass_medium_top"), ("grass_large", "grass_large_top")] {
             assert_eq!(reg.upper_half(reg.id(lower)), Some(reg.id(upper)));
             assert!(reg.def(reg.id(lower)).item && !reg.def(reg.id(upper)).item);
-            assert!(matches!(&reg.def(reg.id(upper)).drops, Drops::Item { item, count: 1, .. } if item == lower));
         }
     }
 }

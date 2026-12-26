@@ -346,6 +346,11 @@ Water that reaches one replaces it. Textures: `textures/blocks/grass_short.png`,
 `grass_large_top.png` (grey masks: the biome colours them); a shorter-than-a-block
 plant draws the *bottom* part of its tile.
 
+Breaking any of the four in Survival gives one **fiber**. Three fiber craft into a
+**fiber string** (`recipes/fiber_string.json`), and every stone tool needs one as its
+binding, alongside its stick, twig and stone. The grass plant itself is only
+obtainable in Creative.
+
 ### Throwing
 
 **Left click with a pebble in hand throws it** (it stacks like any block item).
@@ -517,7 +522,7 @@ the next recipes go.
 ### Knapping
 
 Stone tools aren't crafted at once: clicking one (pickaxe, axe, shovel, hoe,
-dagger, longsword, greatsword; each needs a **pebble** plus sticks/twigs, and no bench) opens the
+dagger, longsword, greatsword; each needs a **pebble**, sticks/twigs and a **fiber string**, and no bench) opens the
 **knapping screen** (`src/knap_ui.rs`, rules in `src/knapping.rs`). A 16x16
 stone sits in front of you with the tool head's outline marked in gold.
 

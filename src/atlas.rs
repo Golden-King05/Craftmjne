@@ -811,6 +811,30 @@ pub fn default_painters() -> Painters {
         grey(t, 8, 10, 10, 14, 176.0, rng);
     });
 
+    // A loose bunch of pale green grass fibres, and the cord twisted from them.
+    p.register("fiber", |t, rng| {
+        for (x0, x1) in [(3, 7), (5, 11), (8, 8), (10, 4), (13, 10)] {
+            for y in 2..15 {
+                let x = x0 + (x1 - x0) * (14 - y) / 12;
+                let j = (rng() - 0.5) * 24.0;
+                t.px(x, y, [138.0 + j, 168.0 + j, 76.0 + j]);
+            }
+        }
+        for x in 5..11 {
+            t.px(x, 10, [104.0, 122.0, 52.0]); // tied in the middle
+        }
+    });
+    p.register("fiber_string", |t, rng| {
+        for i in 2..14 {
+            let j = (rng() - 0.5) * 12.0;
+            let twist = if i % 3 == 0 { -34.0 } else { 0.0 };
+            let wave = [0, 1, 1, 0, -1, -1][i as usize % 6];
+            let (x, y) = (i + wave, 15 - i + wave);
+            t.px(x, y, [184.0 + j + twist, 172.0 + j + twist, 112.0 + j + twist]);
+            t.px(x + 1, y, [146.0 + j + twist, 134.0 + j + twist, 82.0 + j + twist]);
+        }
+    });
+
     // A straight, peeled stick: lighter and cleaner than a twig.
     p.register("stick", |t, rng| {
         for i in 2..15 {
@@ -956,7 +980,7 @@ mod tests {
         let a = build_atlas(&default_painters());
         let b = build_atlas(&default_painters());
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.indices.len(), 34 + DESTROY_STAGES);
+        assert_eq!(a.indices.len(), 36 + DESTROY_STAGES);
         // No custom textures are supplied in this test run, so the atlas
         // stays at the base procedural resolution.
         assert_eq!(a.tile_size, BASE_TILE_SIZE);
