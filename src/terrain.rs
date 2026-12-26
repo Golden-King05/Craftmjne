@@ -134,6 +134,13 @@ const CLIFF_UPLIFT: f64 = 14.0;
 /// cliffs and which are beaches) - a bit finer than `CONTINENT_SCALE`, so a
 /// single landmass can have both kinds of shore.
 const COAST_STYLE_SCALE: f64 = 0.0012;
+/// The coast-style value half way from beach to cliff, the least range of it
+/// the change takes, and how much more for every block the two differ by.
+const COAST_TURN: f64 = 0.23;
+const COAST_TURN_WIDTH: f64 = 0.12;
+const COAST_TURN_PER_BLOCK: f64 = 0.012;
+/// Blocks a half-formed sea cliff's face lies back, per block of its height.
+const FACE_SLOPE: f64 = 1.2;
 /// Target height for the deepest ocean floor - well below `SEA_LEVEL`
 /// (26) so open ocean reads as a real body of water, not a shallow puddle.
 const DEEP_OCEAN_FLOOR: f64 = 9.0;
@@ -371,6 +378,9 @@ pub(crate) fn delta_limits(kind: DeltaKind) -> (f64, f64) {
         (4.0, 7.0)
     }
 }
+
+/// Chance of a tree on a column of a delta's higher ground.
+const DELTA_TREE_CHANCE: f32 = 0.012;
 
 /// The ground a delta leaves: flat at sea level inside, cut down into its
 /// channels, and ramping into the land and sea floor around it.
@@ -882,8 +892,13 @@ impl TerrainGenerator {
     /// beach-like shore - exactly the coast this generator had before
     /// cliffs existed) to `1.0` (land held high right up to a sheer drop
     /// into deep water).
+    /// The noise that decides which stretches of coast are cliffs.
+    fn coast_style(&self, wx: i32, wz: i32) -> f64 {
+        self.coast.fbm2(wx as f64 * COAST_STYLE_SCALE, wz as f64 * COAST_STYLE_SCALE, 2)
+    }
+
     fn coast_steepness(&self, wx: i32, wz: i32) -> f64 {
-        let n = self.coast.fbm2(wx as f64 * COAST_STYLE_SCALE, wz as f64 * COAST_STYLE_SCALE, 2);
+        let n = self.coast_style(wx, wz);
         // A narrow window, so a stretch of coast is decisively one or the
         // other and only briefly in between - a half-steep coast is just a
         // slightly short beach, not a recognisable cliff.
@@ -971,7 +986,9 @@ impl TerrainGenerator {
 
         let ocean_t = ((OCEAN_THRESHOLD - c) as f64 / COAST_BLEND as f64).clamp(0.0, 1.0);
         let beach = if ocean_t <= 0.0 { land } else { lerp(land, floor(), ocean_t) };
-        if steep <= 0.0 {
+        let style = self.coast_style(wx, wz);
+        // Inland of any cliff edge, or nowhere near turning cliffed.
+        if c > OCEAN_THRESHOLD + 0.08 || style <= COAST_TURN - 0.6 {
             return (beach, CoastPart::Open);
         }
 
@@ -984,30 +1001,41 @@ impl TerrainGenerator {
         let inland = (c - OCEAN_THRESHOLD) as f64 / gradient.max(1e-6) + hardness * CLIFF_EDGE_WOBBLE;
 
         let shelf = SEA_LEVEL as f64 - 1.0;
-        let platform = lerp(PLATFORM_WIDTH.0, PLATFORM_WIDTH.1, hash2(wx >> 3, wz >> 3, self.seed ^ 0x9a7f) as f64);
+        let ragged = self.coast.fbm2(fx * 0.09 + 17.0, fz * 0.09 - 5.0, 2) * 0.5 + 0.5;
+        let platform = lerp(PLATFORM_WIDTH.0, PLATFORM_WIDTH.1, ragged.clamp(0.0, 1.0));
+        // The taller the land, the further along the coast it takes to turn
+        // from beach to cliff, or it ends in a sudden wall. (By the land's
+        // height alone, so the whole shore there changes evenly.)
+        let width = ((land - shelf) * COAST_TURN_PER_BLOCK).clamp(COAST_TURN_WIDTH, 1.1);
+        let turned = smoothstep((style - COAST_TURN) / width + 0.5);
+        // A face is only sheer where the coast is all cliff; short of that
+        // it lies back into a slope.
+        let slope = (1.0 - turned) * (land - shelf).max(0.0) * FACE_SLOPE;
         let (cliff, part) = if inland >= 0.0 {
             (land, CoastPart::Open)
-        } else if -inland <= platform {
+        } else if -inland < slope {
+            (lerp(land, shelf, smoothstep(-inland / slope)), CoastPart::Open)
+        } else if -inland - slope <= platform {
             // Fallen blocks lie thickest right under the face.
-            let near = 1.0 - (-inland / platform);
+            let near = 1.0 - ((-inland - slope) / platform);
             let r = hash2(wx, wz, self.seed ^ 0xb01d) as f64;
             let boulder = if r < 0.06 * near { 2.0 } else if r < 0.22 * near { 1.0 } else { 0.0 };
             (shelf + boulder, CoastPart::Platform)
         } else {
-            (lerp(shelf, floor(), smoothstep((-inland - platform) / 10.0)), CoastPart::Open)
+            (lerp(shelf, floor(), smoothstep((-inland - slope - platform) / 10.0)), CoastPart::Open)
         };
+        let ground = lerp(beach, cliff, turned);
+        // A platform is one where the ground has really come down to it.
+        let part = if steep > 0.5 && ground <= shelf + 3.0 { part } else { CoastPart::Open };
+
         let stack = self.coast.fbm2(fx * STACK_SCALE - 801.1, fz * STACK_SCALE + 55.5, 2);
-        let (cliff, part) = if steep > 0.7 && (-STACK_OFFSHORE.1..-STACK_OFFSHORE.0).contains(&inland) && stack > STACK_THRESHOLD {
+        let offshore = (-STACK_OFFSHORE.1..-STACK_OFFSHORE.0).contains(&inland);
+        if steep > 0.7 && offshore && stack > STACK_THRESHOLD && ground < SEA_LEVEL as f64 {
             // Tallest in the middle, tapering to the platform at its edges.
             let top = lerp(land, shelf, STACK_WEAR).min(shelf + STACK_MAX_HEIGHT);
-            (lerp(cliff, top, smoothstep((stack - STACK_THRESHOLD) / STACK_TAPER)).max(cliff), CoastPart::Stack)
-        } else {
-            (cliff, part)
-        };
-        // Fully cliff-shaped from half steepness up: mixing a cliff's
-        // profile with a beach's leaves a low ridge of land standing just
-        // offshore of the platform, which reads as a glitch, not a sandbar.
-        (lerp(beach, cliff, smoothstep(steep * 2.0)), if steep > 0.5 { part } else { CoastPart::Open })
+            return (lerp(ground, top, smoothstep((stack - STACK_THRESHOLD) / STACK_TAPER)).max(ground), CoastPart::Stack);
+        }
+        (ground, part)
     }
 
     /// The continent/coast/mountain terrain alone, with no biome boost and
@@ -1155,24 +1183,35 @@ impl TerrainGenerator {
     /// One column of delta land: its height, what covers it, and whether it
     /// holds a pool.
     fn delta_land(&self, wx: i32, wz: i32, kind: DeltaKind, bank: f64, rim: bool) -> (i32, Surface, bool) {
-        let m = self.terrain.fbm2(wx as f64 * 0.018 + 57.0, wz as f64 * 0.018 - 23.0, 3);
+        let (x, z) = (wx as f64, wz as f64);
+        let broad = self.terrain.fbm2(x * 0.018 + 57.0, z * 0.018 - 23.0, 3);
+        let fine = self.terrain.fbm2(x * 0.09 - 11.0, z * 0.09 + 29.0, 2);
+        let speck = hash2(wx, wz, self.seed ^ 0x5117) as f64;
         // Sand along the seaward edge.
         if rim {
             return (SEA_LEVEL, Surface::Normal, false);
         }
-        match kind {
-            // Fertile ground, with the odd marsh.
-            DeltaKind::Fan if m > 0.46 && bank > 14.0 => (SEA_LEVEL - 1, Surface::Mud, true),
-            DeltaKind::Fan if m > 0.34 && bank > 14.0 => (SEA_LEVEL, Surface::Mud, false),
-            DeltaKind::Fan => (SEA_LEVEL + 1, Surface::Silt, false),
-            // Firm ground only on the levees beside each channel.
-            DeltaKind::BirdsFoot if bank < 20.0 => (SEA_LEVEL + 1, Surface::Silt, false),
-            DeltaKind::BirdsFoot if m > 0.08 => (SEA_LEVEL - 1, Surface::Mud, true),
-            DeltaKind::BirdsFoot => (SEA_LEVEL, Surface::Mud, false),
-            // Green islands, mud banks and tidal pools.
-            DeltaKind::Braided if m < -0.02 => (SEA_LEVEL + 1, Surface::Silt, false),
-            DeltaKind::Braided if m > 0.3 => (SEA_LEVEL - 1, Surface::Mud, true),
-            DeltaKind::Braided => (SEA_LEVEL, Surface::Mud, false),
+        // How wet the ground is: dry on the bank of a channel, wetter the
+        // further from one, ragged all the way so nothing changes on a line.
+        let away = smoothstep((bank - 6.0) / 70.0);
+        let lean = match kind {
+            DeltaKind::Fan => -0.4,
+            DeltaKind::BirdsFoot => 0.1,
+            DeltaKind::Braided => -0.1,
+        };
+        let wet = away * 0.85 + lean + broad * 0.6 + fine * 0.3 + (speck - 0.5) * 0.12;
+        if wet < 0.42 {
+            (SEA_LEVEL + 1, Surface::Silt, false)
+        } else if wet < 0.66 {
+            (SEA_LEVEL, Surface::Silt, false)
+        } else if wet < 0.92 {
+            // Grass giving way to mud, tuft by tuft.
+            let muddy = speck < (wet - 0.66) / 0.26;
+            (SEA_LEVEL, if muddy { Surface::Mud } else { Surface::Silt }, false)
+        } else if wet < 1.02 {
+            (SEA_LEVEL, Surface::Mud, false)
+        } else {
+            (SEA_LEVEL - 1, Surface::Mud, true)
         }
     }
 
@@ -1569,7 +1608,9 @@ impl TerrainGenerator {
                 // water. (Where it meets the water exactly, the levee rule
                 // holds the water in.)
                 if r.valley < natural {
-                    h = smooth_min(natural, r.valley, VALLEY_SHOULDER).max(natural.min(r.hold));
+                    // (A dry floor stays two clear of the sea: lower, it
+                    // floods, or shows as loops of sand beside a stream.)
+                    h = smooth_min(natural, r.valley, VALLEY_SHOULDER).max(natural.min(r.hold.max((SEA_LEVEL + 2) as f64)));
                 }
                 river_bank = dry <= 0.0 && half_width >= 0.5 && r.distance <= half_width + 2.0 && h <= water + 1.0;
                 h = lerp(h, natural, dry);
@@ -1881,18 +1922,20 @@ impl TerrainGenerator {
         }
         let col = profile(0, 0);
         let h = col.height;
-        if col.water_top.is_some() || col.river_bank || col.surface != Surface::Normal || h <= SEA_LEVEL + 2 || h >= SNOW_LINE
+        // Trees stand on a delta's higher ground too, barely above the sea.
+        let delta = col.surface == Surface::Silt && h == SEA_LEVEL + 1;
+        if col.water_top.is_some() || col.river_bank || h >= SNOW_LINE || (!delta && (col.surface != Surface::Normal || h <= SEA_LEVEL + 2))
         {
             return None;
         }
         let biome = self.biome_of(wx, wz, &col);
-        if r >= biome.tree_chance() {
+        if r >= if delta { DELTA_TREE_CHANCE } else { biome.tree_chance() } {
             return None;
         }
         if [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| (profile(dx, dz).height - h).abs() > 1) {
             return None;
         }
-        if self.coast_shape(wx, wz).1 != CoastPart::Open {
+        if !delta && self.coast_shape(wx, wz).1 != CoastPart::Open {
             return None;
         }
         let tall = biome == Biome::Forest && hash2(wx, wz, self.seed ^ 0x7a11) < 0.3;
@@ -3940,6 +3983,39 @@ mod tests {
 
     /// A smaller river that reaches a great one ends there, rather than
     /// running on across it or along its bed.
+    /// A stream at sea level used to dig its valley below the sea, which
+    /// then flooded it as loops of water (and sand) beside the stream.
+    #[test]
+    fn a_streams_valley_neither_floods_nor_turns_to_beach() {
+        let gen = TerrainGenerator::new(7, &BlockRegistry::with_defaults()).with_great_rivers();
+        let columns = gen.map_columns(-1080, 2285, 64);
+        for (i, col) in columns.iter().enumerate() {
+            let (x, z) = (-1080 + (i % 64) as i32, 2285 + (i / 64) as i32);
+            let channel = col.river_bank || col.in_river || gen.great_sample(x, z).is_some_and(|g| g.distance <= g.half_width + 4.0);
+            if !channel && gen.delta_sample(x, z).is_none() && gen.natural_height(x, z) >= (SEA_LEVEL + 2) as f64 {
+                assert!(col.water_top.is_none() && col.height >= SEA_LEVEL + 2, "({x}, {z}): ground {} water {:?}", col.height, col.water_top);
+            }
+        }
+    }
+
+    /// Where a coast turns from beach to cliff under high ground, the land
+    /// comes down over a distance, not at a wall along a line.
+    #[test]
+    fn a_tall_coast_turns_to_cliff_without_a_wall() {
+        let gen = TerrainGenerator::new(7, &BlockRegistry::with_defaults()).with_great_rivers();
+        // What the coast takes off the land, and how often that jumps between
+        // neighbours, around a stretch that had fifty-block walls.
+        let cut = |x: i32, z: i32| {
+            let c = gen.continent_value(x, z);
+            soft_ceiling(gen.land_relief(x, z, c) + CLIFF_UPLIFT * gen.coast_steepness(x, z)) - gen.base_height(x, z)
+        };
+        let walls: usize = (-4600..-3900)
+            .step_by(7)
+            .map(|z| (-22800..-22200).filter(|&x| (0.01..0.99).contains(&gen.coast_steepness(x, z)) && (cut(x, z) - cut(x + 1, z)).abs() >= 6.0).count())
+            .sum();
+        assert_eq!(walls, 0, "the coast still drops at walls");
+    }
+
     #[test]
     fn great_rivers_end_in_deltas_that_hold_their_water_and_spare_the_hills() {
         let registry = BlockRegistry::with_defaults();
@@ -3990,6 +4066,17 @@ mod tests {
                 }
             }
             assert!(land > 20_000 && water > 2_000, "{kind:?}: {land} land and {water} channel columns");
+            // Not a strip of grass beside flat marsh: trees stand on the
+            // higher ground, and grass gives way to mud a few columns at a time.
+            let columns = gen.map_columns(middle.0 - 128, middle.1 - 128, 256);
+            let at = |i: usize| (middle.0 - 128 + (i % 256) as i32, middle.1 - 128 + (i / 256) as i32);
+            let trees = (0..columns.len()).filter(|&i| {
+                let (x, z) = at(i);
+                columns[i].surface == Surface::Silt && gen.tree_at(x, z, |dx, dz| gen.column_profile(x + dx, z + dz)).is_some()
+            });
+            assert!(trees.count() > 20, "{kind:?}: no trees");
+            let changes = (1..columns.len()).filter(|i| i % 256 != 0 && (columns[*i].surface == Surface::Mud) != (columns[i - 1].surface == Surface::Mud)).count();
+            assert!(kind == DeltaKind::Fan || changes > 1_500, "{kind:?}: mud starts and stops only {changes} times");
         }
         for (feature, inland) in [(Feature::InlandDelta, true), (Feature::OutlandDelta, false)] {
             let (x, z) = gen.locate_feature(feature, 0, 0).expect("a delta");

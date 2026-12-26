@@ -4059,6 +4059,18 @@ etc.) instead of inventing a new approach:
   - `map::render_far` drew `surface_height`, which has no valleys or deltas, so a first
     look showed no delta at all while the world had one. It uses `map_height` now.
   - `CRAFT_SHOT=far CRAFT_AT=x,z,height,yaw` looks at a place in game.
-  - Known, older than deltas: where a mountain meets the sea, `coast_steepness` flips
-    beach to cliff over ~15 blocks, a ~50-block drop along a clean line. Not changed.
+  - **A blend between two terrain profiles needs a width that grows with how far apart
+    they are.** Beach turned to cliff over one fixed span of the style noise, so under a
+    mountain the land dropped 50 blocks in 9, a dead straight wall. The width now scales
+    with the land's height, a half-formed cliff face lies back into a slope, and platforms
+    and stacks are named by the ground actually there.
+  - **A river valley stays two blocks clear of the sea.** A stream at sea level dug its
+    valley below it: loops of flooded hollows, then (clamped to exactly sea level) loops
+    of sand, since the beach rule takes anything that low. The user spotted both.
+  - **Biome names are looked up a little off the column (`ClimateMaps::ragged`)**, so an
+    edge is a speckled band. Only the name: anything shaping ground reads the climate
+    where it is, and alpha patches aren't moved off their rough ground.
+  - **Delta ground is one wetness value** (distance from a channel plus noise) running
+    grass, low grass, grass and mud mixed, mud, pool. Fixed bands read as a painted
+    stripe beside flat marsh.
   - Not done: deltas on small rivers, and no sediment blocks of their own.

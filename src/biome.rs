@@ -43,7 +43,7 @@
 //! for the same column, and nothing needs invalidating when blocks change
 //! (the same reasoning as `light.rs`'s "not persisted, on purpose").
 
-use crate::noise::SimplexNoise;
+use crate::noise::{hash2, SimplexNoise};
 
 /// Decorrelates each climate stream from every other noise stream seeded
 /// off the same world seed - same `seed ^ <distinct constant>` convention
@@ -107,6 +107,12 @@ pub struct Climate {
 
 /// One world's climate maps - build once (`world::enter_world`, and one per
 /// `TerrainGenerator`) and share by reference.
+/// How far a biome edge is pushed about, over what distance, and how much of
+/// that is single columns scattered across it.
+const RAGGED_REACH: f64 = 44.0;
+const RAGGED_SCALE: f64 = 90.0;
+const RAGGED_SPECK: f64 = 16.0;
+
 pub struct ClimateMaps {
     temperature: SimplexNoise,
     humidity: SimplexNoise,
@@ -128,6 +134,18 @@ impl ClimateMaps {
     /// `ALPHA_THRESHOLD` here are alpha plains instead.
     pub fn alpha_patch(&self, x: i32, z: i32) -> f32 {
         self.alpha.fbm2(x as f64 / ALPHA_SCALE, z as f64 / ALPHA_SCALE, 2) as f32
+    }
+
+    /// Where column `(x, z)` looks up its biome: pushed about, more at large
+    /// and a little column by column, so one biome breaks up into the next
+    /// instead of ending on a clean line. Only for naming the biome; anything
+    /// that shapes the ground reads the climate where it is.
+    fn ragged(&self, x: i32, z: i32) -> (i32, i32) {
+        let (fx, fz) = (x as f64 / RAGGED_SCALE, z as f64 / RAGGED_SCALE);
+        let speck = |salt: u32| (hash2(x, z, salt) as f64 - 0.5) * RAGGED_SPECK;
+        let dx = self.tint_detail.fbm2(fx + 71.3, fz, 3) * RAGGED_REACH + speck(0x2b1d);
+        let dz = self.tint_detail.fbm2(fx, fz - 38.9, 3) * RAGGED_REACH + speck(0x6e35);
+        (x + dx.round() as i32, z + dz.round() as i32)
     }
 
     /// `-1.0` (frozen) to `1.0` (hot) at column `(x, z)`.
@@ -325,7 +343,9 @@ pub fn classify(table: &[ClimateBand], climate: Climate) -> Biome {
 /// biome_at` is, and it's what worldgen and the runtime freezing rule use.
 /// Named `region_` so this can't be mistaken for it.
 pub fn region_biome_at(climate: &ClimateMaps, x: i32, z: i32) -> Biome {
-    match classify(LAND_BIOMES, climate.at(x, z)) {
+    // (The alpha patches stay put: each lies on its own rough ground.)
+    let (rx, rz) = climate.ragged(x, z);
+    match classify(LAND_BIOMES, climate.at(rx, rz)) {
         Biome::Plains if climate.alpha_patch(x, z) >= ALPHA_THRESHOLD => Biome::AlphaPlains,
         biome => biome,
     }
@@ -359,6 +379,7 @@ pub fn relief_scale(climate: &ClimateMaps, x: i32, z: i32) -> f64 {
 /// Which sea biome world column `(x, z)` would be if it's open ocean -
 /// before overlays (icebergs).
 pub fn sea_biome_at(climate: &ClimateMaps, x: i32, z: i32) -> Biome {
+    let (x, z) = climate.ragged(x, z);
     classify(SEA_BIOMES, climate.at(x, z))
 }
 
@@ -520,6 +541,26 @@ mod tests {
                 assert!(sea.is_sea() && sea != Biome::Icebergs, "{sea:?}");
             }
         }
+    }
+
+    /// A biome edge is a ragged, speckled band, not a line.
+    #[test]
+    fn biome_edges_are_ragged() {
+        let climate = ClimateMaps::for_seed(7);
+        let snow = |x, z| region_biome_at(&climate, x, z) == Biome::Snow;
+        let (mut edges, mut flips) = (0, 0);
+        for z in (-4000..4000).step_by(160) {
+            for x in -4000..4000 {
+                // Where the climate itself crosses into snow, count how often
+                // the biome changes on the way across.
+                if (climate.temperature(x, z) < COLD) != (climate.temperature(x + 1, z) < COLD) {
+                    edges += 1;
+                    flips += (x - 60..x + 60).filter(|&i| snow(i, z) != snow(i + 1, z)).count();
+                }
+            }
+        }
+        assert!(edges > 10, "no snow edges to look at");
+        assert!(flips > edges * 3, "{flips} changes over {edges} edges");
     }
 
     #[test]
