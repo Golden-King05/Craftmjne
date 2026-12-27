@@ -422,14 +422,18 @@ mod tests {
     fn the_first_recipes_are_the_ones_asked_for() {
         let (blocks, items, book) = shipped();
         let s = |name: &str, count| ItemStack::new(items.id(name), count);
-        let planks = recipe(&book, &items, "planks");
-        assert_eq!((planks.inputs.clone(), planks.output), (vec![s("log", 1)], s("planks", 4)));
+        let plank = recipe(&book, &items, "plank");
+        assert_eq!((plank.inputs.clone(), plank.output), (vec![s("log", 1)], s("plank", 16)));
+        assert_eq!(items.block_of(plank.output.id), None, "a loose plank can't be placed");
+        let block = recipe(&book, &items, "planks");
+        assert_eq!((block.inputs.clone(), block.output), (vec![s("plank", 4)], s("planks", 1)));
+        assert_eq!(items.block_of(block.output.id), Some(blocks.id("planks")));
         let bench = recipe(&book, &items, "crafting_bench");
-        assert_eq!((bench.inputs.clone(), bench.output), (vec![s("planks", 3), s("stick", 4)], s("crafting_bench", 1)));
+        assert_eq!((bench.inputs.clone(), bench.output), (vec![s("plank", 12), s("stick", 4)], s("crafting_bench", 1)));
         let sticks: Vec<_> =
             book.recipes.iter().filter(|r| r.output.id == items.id("stick")).map(|r| (r.inputs.clone(), r.output)).collect();
         assert!(sticks.contains(&(vec![s("twig", 1)], s("stick", 1))), "{sticks:?}");
-        assert!(sticks.contains(&(vec![s("planks", 2)], s("stick", 5))), "{sticks:?}");
+        assert!(sticks.contains(&(vec![s("plank", 8)], s("stick", 5))), "{sticks:?}");
         assert!(book.recipes.iter().all(|r| r.station == Station::Hand), "all of these are by hand");
         assert_eq!(items.block_of(bench.output.id), Some(blocks.id("crafting_bench")));
     }
@@ -454,26 +458,26 @@ mod tests {
         let mut hotbar = vec![ItemStack::EMPTY; 9];
         let mut storage = vec![ItemStack::EMPTY; 27];
         hotbar[0] = ItemStack::new(items.id("log"), 2);
-        let planks = recipe(&book, &items, "planks");
+        let planks = recipe(&book, &items, "plank");
         let bench = recipe(&book, &items, "crafting_bench");
         let sticks_from_planks = book
             .recipes
             .iter()
-            .find(|r| r.output.id == items.id("stick") && r.inputs[0].id == items.id("planks"))
+            .find(|r| r.output.id == items.id("stick") && r.inputs[0].id == items.id("plank"))
             .unwrap();
 
         assert_eq!(times_craftable(bench, &hotbar, &storage), 0);
         assert_eq!(craft(bench, &mut hotbar, &mut storage, max), None, "no planks or sticks yet");
         assert_eq!(craft(planks, &mut hotbar, &mut storage, max), Some(0));
         assert_eq!(craft(planks, &mut hotbar, &mut storage, max), Some(0));
-        assert_eq!(count_of(hotbar.iter().chain(&storage), items.id("planks")), 8);
+        assert_eq!(count_of(hotbar.iter().chain(&storage), items.id("plank")), 32);
         assert_eq!(count_of(hotbar.iter().chain(&storage), items.id("log")), 0);
         assert_eq!(craft(sticks_from_planks, &mut hotbar, &mut storage, max), Some(0));
         assert_eq!(times_craftable(bench, &hotbar, &storage), 1);
         assert_eq!(craft(bench, &mut hotbar, &mut storage, max), Some(0));
         let all = || hotbar.iter().chain(&storage);
         assert_eq!(count_of(all(), items.id("crafting_bench")), 1);
-        assert_eq!(count_of(all(), items.id("planks")), 3, "8 - 2 for sticks - 3 for the bench");
+        assert_eq!(count_of(all(), items.id("plank")), 12, "32 - 8 for sticks - 12 for the bench");
         assert_eq!(count_of(all(), items.id("stick")), 1, "5 made, 4 used");
     }
 
@@ -483,7 +487,7 @@ mod tests {
         let log = items.id("log");
         let mut hotbar = vec![ItemStack::new(log, 5)];
         let mut storage = vec![ItemStack::new(log, 1)];
-        craft(recipe(&book, &items, "planks"), &mut hotbar, &mut storage, 124);
+        craft(recipe(&book, &items, "plank"), &mut hotbar, &mut storage, 124);
         assert!(storage[0].id != log || storage[0].is_empty(), "storage's log wasn't used: {storage:?}");
         assert_eq!(hotbar[0], ItemStack::new(log, 5), "the hotbar's logs were touched");
     }
@@ -494,9 +498,9 @@ mod tests {
         let dirt = items.id("dirt");
         let mut hotbar = vec![ItemStack::new(items.id("log"), 1)];
         let mut storage = vec![ItemStack::new(dirt, 124)];
-        // The log's own slot frees up, so 4 planks fit there.
-        assert_eq!(craft(recipe(&book, &items, "planks"), &mut hotbar, &mut storage, 2), Some(2));
-        assert_eq!(hotbar[0], ItemStack::new(items.id("planks"), 2));
+        // The log's own slot frees up, so planks fit there, up to the stack size.
+        assert_eq!(craft(recipe(&book, &items, "plank"), &mut hotbar, &mut storage, 2), Some(14));
+        assert_eq!(hotbar[0], ItemStack::new(items.id("plank"), 2));
     }
 
     #[test]
@@ -517,7 +521,7 @@ mod tests {
         let none = HashSet::new();
         assert!(ids(&none, &none).is_empty(), "nothing known, nothing shown");
         let knows_log = HashSet::from([items.id("log")]);
-        assert_eq!(ids(&none, &knows_log), vec!["campfire_logs".to_string(), "planks".to_string()]);
+        assert_eq!(ids(&none, &knows_log), vec!["campfire_logs".to_string(), "plank".to_string()]);
         let knows_stick = HashSet::from([items.id("stick")]);
         assert!(!ids(&none, &knows_stick).contains(&"test_bench_only".to_string()), "away from a bench");
         assert!(ids(&HashSet::from([bench]), &knows_stick).contains(&"test_bench_only".to_string()));

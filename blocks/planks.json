@@ -1,7 +1,7 @@
 {
   "sound": "wood",
   "id": "planks",
-  "name": "Planks",
+  "name": "Plank Block",
   "hardness": 1.125,
   "tool": "axe",
   "requires_tool": true

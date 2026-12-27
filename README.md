@@ -548,10 +548,14 @@ The first recipes, all by hand:
 
 | Makes | From |
 |---|---|
-| 4 Planks | 1 Log |
+| 16 Planks | 1 Log |
+| 1 Plank Block | 4 Planks |
 | 1 Stick | 1 Twig (found under trees; leaves drop them too) |
-| 5 Sticks | 2 Planks |
-| Crafting Bench | 3 Planks + 4 Sticks |
+| 5 Sticks | 8 Planks |
+| Crafting Bench | 12 Planks + 4 Sticks |
+
+A **plank** is a loose board for crafting and can't be placed; the **plank
+block** is what you build with.
 
 The crafting bench is the first station. Nothing needs it yet; it's where
 the next recipes go.

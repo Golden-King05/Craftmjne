@@ -616,7 +616,7 @@ mod tests {
         let painted = crate::atlas::default_painters();
         let models = load_block_models(&c.registry, &ContentPaths::vanilla().models());
         let names: Vec<String> = models.texture_names().into_iter().collect();
-        for name in names.iter().map(String::as_str).chain(["flint", "sieve", "fiber", "fiber_string", "campfire_sticks", "campfire_logs", "clay", "mudbricks", "mudbrick_wet", "mudbrick", "clay_brick_wet", "clay_brick_dry", "brick", "clay_lump", "brick_mold", "bricks"]) {
+        for name in names.iter().map(String::as_str).chain(["flint", "sieve", "fiber", "fiber_string", "campfire_sticks", "campfire_logs", "clay", "mudbricks", "mudbrick_wet", "mudbrick", "clay_brick_wet", "clay_brick_dry", "brick", "clay_lump", "brick_mold", "bricks", "plank"]) {
             assert!(painted.contains(name), "nobody painted {name:?}");
         }
         for (name, boxes) in [("campfire_sticks", 5), ("campfire_sticks_lit", 7), ("campfire_logs", 4), ("campfire_logs_lit", 6)] {

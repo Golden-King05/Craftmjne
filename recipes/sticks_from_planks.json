@@ -1,5 +1,5 @@
 {
   "station": "hand",
-  "inputs": [{ "item": "planks", "count": 2 }],
+  "inputs": [{ "item": "plank", "count": 8 }],
   "output": { "item": "stick", "count": 5 }
 }

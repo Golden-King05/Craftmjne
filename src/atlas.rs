@@ -610,6 +610,16 @@ pub fn default_painters() -> Painters {
         }
     });
 
+    // One loose board, lying corner to corner.
+    p.register("plank", |t, rng| {
+        for i in 1..13 {
+            let j = (rng() - 0.5) * 16.0;
+            for (w, shade) in [(0, 30.0), (1, 0.0), (2, 0.0), (3, -52.0)] {
+                t.px(i + w, 13 - i + w, [176.0 + j + shade, 142.0 + j + shade, 88.0 + j + shade]);
+            }
+        }
+    });
+
     p.register("planks", |t, rng| {
         t.noisy_fill(rng, [176.0, 142.0, 88.0], 16.0);
         let seam = [122.0, 96.0, 56.0];
@@ -1111,7 +1121,7 @@ mod tests {
         let a = build_atlas(&default_painters());
         let b = build_atlas(&default_painters());
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.indices.len(), 58 + DESTROY_STAGES);
+        assert_eq!(a.indices.len(), 59 + DESTROY_STAGES);
         // No custom textures are supplied in this test run, so the atlas
         // stays at the base procedural resolution.
         assert_eq!(a.tile_size, BASE_TILE_SIZE);
