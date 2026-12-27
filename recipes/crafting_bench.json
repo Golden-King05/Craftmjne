@@ -1,8 +1,18 @@
 {
   "station": "hand",
+  "category": "stations",
   "inputs": [
-    { "item": "plank", "count": 12 },
-    { "item": "stick", "count": 4 }
+    {
+      "item": "planks",
+      "count": 2
+    },
+    {
+      "item": "plank",
+      "count": 8
+    }
   ],
-  "output": { "item": "crafting_bench", "count": 1 }
+  "output": {
+    "item": "crafting_bench",
+    "count": 1
+  }
 }

@@ -141,11 +141,13 @@ fn nav_active(
     inventory: Option<Res<InventoryState>>,
     knap: Option<Res<KnapState>>,
     death: Option<Res<DeathState>>,
+    bench: Option<Res<crate::bench_ui::BenchState>>,
 ) -> bool {
     let Some(state) = state else { return false };
     match state.get() {
         AppState::MainMenu | AppState::Mods => true,
         AppState::Worlds => mode.is_none_or(|m| *m != WorldsScreenMode::Create),
+        AppState::InGame if bench.is_some_and(|b| b.typing) => false,
         AppState::InGame => paused.is_some_and(|p| p.open) || inventory.is_some_and(|i| i.open) || knap.is_some_and(|k| k.is_open()) || death.is_some_and(|d| d.open),
         AppState::Settings => false,
     }

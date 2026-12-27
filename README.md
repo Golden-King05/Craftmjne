@@ -70,7 +70,7 @@ screen conventions can be changed in **Settings → Controls → Keybinds** (see
 |---|---|
 | W A S D | move |
 | Space | jump / swim up / fly up (Creative only) |
-| Shift | fly down (Creative only) |
+| Shift | fly down (Creative only); place slabs and stairs sideways |
 | Ctrl | sprint |
 | F | toggle fly mode (Creative only; see *Flight mode* below - or double-tap Space instead) |
 | Left / right click | mine (hold, in Survival) / place block |
@@ -531,34 +531,61 @@ you don't, say, freeze mid-fall just because you checked your inventory.
 
 ## Crafting
 
-`src/crafting.rs`. No grid: the inventory screen has a **Crafting** panel
-listing what you can make, each recipe with its ingredients (red when
-you're short, greyed out when you can't make it yet). Click a recipe to
-craft one; shift-click to craft as many as you can. Ingredients come out of
-storage before the hotbar, and the result goes in like a pickup.
+`src/crafting.rs`. No grid: each recipe is a list of ingredients and an
+output. Ingredients come out of storage before the hotbar, and the result
+goes in like a pickup. A recipe only appears once you've held one of its
+ingredients (remembered per world).
 
-- **Stations.** A recipe is made by hand (anywhere) or at a station block.
-  Station recipes show while that block is within 4 blocks of you.
-  Right-clicking a station opens the inventory screen to craft at it;
-  shift + right-click places a block against it instead.
-- **Discovery.** A recipe only appears once you've held one of its
-  ingredients (remembered per world). Pick up a log and planks show up.
+- **By hand**, in the inventory: the panel beside your slots. Click to craft
+  one, shift-click for as many as you can. **Minimize** folds it away.
+- **At the crafting bench**: right-click it (shift + right-click places a
+  block against it instead). Its screen (`src/bench_ui.rs`) lists every
+  recipe, with type tabs (Tools, Building, Stations, Materials) and a search
+  box that matches names and ingredients. Picking one shows what it needs,
+  what you have, and what the thing does (a tool's damage and mining speed, a
+  block's hardness and tool). The selection is still there when you come back.
 
-The first recipes, all by hand:
-
-| Makes | From |
+| By hand | From |
 |---|---|
 | 16 Planks | 1 Log |
 | 1 Plank Block | 4 Planks |
 | 1 Stick | 1 Twig (found under trees; leaves drop them too) |
 | 5 Sticks | 8 Planks |
-| Crafting Bench | 12 Planks + 4 Sticks |
+| Crafting Bench | 2 Plank Blocks + 8 Planks |
+
+The other early things (fiber string, stone tools, campfires, sieve, brick
+mold, wet bricks) are also made by hand.
+
+| At the bench | From |
+|---|---|
+| 1 Bricks / Mudbricks | 4 fired / dried bricks |
+| 6 Brick or Plank Slabs | 3 Bricks / Plank Blocks |
+| 4 Brick or Plank Stairs | 6 Bricks / Plank Blocks |
+| 1 Kiln | 8 Bricks |
 
 A **plank** is a loose board for crafting and can't be placed; the **plank
 block** is what you build with.
 
-The crafting bench is the first station. Nothing needs it yet; it's where
-the next recipes go.
+### Slabs, stairs and big blocks
+
+- A **slab** goes in the lower or upper half of its cell, depending on where
+  you aim. Put a second slab (of either material) into the empty half and the
+  two share the block. Mining it gives both back.
+- **Stairs** climb away from you, turn upside down when placed high, and bend
+  into corners beside other stairs, as in Minecraft.
+- **Holding the sideways-placement control** (Shift by default, "Place
+  sideways" in Keybinds) stands a slab or stair on its side.
+- Half-block ledges are walked up without jumping.
+- The **crafting bench** is 2 blocks wide and the **kiln** 2 wide and 2 tall.
+  They face you when placed, and mining any part takes the whole thing. The
+  kiln doesn't do anything yet. Benches placed before this stay as one block
+  and still work.
+
+All of it is tags in `blocks/*.json`: `"shape": "slab"` or `"stairs"` with
+`textures`, and `"size": [across, up]` for a big block, drawn by
+`models/blocks/<id>.multi.json` (boxes in sixteenths across the whole
+structure, front facing south). A mod's blocks get the same behaviour from
+the same tags. Every orientation is a derived block (`src/shapes.rs`).
 
 ### Knapping
 
@@ -2221,7 +2248,8 @@ One file per recipe in `recipes/` (the file name is the recipe's id):
 
 `station` is `"hand"` (the default) or a block id, which makes that block a
 crafting station. `count` defaults to 1. An unknown item or station fails at
-startup with the file named.
+startup with the file named. `category` (`tools`, `building`, `stations`,
+`materials`, or your own) is the bench tab it appears under.
 
 Add `"knap": { "stone": "pebble", "outline": [ ...16 strings of 16 chars,
 `#` for the head... ] }` to make it a [knapping](#knapping) recipe: `stone`

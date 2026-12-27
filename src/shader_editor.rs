@@ -147,7 +147,7 @@ pub fn editable_blocks(registry: &BlockRegistry, tables: &Tables) -> Vec<BlockId
     (1..registry.defs.len() as BlockId)
         .filter(|&id| {
             let i = id as usize;
-            registry.defs[i].layered.is_none() && registry.defs[i].members.is_empty()
+            registry.defs[i].layered.is_none() && registry.defs[i].members.is_empty() && registry.family(i as BlockId) as usize == i
                 && registry.lower_half(id).is_none()
                 && !tables.model[i]
                 && tables.pack_models[i].is_none()
@@ -667,7 +667,7 @@ fn editor_buttons(
             }
             EditorButton::PreviousBlock | EditorButton::NextBlock if editor.world => {
                 // Every block can glow, whatever draws it.
-                let blocks: Vec<_> = (1..registry.defs.len()).filter(|&i| registry.defs[i].layered.is_none() && registry.defs[i].members.is_empty()).collect();
+                let blocks: Vec<_> = (1..registry.defs.len()).filter(|&i| registry.defs[i].layered.is_none() && registry.defs[i].members.is_empty() && registry.family(i as BlockId) as usize == i).collect();
                 let now = blocks.iter().position(|&i| registry.defs[i].id == editor.light_block).unwrap_or(0);
                 let step = if button == EditorButton::NextBlock { 1 } else { blocks.len().saturating_sub(1) };
                 if let Some(&i) = blocks.get((now + step) % blocks.len().max(1)) {

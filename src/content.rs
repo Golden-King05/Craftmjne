@@ -291,7 +291,7 @@ mod tests {
         let m = Scratch::new();
         m.file("blocks/battery.json", r#"{"id": "battery", "hardness": 2.0}"#);
         let modded = build_content(&with(&[m.source("m")]));
-        for (id, def) in vanilla.registry.defs.iter().enumerate().filter(|(_, d)| d.layered.is_none() && d.members.is_empty()) {
+        for (id, def) in vanilla.registry.defs.iter().enumerate().filter(|(_, d)| d.layered.is_none() && d.members.is_empty() && d.variant.is_none()) {
             assert_eq!(modded.registry.def(id as u16).id, def.id, "block {id}");
         }
         // The derived `pebble@water`-style variants come after every file's
@@ -607,6 +607,28 @@ mod tests {
         let m3 = Scratch::new();
         m3.file("rarities/dark.json", r#"{"id": "dark", "min": 50, "color": [2.0, 0.0, 0.0]}"#);
         assert!(try_build_content(&with(&[m3.source("m")])).err().expect("refused").contains("0..1"));
+    }
+
+    #[test]
+    fn shapes_collide_as_they_look_and_only_a_filled_cell_hides_its_neighbours() {
+        let c = build_content(&ContentPaths::vanilla());
+        let id = |n: &str| c.registry.id(n) as usize;
+        for (name, boxes, fills) in [("brick_slab", 1, false), ("brick_stairs", 2, false), ("brick_stairs#n_ir", 3, false), ("brick_slab+plank_slab#bottom", 2, true)] {
+            let i = id(name);
+            let model = c.tables.pack_models[i].as_ref().unwrap_or_else(|| panic!("{name} has no model"));
+            assert_eq!(model.boxes.len(), boxes, "{name}");
+            assert_eq!(c.tables.collision_boxes[i].as_ref().map(|b| b.len()), Some(boxes), "{name}");
+            assert_eq!(c.tables.occludes[i], fills, "{name}");
+        }
+        // The big blocks are cut from one model; turned, their parts still have boxes.
+        let painted = crate::atlas::default_painters();
+        for part in ["crafting_bench#s0", "crafting_bench#w1", "kiln#n0", "kiln#e3"] {
+            let model = c.tables.pack_models[id(part)].as_ref().unwrap_or_else(|| panic!("{part} has no model"));
+            assert!(!model.boxes.is_empty() && !c.tables.opaque[id(part)], "{part}");
+        }
+        for name in ["plank", "soot", "kiln_front", "stone_axe", "stone_pickaxe", "stone_shovel", "stone_hoe", "stone_dagger", "stone_longsword", "stone_greatsword"] {
+            assert!(painted.contains(name), "nobody painted {name:?}");
+        }
     }
 
     #[test]

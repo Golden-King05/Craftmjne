@@ -1,0 +1,15 @@
+{
+  "id": "kiln",
+  "name": "Kiln",
+  "size": [
+    2,
+    2
+  ],
+  "hardness": 2.0,
+  "tool": "pickaxe",
+  "requires_tool": true,
+  "textures": {
+    "all": "bricks",
+    "side": "kiln_front"
+  }
+}

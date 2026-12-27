@@ -9,5 +9,10 @@
     "side": "crafting_bench_side"
   },
   "tool": "axe",
-  "requires_tool": true
+  "requires_tool": true,
+  "size": [
+    2,
+    1
+  ],
+  "transparent": "no"
 }

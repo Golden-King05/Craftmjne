@@ -1,0 +1,14 @@
+{
+  "station": "crafting_bench",
+  "category": "building",
+  "inputs": [
+    {
+      "item": "planks",
+      "count": 3
+    }
+  ],
+  "output": {
+    "item": "plank_slab",
+    "count": 6
+  }
+}

@@ -1,7 +1,7 @@
 # Custom block models
 
 `blocks/<id>.json` here is a box model the game loads (format in `src/models.rs`, the same
-one resource packs use); the campfires are drawn by these. The `.bbmodel` notes below are
+one resource packs use); the campfires are drawn by these. `blocks/<id>.multi.json` draws a block bigger than one cell (see the main README). The `.bbmodel` notes below are
 about Blockbench files, which still aren't read.
 
 Every block renders as a plain textured cube by default. Drop a

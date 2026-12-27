@@ -1,5 +1,6 @@
 {
-  "station": "hand",
+  "category": "building",
+  "station": "crafting_bench",
   "inputs": [
     {
       "item": "brick",

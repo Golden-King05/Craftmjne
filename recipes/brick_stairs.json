@@ -1,0 +1,14 @@
+{
+  "station": "crafting_bench",
+  "category": "building",
+  "inputs": [
+    {
+      "item": "bricks",
+      "count": 6
+    }
+  ],
+  "output": {
+    "item": "brick_stairs",
+    "count": 4
+  }
+}

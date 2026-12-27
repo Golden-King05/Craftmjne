@@ -426,6 +426,7 @@ actions! {
     ToggleFly => ("toggle_fly", "Toggle flying (Creative)", Category::Movement, key(KeyCode::KeyF)),
     Attack => ("attack", "Attack / break block", Category::Gameplay, mouse(MouseButton::Left)),
     UseItem => ("use", "Place block / use", Category::Gameplay, mouse(MouseButton::Right)),
+    AuxPlace => ("aux_place", "Place sideways (slabs, stairs)", Category::Gameplay, key(KeyCode::ShiftLeft)),
     PickBlock => ("pick_block", "Pick block (Creative)", Category::Gameplay, mouse(MouseButton::Middle)),
     HotbarPrev => ("hotbar_prev", "Previous slot", Category::Inventory, None),
     HotbarNext => ("hotbar_next", "Next slot", Category::Inventory, None),
@@ -450,6 +451,13 @@ actions! {
     ShaderEditor => ("shader_editor", "Shader editor (dev mode)", Category::Interface, key(KeyCode::F8)),
 }
 
+/// Controls that are meant to sit on the same key, so it isn't flagged as a clash:
+/// crouching is how you place slabs and stairs sideways.
+fn meant_to_share(a: &str, b: &str) -> bool {
+    let pair = [Action::Sneak.id(), Action::AuxPlace.id()];
+    pair.contains(&a) && pair.contains(&b)
+}
+
 impl Action {
     /// What each control starts bound to on a controller. The sticks are not here: the
     /// left one moves and the right one looks whatever is bound (see `gamepad.rs`).
@@ -459,6 +467,7 @@ impl Action {
             Action::Jump => Some(P::South),
             Action::Sneak => Some(P::East),
             Action::Sprint => Some(P::LeftStick),
+            Action::AuxPlace => Some(P::East),
             Action::ToggleFly => Some(P::Select),
             Action::Attack => Some(P::RightTrigger),
             Action::UseItem => Some(P::LeftTrigger),
@@ -763,7 +772,7 @@ impl Bindings {
     pub fn conflicts_with(&self, control: impl Control) -> Vec<String> {
         let id = control.control_id();
         let Some(chord) = self.get(id) else { return Vec::new() };
-        self.defs.iter().filter(|d| d.id != id && self.get(d.id.as_str()) == Some(chord)).map(|d| d.id.clone()).collect()
+        self.defs.iter().filter(|d| d.id != id && !meant_to_share(id, &d.id) && self.get(d.id.as_str()) == Some(chord)).map(|d| d.id.clone()).collect()
     }
 
     /// Every control that shares its chord with at least one other.
@@ -819,7 +828,7 @@ impl Bindings {
     pub fn pad_conflicts_with(&self, control: impl Control) -> Vec<String> {
         let id = control.control_id();
         let Some(button) = self.pad_get(id) else { return Vec::new() };
-        self.defs.iter().filter(|d| d.id != id && self.pad_get(d.id.as_str()) == Some(button)).map(|d| d.id.clone()).collect()
+        self.defs.iter().filter(|d| d.id != id && !meant_to_share(id, &d.id) && self.pad_get(d.id.as_str()) == Some(button)).map(|d| d.id.clone()).collect()
     }
 
     pub fn pad_conflicting(&self) -> HashSet<String> {

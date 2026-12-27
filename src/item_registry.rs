@@ -266,6 +266,10 @@ impl ItemRegistry {
             if let Some(l) = def.layered {
                 reg.of_block[block] = reg.of_block[l.block as usize];
             }
+            // Likewise every orientation of a slab, stair or big block.
+            if let Some(v) = &def.variant {
+                reg.of_block[block] = reg.of_block[v.of as usize];
+            }
         }
         for def in plain {
             assert!(!def.id.contains(char::is_whitespace), "item id {:?} must not contain spaces", def.id);
@@ -443,7 +447,12 @@ impl ItemRegistry {
     /// fresh for each break, compared against the drop's `chance`.
     /// Everything breaking `block` gives: a pile hands back each thing in it.
     pub fn drops_of(&self, blocks: &BlockRegistry, block: BlockId, roll: f32) -> Vec<ItemStack> {
-        let members = &blocks.def(block).members;
+        let def = blocks.def(block);
+        let mut members = def.members.clone();
+        // Two slabs in one cell give both back.
+        if let Some(v) = def.variant.as_ref().filter(|v| matches!(v.form, crate::shapes::Form::SlabPair(_))) {
+            members = v.boxes.iter().map(|b| b.of).collect();
+        }
         if members.is_empty() {
             return self.drop_of(blocks, block, roll).into_iter().collect();
         }
@@ -493,7 +502,7 @@ mod tests {
     fn every_block_with_an_item_gets_one_under_the_same_name() {
         let (blocks, items) = shipped();
         for (block, def) in blocks.defs.iter().enumerate().skip(1) {
-            if def.layered.is_some() {
+            if def.layered.is_some() || def.variant.as_ref().is_some_and(|v| v.of as usize != block) {
                 continue; // `pebble@water` shares the pebble's item; covered below
             }
             match items.of_block(block as BlockId) {

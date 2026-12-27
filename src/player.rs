@@ -19,6 +19,8 @@ use crate::save::GameMode;
 use crate::state::{AppState, DeathState, PauseState};
 use crate::world::{ChunkMap, Collider};
 
+/// How high a ledge the player walks up without jumping.
+const STEP_HEIGHT: f32 = 0.5 + 2.0 * EPS;
 pub const HALF_W: f32 = 0.3;
 pub const HEIGHT: f32 = 1.8;
 pub const EYE_HEIGHT: f32 = 1.62;
@@ -104,6 +106,37 @@ impl Player {
             && by < self.pos.y + HEIGHT
             && bz + 1.0 > self.pos.z - HALF_W
             && bz < self.pos.z + HALF_W
+    }
+
+    pub fn intersects_box(&self, min: Vec3, max: Vec3) -> bool {
+        max.x > self.pos.x - HALF_W
+            && min.x < self.pos.x + HALF_W
+            && max.y > self.pos.y
+            && min.y < self.pos.y + HEIGHT
+            && max.z > self.pos.z - HALF_W
+            && min.z < self.pos.z + HALF_W
+    }
+
+    /// Moves sideways, walking up anything no more than half a block high (slabs, stairs).
+    fn walk_axis(&mut self, map: &ChunkMap, tables: &Tables, axis: usize, delta: f32, grounded: bool) {
+        let (start, vel) = (self.pos, self.vel);
+        self.move_axis(map, tables, axis, delta);
+        if !grounded || (self.pos[axis] - start[axis] - delta).abs() < 1e-4 {
+            return;
+        }
+        let (stopped, stopped_vel, stopped_ground) = (self.pos, self.vel, self.on_ground);
+        // Again from a half block up, if there's headroom, then settle back down.
+        (self.pos, self.vel) = (start, vel);
+        self.move_axis(map, tables, 1, STEP_HEIGHT);
+        let headroom = self.pos.y - start.y >= STEP_HEIGHT - 1e-3;
+        self.move_axis(map, tables, axis, delta);
+        let gained = (self.pos[axis] - stopped[axis]) * delta.signum();
+        if headroom && gained > 1e-3 {
+            self.move_axis(map, tables, 1, -STEP_HEIGHT);
+            (self.vel, self.on_ground) = (vel, stopped_ground);
+        } else {
+            (self.pos, self.vel, self.on_ground) = (stopped, stopped_vel, stopped_ground);
+        }
     }
 
     /// Axis-separated AABB sweep: move, then clamp against overlapping voxels
@@ -244,8 +277,9 @@ impl Player {
 
         let was_on_ground = self.on_ground;
         self.on_ground = false;
-        self.move_axis(map, tables, 0, self.vel.x * dt);
-        self.move_axis(map, tables, 2, self.vel.z * dt);
+        let grounded = was_on_ground && !self.fly && self.vel.y <= 0.0;
+        self.walk_axis(map, tables, 0, self.vel.x * dt, grounded);
+        self.walk_axis(map, tables, 2, self.vel.z * dt, grounded);
         self.move_axis(map, tables, 1, self.vel.y * dt);
         self.track_fall(was_on_ground, in_water);
     }
@@ -603,6 +637,34 @@ mod tests {
             player.step(STEP, &keys, &map, &tables);
         }
         assert!((player.pos.y - 10.5).abs() < 0.01, "stood at {}", player.pos.y);
+    }
+
+    #[test]
+    fn half_blocks_are_walked_up_and_whole_ones_are_not() {
+        let c = crate::content::build_content(&crate::content::ContentPaths::vanilla());
+        for (ledge, climbs) in [("brick_slab", 0.5), ("brick_stairs#e", 0.5), ("bricks", 0.0)] {
+            let (mut map, _) = flat_world();
+            for z in 0..16 {
+                map.set_block(IVec3::new(11, 11, z), c.registry.id(ledge));
+            }
+            let mut keys = ButtonInput::<KeyCode>::default();
+            let mut player = Player { pos: Vec3::new(8.5, 11.0, 8.5), spawned: true, yaw: -std::f32::consts::FRAC_PI_2, ..Player::default() };
+            for _ in 0..30 {
+                player.step(STEP, &keys, &map, &c.tables);
+            }
+            keys.press(KeyCode::KeyW);
+            for _ in 0..600 {
+                player.step(STEP, &keys, &map, &c.tables);
+                if player.pos.x > 11.6 {
+                    break;
+                }
+            }
+            if climbs > 0.0 {
+                assert!(player.pos.x > 11.3 && player.pos.y > 11.0 + 0.4, "{ledge}: stopped at {:?}", player.pos);
+            } else {
+                assert!(player.pos.x < 10.75 && player.pos.y < 11.05, "{ledge}: got to {:?}", player.pos);
+            }
+        }
     }
 
     #[test]

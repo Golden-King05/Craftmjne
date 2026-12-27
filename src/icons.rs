@@ -96,6 +96,51 @@ pub fn bake_cube_icon(top: &[u8], side: &[u8], tile_size: usize) -> Vec<u8> {
     out
 }
 
+/// [`bake_cube_icon`] for a shape made of boxes (slabs, stairs): the same view, with the
+/// boxes painted back to front. Each pixel is mapped back onto a face, so there are no gaps.
+fn bake_box_icon(boxes: &[crate::shapes::Cuboid], top: &[u8], side: &[u8], tile_size: usize) -> Vec<u8> {
+    let s = tile_size as f32;
+    let n = tile_size * 2;
+    let mut out = vec![0u8; n * n * 4];
+    let mut order: Vec<_> = boxes.iter().collect();
+    order.sort_by_key(|b| (b.min[1], b.min[0] as u32 + b.min[2] as u32));
+    let sample = |tile: &[u8], u: f32, v: f32| -> [u8; 4] {
+        let at = |w: f32| ((w * s) as i32).clamp(0, tile_size as i32 - 1) as usize;
+        let i = (at(v) * tile_size + at(u)) * 4;
+        [tile[i], tile[i + 1], tile[i + 2], tile[i + 3]]
+    };
+    for b in order {
+        let lo = b.min.map(|v| v as f32 / 16.0);
+        let hi = b.max.map(|v| v as f32 / 16.0);
+        let within = |a: usize, v: f32| v >= lo[a] && v < hi[a];
+        for dy in 0..n {
+            for dx in 0..n {
+                let (px, py) = ((dx as f32 + 0.5) / s, (dy as f32 + 0.5) / s);
+                // Screen from block space: sx = 1 + x - z, sy = (x + z) / 2 + 1 - y.
+                let d = px - 1.0;
+                let sum = 2.0 * (py - (1.0 - hi[1]));
+                let (x, z) = ((sum + d) / 2.0, (sum - d) / 2.0);
+                let mut color = (within(0, x) && within(2, z)).then(|| shade(sample(top, x, z), SHADE_TOP));
+                if color.is_none() {
+                    let x = d + hi[2];
+                    let y = 1.0 - (py - (x + hi[2]) / 2.0);
+                    color = (within(0, x) && within(1, y)).then(|| shade(sample(side, x, 1.0 - y), SHADE_LEFT));
+                }
+                if color.is_none() {
+                    let z = hi[0] - d;
+                    let y = 1.0 - (py - (hi[0] + z) / 2.0);
+                    color = (within(2, z) && within(1, y)).then(|| shade(sample(side, 1.0 - z, 1.0 - y), SHADE_RIGHT));
+                }
+                if let Some(c) = color.filter(|c| c[3] > 0) {
+                    let i = (dy * n + dx) * 4;
+                    out[i..i + 4].copy_from_slice(&c);
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Copies one `tile_size x tile_size` tile out of the main atlas's pixel
 /// buffer (row stride `atlas_px`) into its own contiguous RGBA buffer.
 fn extract_tile(atlas_pixels: &[u8], atlas_px: usize, tile_size: usize, tile: u16) -> Vec<u8> {
@@ -144,7 +189,9 @@ pub fn build_icon_atlas(registry: &BlockRegistry, atlas: &AtlasData) -> IconAtla
 
     let mut next = 0u16;
     for (id, def) in registry.defs.iter().enumerate().skip(1) {
-        if def.item_model != ItemModel::Default || def.layered.is_some() {
+        // Orientations and pairs have no item of their own to draw an icon for.
+        let derived = def.variant.as_ref().is_some_and(|v| v.of as usize != id) || !def.members.is_empty();
+        if def.item_model != ItemModel::Default || def.layered.is_some() || derived {
             continue;
         }
         let top_name = def.texture_name(2);
@@ -161,7 +208,11 @@ pub fn build_icon_atlas(registry: &BlockRegistry, atlas: &AtlasData) -> IconAtla
 
         let top = extract_tile(&atlas.pixels, atlas_px, atlas.tile_size, top_tile);
         let side = extract_tile(&atlas.pixels, atlas_px, atlas.tile_size, side_tile);
-        let icon = bake_cube_icon(&top, &side, atlas.tile_size);
+        let shaped = def.variant.as_ref().filter(|v| !v.boxes.is_empty());
+        let icon = match shaped {
+            Some(v) => bake_box_icon(&v.boxes, &top, &side, atlas.tile_size),
+            None => bake_cube_icon(&top, &side, atlas.tile_size),
+        };
         let x0 = (next as usize % ATLAS_TILES) * icon_size;
         let y0 = (next as usize / ATLAS_TILES) * icon_size;
         for y in 0..icon_size {

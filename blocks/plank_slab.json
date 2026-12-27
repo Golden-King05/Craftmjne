@@ -1,0 +1,12 @@
+{
+  "id": "plank_slab",
+  "name": "Plank Slab",
+  "shape": "slab",
+  "textures": {
+    "all": "planks"
+  },
+  "hardness": 1.125,
+  "tool": "axe",
+  "requires_tool": true,
+  "sound": "wood"
+}

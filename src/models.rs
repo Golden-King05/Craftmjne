@@ -43,6 +43,7 @@ use serde::Deserialize;
 use crate::blocks::{BlockId, BlockRegistry};
 use crate::overlay::KindDir;
 use crate::packs::file_in;
+use crate::shapes::{self, Form, Variant};
 
 /// Boxes beyond this are ignored (a model is a handful of boxes, not a mesh).
 pub const MAX_BOXES: usize = 64;
@@ -100,10 +101,18 @@ pub struct RawModel {
     pub boxes: Vec<RawBox>,
     /// `"collision": "model"` was set.
     pub collision_model: bool,
+    /// The boxes together fill the cell (two slabs), though no single one does.
+    pub whole: bool,
 }
 
 /// Reads one model file's text. `kd` qualifies texture names the way its block files would.
 pub fn parse_model(text: &str, kd: &KindDir) -> Result<RawModel, String> {
+    parse_model_sized(text, kd, [1, 1])
+}
+
+/// A model for a block `size` (across, up) cells big: its boxes may run that far.
+fn parse_model_sized(text: &str, kd: &KindDir, size: [u8; 2]) -> Result<RawModel, String> {
+    let limit = [16.0 * size[0] as f32, 16.0 * size[1] as f32, 16.0];
     let file: ModelFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
     if file.boxes.is_empty() {
         return Err("it has no boxes".to_string());
@@ -123,7 +132,7 @@ pub fn parse_model(text: &str, kd: &KindDir) -> Result<RawModel, String> {
             if lo > hi {
                 return Err(format!("box {i}: \"from\" is past \"to\" on the {} axis", ["x", "y", "z"][a]));
             }
-            if lo < 0.0 || hi > 16.0 {
+            if lo < 0.0 || hi > limit[a] {
                 return Err(format!("box {i} sticks out of the block (0 to 16 on every axis)"));
             }
         }
@@ -132,7 +141,7 @@ pub fn parse_model(text: &str, kd: &KindDir) -> Result<RawModel, String> {
         let names = std::array::from_fn(|f| b.textures.for_face(f).map(|n| kd.qualify_ref(n, |l| &l.textures)));
         boxes.push(RawBox { min, max, names });
     }
-    Ok(RawModel { boxes, collision_model })
+    Ok(RawModel { boxes, collision_model, whole: false })
 }
 
 /// Every model found for the registry's blocks.
@@ -178,7 +187,48 @@ fn pile_model(members: &[BlockId], known: &HashMap<BlockId, RawModel>) -> Option
             Some(RawBox { min: from.map(|v| v as f32 / 16.0), max: to.map(|v| v as f32 / 16.0), names })
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(RawModel { boxes, collision_model: false })
+    Some(RawModel { boxes, collision_model: false, whole: false })
+}
+
+/// A derived orientation's picture: each of its boxes in its block's textures.
+fn shape_model(registry: &BlockRegistry, variant: &Variant) -> RawModel {
+    let boxes = variant
+        .boxes
+        .iter()
+        .map(|b| RawBox {
+            min: b.min.map(|v| v as f32 / 16.0),
+            max: b.max.map(|v| v as f32 / 16.0),
+            names: std::array::from_fn(|f| Some(registry.def(b.of).texture_name(f))),
+        })
+        .collect();
+    RawModel { boxes, collision_model: false, whole: matches!(variant.form, Form::SlabPair(_)) }
+}
+
+/// The cell `index` of a big block's model, turned so the model's front (south) faces `front`.
+fn part_model(whole: &RawModel, size: [u8; 2], front: u8, index: u8) -> RawModel {
+    let corner = [(index % size[0]) as f32, (index / size[0]) as f32, 0.0];
+    let turns = (front + 4 - shapes::SOUTH) % 4;
+    let boxes = whole
+        .boxes
+        .iter()
+        .filter_map(|b| {
+            let mut min: [f32; 3] = std::array::from_fn(|a| (b.min[a] - corner[a]).clamp(0.0, 1.0));
+            let mut max: [f32; 3] = std::array::from_fn(|a| (b.max[a] - corner[a]).clamp(0.0, 1.0));
+            if (0..3).any(|a| max[a] <= min[a]) {
+                return None;
+            }
+            let mut names = b.names.clone();
+            for _ in 0..turns {
+                // A quarter turn clockwise from above: (x, z) -> (1 - z, x).
+                (min, max) = ([1.0 - max[2], min[1], min[0]], [1.0 - min[2], max[1], max[0]]);
+                // East's picture moves to the south, south's to the west, and so on.
+                let [e, w, t, bot, s, n] = names;
+                names = [n, s, t, bot, e, w];
+            }
+            Some(RawBox { min, max, names })
+        })
+        .collect();
+    RawModel { boxes, collision_model: false, whole: false }
 }
 
 /// Finds the model for every block in `dirs` (lowest priority first).
@@ -194,6 +244,30 @@ pub fn load_block_models(registry: &BlockRegistry, dirs: &[KindDir]) -> LoadedMo
             continue; // `pebble@water` is drawn as its pebble
         }
         let id = i as BlockId;
+        match def.variant.as_ref().map(|v| (v, v.form)) {
+            Some((variant, Form::Part { front, index })) => {
+                // A big block's parts are cut from one model of the whole of it.
+                let size = def.size.unwrap_or([1, 1]);
+                let name = format!("{}.multi", registry.def(variant.of).id);
+                let whole = dirs.iter().rev().find_map(|kd| {
+                    let path = file_in(kd, &name, "json")?;
+                    let read = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| parse_model_sized(&t, kd, size));
+                    read.map_err(|why| out.notes.push(format!("{}: {why} (the model is ignored)", path.display()))).ok()
+                });
+                if let Some(whole) = whole {
+                    out.visual.insert(id, part_model(&whole, size, front, index));
+                }
+                continue;
+            }
+            Some((variant, _)) => {
+                // Slabs and stairs are their boxes, to look at and to walk into.
+                let model = shape_model(registry, variant);
+                out.visual.insert(id, model.clone());
+                out.collision.insert(id, model);
+                continue;
+            }
+            None => {}
+        }
         if !def.members.is_empty() {
             if let Some(model) = pile_model(&def.members, &out.visual) {
                 out.visual.insert(id, model);
@@ -246,7 +320,8 @@ pub fn compile_model(raw: &RawModel, atlas: &HashMap<String, u16>) -> CompiledMo
         .iter()
         .map(|b| CompiledBox { min: b.min, max: b.max, tiles: std::array::from_fn(|f| b.names[f].as_ref().and_then(|n| atlas.get(n).copied())) })
         .collect();
-    let fills_cell = boxes.iter().any(|b| b.min == [0.0; 3] && b.max == [1.0; 3] && b.tiles.iter().all(Option::is_some));
+    let fills_cell = (raw.whole && boxes.iter().all(|b| b.tiles.iter().all(Option::is_some)))
+        || boxes.iter().any(|b| b.min == [0.0; 3] && b.max == [1.0; 3] && b.tiles.iter().all(Option::is_some));
     CompiledModel { boxes, fills_cell }
 }
 
@@ -429,7 +504,7 @@ mod tests {
         // Without the mod, a player's pack alone can never change collision, even asking for it.
         put(&user, "dirt.json", &collides("model"));
         let loaded = load_block_models(&reg, &[KindDir::core(tmp("e2")), KindDir::pack(&user)]);
-        assert!(loaded.visual.contains_key(&dirt) && loaded.collision.is_empty(), "a player's pack is only a picture");
+        assert!(loaded.visual.contains_key(&dirt) && !loaded.collision.contains_key(&dirt), "a player's pack is only a picture");
         for d in [modd, user] {
             let _ = std::fs::remove_dir_all(d);
         }
@@ -443,7 +518,7 @@ mod tests {
         let kd = |ns: &str, dir: &Path| KindDir { ns: ns.into(), dir: dir.to_path_buf(), locals: Default::default(), extends: true };
         let reg = registry();
         let dirs = vec![KindDir::core(tmp("e")), kd("a", &a), kd("b", &b)];
-        assert!(load_block_models(&reg, &dirs).collision.is_empty(), "the later mod says plain collision");
+        assert!(!load_block_models(&reg, &dirs).collision.contains_key(&reg.id("dirt")), "the later mod says plain collision");
         let dirs = vec![KindDir::core(tmp("e")), kd("b", &b), kd("a", &a)];
         assert!(load_block_models(&reg, &dirs).collision.contains_key(&reg.id("dirt")), "and the other way round the override stands");
         for d in [a, b] {

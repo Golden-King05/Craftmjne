@@ -3,6 +3,7 @@
 //! app; see README for the framework guide.
 
 pub mod atlas;
+pub mod bench_ui;
 pub mod biome;
 pub mod block_models;
 pub mod blocks;
@@ -11,6 +12,7 @@ pub mod cjk;
 pub mod conjuncts;
 pub mod mongolian;
 pub mod scripts;
+pub mod shapes;
 pub mod syllabics;
 pub mod commands;
 pub mod config;

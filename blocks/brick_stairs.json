@@ -1,0 +1,11 @@
+{
+  "id": "brick_stairs",
+  "name": "Brick Stairs",
+  "shape": "stairs",
+  "textures": {
+    "all": "bricks"
+  },
+  "hardness": 2.0,
+  "tool": "pickaxe",
+  "requires_tool": true
+}

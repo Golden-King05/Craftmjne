@@ -610,6 +610,63 @@ pub fn default_painters() -> Painters {
         }
     });
 
+    // Stone tools: a wooden haft corner to corner, a fibre binding, and a head of stone.
+    for (name, head) in [
+        ("stone_pickaxe", &[(5, 1, 6, 2), (10, 2, 3, 2), (12, 4, 2, 3), (13, 7, 2, 3), (3, 2, 2, 2)][..]),
+        ("stone_axe", &[(7, 1, 5, 3), (5, 2, 3, 6), (8, 4, 3, 3)][..]),
+        ("stone_shovel", &[(10, 1, 4, 2), (9, 3, 6, 3), (10, 6, 4, 1)][..]),
+        ("stone_hoe", &[(6, 2, 7, 2), (5, 3, 2, 4)][..]),
+        ("stone_dagger", &[(11, 2, 3, 2), (10, 3, 3, 3), (8, 5, 4, 2), (7, 6, 3, 3)][..]),
+        ("stone_longsword", &[(12, 1, 3, 2), (11, 2, 3, 3), (9, 4, 3, 3), (7, 6, 3, 3), (6, 8, 3, 2)][..]),
+        ("stone_greatsword", &[(11, 0, 5, 3), (10, 2, 5, 3), (8, 4, 5, 3), (6, 6, 5, 3), (4, 8, 5, 3)][..]),
+    ] {
+        p.register(name, move |t, rng| {
+            // Swords have a short grip; the rest a long haft.
+            let grip = if name.ends_with("sword") || name.ends_with("dagger") { 6 } else { 11 };
+            for i in 1..=grip {
+                let j = (rng() - 0.5) * 18.0;
+                t.px(i, 15 - i, [128.0 + j, 90.0 + j, 50.0 + j]);
+                t.px(i + 1, 15 - i, [96.0 + j, 66.0 + j, 36.0 + j]);
+            }
+            if grip == 6 {
+                for i in 0..5 {
+                    t.px(3 + i, 7 + i, [150.0, 138.0, 90.0]); // crossguard of bound fibre
+                }
+            }
+            for &(x, y, w, h) in head {
+                for dy in 0..h {
+                    for dx in 0..w {
+                        let lit = if dy == 0 || dx == 0 { 24.0 } else { 0.0 };
+                        let v = 128.0 + lit + (rng() - 0.5) * 22.0;
+                        t.px(x + dx, y + dy, [v, v, v + 4.0]);
+                    }
+                }
+            }
+            if grip == 11 {
+                for i in 0..3 {
+                    t.px(9 + i, 4 + i, [168.0, 158.0, 100.0]); // the binding
+                }
+            }
+        });
+    }
+
+    // The inside of a kiln's mouth, and the kiln as its icon shows it.
+    p.register("soot", |t, rng| t.noisy_fill(rng, [34.0, 28.0, 26.0], 8.0));
+    p.register("kiln_front", |t, rng| {
+        t.noisy_fill(rng, [150.0, 78.0, 62.0], 16.0);
+        for y in 0..16_i32 {
+            for x in 0..16_i32 {
+                if y % 4 == 3 || (x + 4 * ((y / 4) % 2)) % 8 == 7 {
+                    t.px(x, y, [186.0, 168.0, 150.0]);
+                }
+                let arch = (x - 8).abs() <= 4 && y >= 7 && y <= 13 && !(y == 7 && (x - 8).abs() == 4);
+                if arch {
+                    t.px(x, y, [34.0, 28.0, 26.0]);
+                }
+            }
+        }
+    });
+
     // One loose board, lying corner to corner.
     p.register("plank", |t, rng| {
         for i in 1..13 {
@@ -1121,7 +1178,7 @@ mod tests {
         let a = build_atlas(&default_painters());
         let b = build_atlas(&default_painters());
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.indices.len(), 59 + DESTROY_STAGES);
+        assert_eq!(a.indices.len(), 68 + DESTROY_STAGES);
         // No custom textures are supplied in this test run, so the atlas
         // stays at the base procedural resolution.
         assert_eq!(a.tile_size, BASE_TILE_SIZE);

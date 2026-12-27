@@ -103,7 +103,6 @@ fn reload_app(temp: &TempSaves) -> App {
 fn add_gameplay(app: &mut App) {
     app.init_asset::<bevy::pbr::StandardMaterial>();
     app.add_plugins((WorldPlugin, LightPlugin, ItemsPlugin, craftmjne::entities::EntitiesPlugin, craftmjne::block_models::BlockModelsPlugin, craftmjne::states::StatesPlugin, craftmjne::curing::CuringPlugin));
-    app.init_resource::<craftmjne::crafting::NearbyStations>();
     app.init_resource::<ButtonInput<KeyCode>>();
     app.init_resource::<craftmjne::chat::ChatState>();
     app.init_resource::<craftmjne::inventory::InventoryState>();

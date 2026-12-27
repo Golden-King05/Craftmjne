@@ -13,6 +13,7 @@
 use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 
+use crate::shapes::{self, Form};
 use crate::atlas::{destroy_stage_name, DESTROY_STAGES};
 use crate::blocks::{PILE_SIZE, 
     BlockId, BlockRegistry, BlockTables, ItemStack, Rotation, Shape, AIR, AXIS_X, AXIS_Y, AXIS_Z,
@@ -350,9 +351,82 @@ fn break_partner(
     broken: BlockId,
     events: &mut EventWriter<BlockSetEvent>,
 ) {
-    if let Some((partner, _)) = partner_of(map, registry, pos, broken) {
-        if let Some(prev) = map.set_block(partner, AIR) {
-            events.write(BlockSetEvent { pos: partner, id: AIR, prev });
+    let mut others: Vec<IVec3> = partner_of(map, registry, pos, broken).map(|(cell, _)| cell).into_iter().collect();
+    others.extend(other_parts(map, registry, pos, broken));
+    for cell in others {
+        if let Some(prev) = map.set_block(cell, AIR) {
+            events.write(BlockSetEvent { pos: cell, id: AIR, prev });
+        }
+    }
+}
+
+/// The cells and blocks of every part of a big block whose part 0 is at `origin`, facing `front`.
+fn parts_of(registry: &BlockRegistry, base: BlockId, front: u8, origin: IVec3) -> Option<Vec<(IVec3, BlockId)>> {
+    let def = registry.def(base);
+    let size = def.size?;
+    (0..size[0] * size[1])
+        .map(|index| {
+            let id = registry.by_name(&shapes::name(&def.id, Form::Part { front, index })).ok()?;
+            Some((origin + shapes::part_offset(size, front, index), id))
+        })
+        .collect()
+}
+
+/// The rest of the big block that `broken` at `pos` was part of, where it still stands.
+fn other_parts(map: &ChunkMap, registry: &BlockRegistry, pos: IVec3, broken: BlockId) -> Vec<IVec3> {
+    let Some((base, Form::Part { front, index })) = registry.def(broken).variant.as_ref().map(|v| (v.of, v.form)) else {
+        return Vec::new();
+    };
+    let Some(size) = registry.def(base).size else { return Vec::new() };
+    let origin = pos - shapes::part_offset(size, front, index);
+    let parts = parts_of(registry, base, front, origin).unwrap_or_default();
+    parts.into_iter().filter(|&(cell, id)| cell != pos && map.get_block(cell) == id).map(|(cell, _)| cell).collect()
+}
+
+/// Whether something standing in these cells would run into the player or an entity.
+fn in_the_way(player: &Player, registry: &BlockRegistry, cell: IVec3, id: BlockId) -> bool {
+    let def = registry.def(id);
+    if !def.solid {
+        return false;
+    }
+    let boxes = def.variant.as_ref().map(|v| v.boxes.as_slice()).unwrap_or_default();
+    if boxes.is_empty() {
+        return player.intersects_block(cell) || player.solids.iter().any(|b| b.overlaps_cell(cell));
+    }
+    boxes.iter().any(|b| {
+        let at = |p: [u8; 3]| cell.as_vec3() + Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32) / 16.0;
+        player.intersects_box(at(b.min), at(b.max))
+    })
+}
+
+/// Where the look ray meets the face it hit (of a block's shape, if it has one).
+fn aim_point(player: &Player, hit: &RayHit, boxes: Option<&[crate::models::CollisionBox]>) -> Vec3 {
+    let (eye, look) = (player.eye(), player.look_dir());
+    if let Some((t, _)) = boxes.and_then(|b| ray_boxes(eye, look, hit.pos, b)) {
+        return eye + look * t;
+    }
+    let n = hit.normal.as_vec3();
+    let plane = hit.pos.as_vec3() + n.max(Vec3::ZERO);
+    let facing = look.dot(n);
+    if facing.abs() < 1e-6 {
+        return plane;
+    }
+    eye + look * ((plane - eye).dot(n) / facing)
+}
+
+/// Stairs turn to meet the stairs beside them, and straighten when those go.
+fn bend_stairs(
+    mut events: ParamSet<(EventReader<BlockSetEvent>, EventWriter<BlockSetEvent>)>,
+    mut map: ResMut<ChunkMap>,
+    registry: Res<BlockRegistry>,
+) {
+    let changed: Vec<IVec3> = events.p0().read().map(|e| e.pos).collect();
+    for pos in changed {
+        for cell in [pos, pos + IVec3::X, pos - IVec3::X, pos + IVec3::Z, pos - IVec3::Z] {
+            let Some(id) = shapes::bend_at(&registry, |p| map.get_block(p), cell) else { continue };
+            if let Some(prev) = map.set_block(cell, id) {
+                events.p1().write(BlockSetEvent { pos: cell, id, prev });
+            }
         }
     }
 }
@@ -650,14 +724,54 @@ fn interact(
     // Place (right click / hold).
     // Right-clicking a crafting station opens it instead (`open_station`);
     // hold shift to place a block against one.
-    let on_station = content.book.is_station(aimed) && !shift;
+    let on_station = content.book.is_station(registry.family(aimed)) && !shift;
     if act.pressed(Action::UseItem) && timers.place_t <= 0.0 && !on_station {
         let place_pos = hit.pos + hit.normal;
         // An empty hand, or an item that isn't a block (a stick), places
         // nothing.
         let held = hotbar.slots[hotbar.selected];
         let block = (!held.is_empty()).then(|| content.items.block_of(held.id)).flatten();
-        if let Some(id) = block.filter(|_| place_pos.y >= 0 && place_pos.y < WORLD_HEIGHT) {
+        // Slabs and stairs choose their own orientation (and may fill the cell aimed at).
+        let shaped = block.filter(|&b| matches!(registry.def(b).shape, Shape::Slab | Shape::Stairs));
+        let big = block.filter(|&b| registry.def(b).size.is_some());
+        if let Some(held) = shaped {
+            let boxes = content.tables.as_ref().and_then(|t| t.0.collision_boxes.get(aimed as usize)).and_then(|b| b.as_ref());
+            let aim = shapes::Aim {
+                pos: hit.pos,
+                normal: hit.normal,
+                point: aim_point(player, hit, boxes.map(|b| b.as_slice())),
+                look: player.look_dir(),
+                aux: act.pressed(Action::AuxPlace),
+            };
+            if let Some((cell, id)) = shapes::placement(registry, |p| map.get_block(p), held, aim) {
+                if cell.y >= 0 && cell.y < WORLD_HEIGHT && !in_the_way(player, registry, cell, id) {
+                    if let Some(prev) = map.set_block(cell, id) {
+                        block_events.write(BlockSetEvent { pos: cell, id, prev });
+                        placed_one(&mut content, &mut hotbar, *mode, id, cell);
+                    }
+                }
+            }
+        } else if let Some(base) = big {
+            let front = shapes::opposite(shapes::facing_of(player.look_dir()));
+            if let Some(parts) = parts_of(registry, base, front, place_pos) {
+                let room = parts.iter().all(|&(cell, id)| {
+                    let there = map.get_block(cell);
+                    cell.y >= 0 && cell.y < WORLD_HEIGHT && (there == AIR || registry.def(there).replaceable) && !in_the_way(player, registry, cell, id)
+                });
+                if room {
+                    let mut any = false;
+                    for (cell, id) in parts {
+                        if let Some(prev) = map.set_block(cell, id) {
+                            block_events.write(BlockSetEvent { pos: cell, id, prev });
+                            any = true;
+                        }
+                    }
+                    if any {
+                        placed_one(&mut content, &mut hotbar, *mode, base, place_pos);
+                    }
+                }
+            }
+        } else if let Some(id) = block.filter(|_| place_pos.y >= 0 && place_pos.y < WORLD_HEIGHT) {
             let existing = map.get_block(place_pos);
             let replaceable = existing == AIR || registry.def(existing).replaceable;
             // A waterloggable block set down in a fluid takes the fluid in
@@ -669,7 +783,7 @@ fn interact(
                 && (player.intersects_block(place_pos) || player.solids.iter().any(|b| b.overlaps_cell(place_pos)));
             // Something that lies on the ground needs ground under it.
             let unsupported = matches!(registry.def(id).shape, Shape::Floor | Shape::Plant)
-                && !registry.def(map.get_block(place_pos - IVec3::Y)).solid;
+                && !registry.holds_up(map.get_block(place_pos - IVec3::Y));
             // A block two cells tall needs the cell above free too.
             let upper = registry.upper_half(id);
             let upper_pos = place_pos + IVec3::Y;
@@ -699,20 +813,7 @@ fn interact(
                         map.set_axis_raw(place_pos, axis_from_normal(hit.normal));
                     }
                     block_events.write(BlockSetEvent { pos: place_pos, id, prev });
-                    let ev = crate::sound::resolve_event(&content.sound_set, &registry.def(id).sound, "place");
-                    content.sounds.write(crate::sound::SoundEvent::at(&ev, place_pos.as_vec3() + Vec3::splat(0.5)));
-                    // Survival consumes from the stack (clearing the slot
-                    // once it's empty); Creative's stacks never deplete -
-                    // its "free items" already come from being able to
-                    // refill a slot from the block list at will.
-                    if *mode == GameMode::Survival {
-                        let selected = hotbar.selected;
-                        let stack = &mut hotbar.slots[selected];
-                        stack.count -= 1;
-                        if stack.count == 0 {
-                            *stack = ItemStack::EMPTY;
-                        }
-                    }
+                    placed_one(&mut content, &mut hotbar, *mode, id, place_pos);
                 }
             }
         }
@@ -732,6 +833,21 @@ fn interact(
                 let sel = hotbar.selected;
                 hotbar.slots[sel] = content.items.stack(id, content.items.max_stack(id));
             }
+        }
+    }
+}
+
+/// The sound of a block going down, and (in Survival) one fewer in hand. Creative's stacks
+/// never run out: its free items already come from refilling a slot at will.
+fn placed_one(content: &mut Content, hotbar: &mut Hotbar, mode: GameMode, id: BlockId, at: IVec3) {
+    let ev = crate::sound::resolve_event(&content.sound_set, &content.blocks.def(id).sound, "place");
+    content.sounds.write(crate::sound::SoundEvent::at(&ev, at.as_vec3() + Vec3::splat(0.5)));
+    if mode == GameMode::Survival {
+        let selected = hotbar.selected;
+        let stack = &mut hotbar.slots[selected];
+        stack.count -= 1;
+        if stack.count == 0 {
+            *stack = ItemStack::EMPTY;
         }
     }
 }
@@ -823,7 +939,7 @@ pub fn unsupported_floor(map: &ChunkMap, blocks: &BlockRegistry, pos: IVec3) -> 
     // else on solid ground.
     let held = match blocks.lower_half(id) {
         Some(lower) => below == lower,
-        None => blocks.def(below).solid,
+        None => blocks.holds_up(below),
     };
     (!held).then_some(id)
 }
@@ -858,6 +974,7 @@ fn open_station(
     book: Res<RecipeBook>,
     death: Res<DeathState>,
     mut inv: ResMut<InventoryState>,
+    registry: Res<BlockRegistry>,
     mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
 ) {
     let shift = act.pressed(Action::Sneak);
@@ -865,7 +982,8 @@ fn open_station(
         return;
     }
     let Some(hit) = &target.0 else { return };
-    if !book.is_station(map.get_block(hit.pos)) {
+    let station = registry.family(map.get_block(hit.pos));
+    if !book.is_station(station) {
         return;
     }
     let Ok(mut window) = windows.single_mut() else { return };
@@ -873,6 +991,7 @@ fn open_station(
         return; // another overlay has the cursor
     }
     open_inventory(&mut inv, &mut window);
+    inv.bench = Some(station);
 }
 
 /// The crack overlay on the block being mined: one cube entity, moved to
@@ -964,6 +1083,7 @@ impl Plugin for InteractPlugin {
                     interact.run_if(crate::shader_editor::editor_closed),
                     projectile_impacts,
                     pop_unsupported,
+                    bend_stairs,
                     swap_hands,
                     open_station.run_if(crate::shader_editor::editor_closed),
                     sync_crack_overlay,
@@ -1155,6 +1275,42 @@ mod tests {
             crate::world::Chunk { blocks: Some(vec![0; crate::config::CS * crate::config::CS * crate::config::H]), ..Default::default() },
         );
         (map, reg)
+    }
+
+    #[test]
+    fn a_big_block_stands_and_falls_as_one_and_gives_one_back() {
+        let (mut map, reg) = dummy_world();
+        let items = ItemRegistry::with_defaults(&reg);
+        for (name, cells) in [("crafting_bench", 2), ("kiln", 4)] {
+            let parts = parts_of(&reg, reg.id(name), shapes::SOUTH, IVec3::new(4, 10, 4)).unwrap();
+            assert_eq!(parts.len(), cells);
+            for &(cell, id) in &parts {
+                map.set_block(cell, id);
+                assert_eq!(reg.family(id), reg.id(name));
+            }
+            // Whichever part is mined, it finds all the others, and drops the one item.
+            for &(cell, id) in &parts {
+                let others = other_parts(&map, &reg, cell, id);
+                assert_eq!(others.len(), cells - 1, "{name} from {cell}");
+                assert_eq!(items.drops_of(&reg, id, 0.0), vec![ItemStack::new(items.id(name), 1)]);
+            }
+            for &(cell, _) in &parts {
+                map.set_block(cell, AIR);
+            }
+        }
+    }
+
+    #[test]
+    fn two_slabs_in_a_cell_give_both_back_and_only_a_full_top_holds_things_up() {
+        let (_, reg) = dummy_world();
+        let items = ItemRegistry::with_defaults(&reg);
+        let both = shapes::pair(&reg, reg.id("brick_slab"), shapes::Side::Bottom, reg.id("plank_slab")).unwrap();
+        let got = items.drops_of(&reg, both, 0.0);
+        assert_eq!(got, vec![ItemStack::new(items.id("brick_slab"), 1), ItemStack::new(items.id("plank_slab"), 1)]);
+        let turned = items.drops_of(&reg, reg.id("brick_slab#top"), 0.0);
+        assert_eq!(turned, vec![ItemStack::new(items.id("brick_slab"), 1)]);
+        assert!(reg.holds_up(both) && reg.holds_up(reg.id("brick_slab#top")) && reg.holds_up(reg.id("brick_stairs#e_top")));
+        assert!(!reg.holds_up(reg.id("brick_slab")) && !reg.holds_up(reg.id("brick_slab#n")));
     }
 
     #[test]

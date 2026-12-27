@@ -1,0 +1,11 @@
+{
+  "id": "brick_slab",
+  "name": "Brick Slab",
+  "shape": "slab",
+  "textures": {
+    "all": "bricks"
+  },
+  "hardness": 2.0,
+  "tool": "pickaxe",
+  "requires_tool": true
+}

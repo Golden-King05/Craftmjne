@@ -475,6 +475,17 @@ etc.) instead of inventing a new approach:
   the mesher need nothing new, `Curing` keeps one count per place, and `drops_of` returns
   every brick. Code that walks all blocks may need to skip `!def.members.is_empty()`.
 
+- **Shapes (slabs, stairs, bench, kiln).** `shapes.rs` owns geometry and placement;
+  `BlockRegistry::add_shape_variants` derives a block per orientation (`brick_slab#top`,
+  `kiln#s2`, pairs `a+b#bottom`), so saves, mesher and collision need nothing new.
+  `BlockDef::variant` says what it is a form of; code walking all blocks usually wants to
+  skip `variant.of != id` (icons, shader editor). `holds_up` replaces `solid` for "can
+  something stand on this". Big blocks (`size`) are drawn from one `<id>.multi.json` cut
+  into cells and turned; their base block is only the item (and old single benches).
+  Stair corners are recomputed on `BlockSetEvent` (`interact::bend_stairs`). Stations are
+  matched through `RecipeBook::station_at`, so every bench part opens the bench screen.
+  Not done: dropped items and thrown things still treat a slab's cell as a full cube.
+
 ## Environment gotchas (this remote session, not Bevy)
 
 - **Local disk can silently reset between conversation turns** — the git

@@ -504,6 +504,11 @@ pub enum Shape {
     /// player model (`block_models.rs`). It defaults to see-through, so the
     /// neighbouring blocks' faces next to it still draw.
     Model,
+    /// Half a block. It can lie low or high, stand against a side, or share its cell with
+    /// another slab (`shapes.rs`). Defaults to see-through.
+    Slab,
+    /// Stairs, as in Minecraft, which can also stand on their side (`shapes.rs`).
+    Stairs,
 }
 
 /// How much light a block emits, and what color. Blocks that aren't light
@@ -917,6 +922,11 @@ pub struct BlockDef {
     pub throwable: bool,
     /// How it throws (`throw_energy`, `throw_drag`, `throw_cooldown`, `throw_damage`).
     pub throw: ThrowSpec,
+    /// A block bigger than one cell: `[across, up]`. Every part is a derived block
+    /// (`shapes.rs`), drawn by `models/blocks/<id>.multi.json` if there is one.
+    pub size: Option<[u8; 2]>,
+    /// For slabs, stairs and parts of big blocks: which block this is a form of, and how.
+    pub variant: Option<crate::shapes::Variant>,
     /// A block that stands two cells tall: the name of the block placed in
     /// the cell above this one. Placing needs both cells free; breaking
     /// either takes the other with it (and only one drop). See
@@ -957,7 +967,8 @@ pub struct BlockDef {
 impl BlockDef {
     /// The name to show: the active language's `block.<id>`, or the English one from the file.
     pub fn display(&self) -> String {
-        crate::lang::name_of("block", &self.id, &self.name)
+        // An orientation (`brick_slab#top`) is called what its block is.
+        crate::lang::name_of("block", self.id.split(['#', '+']).next().unwrap_or(&self.id), &self.name)
     }
 
     /// The texture name this block's `face` (0..6, see the face-order doc
@@ -972,6 +983,12 @@ impl BlockDef {
             Some(suffix) => format!("{}_{suffix}", self.id),
             None => self.id.clone(),
         }
+    }
+
+    /// This block's textures with every name spelled out, for a derived form whose own id
+    /// would otherwise change what a naming scheme looks for.
+    fn face_textures(&self) -> FaceTextures {
+        FaceTextures::tbs(&self.texture_name(2), &self.texture_name(3), &self.texture_name(0))
     }
 
     /// This face's overlay texture name, if `overlay` set one - always an
@@ -1030,6 +1047,8 @@ impl Default for BlockDef {
             throwable: false,
             throw: ThrowSpec::DEFAULT,
             upper: None,
+            size: None,
+            variant: None,
             height: 1.0,
             waterloggable: false,
             states: Vec::new(),
@@ -1150,6 +1169,7 @@ pub(crate) struct BlockFile {
     throw: ThrowFile,
     upper: Option<String>,
     height: Option<f32>,
+    size: Option<[u8; 2]>,
 }
 
 fn default_true() -> bool {
@@ -1198,7 +1218,7 @@ impl BlockFile {
             id: self.id.clone(),
             name: self.name.unwrap_or_else(|| title_case(&self.id)),
             solid: self.solid.unwrap_or(solid),
-            transparency: self.transparent.unwrap_or(if floor || self.shape == Shape::Model {
+            transparency: self.transparent.unwrap_or(if floor || self.size.is_some() || matches!(self.shape, Shape::Model | Shape::Slab | Shape::Stairs) {
                 Transparency::Partial
             } else {
                 Transparency::No
@@ -1244,6 +1264,8 @@ impl BlockFile {
             throwable: self.throwable,
             throw: self.throw.spec(),
             upper: self.upper,
+            size: self.size.map(|s| s.map(|v| v.clamp(1, 4))),
+            variant: None,
             height: self.height.filter(|h| h.is_finite()).unwrap_or(1.0).clamp(0.05, 1.0),
             waterloggable,
             states,
@@ -1614,6 +1636,7 @@ impl BlockRegistry {
             }
         }
         self.add_pile_variants();
+        self.add_shape_variants();
         self.finalize_states();
     }
 
@@ -1652,6 +1675,79 @@ impl BlockRegistry {
                 }
             }
         }
+    }
+
+    /// Every orientation of each slab, stair and big block, and every pair of slabs.
+    fn add_shape_variants(&mut self) {
+        use crate::shapes::{self, Form, Side, Variant};
+        let bases: Vec<BlockId> = (1..self.defs.len() as BlockId)
+            .filter(|&id| {
+                let d = &self.defs[id as usize];
+                d.variant.is_none() && (matches!(d.shape, Shape::Slab | Shape::Stairs) || d.size.is_some())
+            })
+            .collect();
+        let slabs: Vec<BlockId> = bases.iter().copied().filter(|&id| self.defs[id as usize].shape == Shape::Slab).collect();
+        for &of in &bases {
+            let base = self.defs[of as usize].clone();
+            let forms: Vec<Form> = match base.shape {
+                Shape::Slab => shapes::slab_forms().collect(),
+                Shape::Stairs => shapes::stair_forms(),
+                _ => {
+                    let [w, h] = base.size.unwrap_or([1, 1]);
+                    (0..4).flat_map(|front| (0..w * h).map(move |index| Form::Part { front, index })).collect()
+                }
+            };
+            for form in forms {
+                let id = shapes::name(&base.id, form);
+                let variant = Some(Variant { of, form, boxes: shapes::boxes(form, of) });
+                if id == base.id {
+                    self.defs[of as usize].variant = variant;
+                } else if self.by_name(&id).is_err() {
+                    // A part of a big block is drawn by its model, which needn't fill the cell.
+                    let transparency = if base.size.is_some() { Transparency::Partial } else { base.transparency };
+                    self.register(BlockDef { id, item: false, variant, transparency, textures: base.face_textures(), ..base.clone() });
+                }
+            }
+        }
+        for &a in &slabs {
+            for &b in &slabs {
+                for side in [Side::Bottom, Side::Wall(shapes::WEST), Side::Wall(shapes::NORTH)] {
+                    let form = Form::SlabPair(side);
+                    let joined = format!("{}+{}", self.defs[a as usize].id, self.defs[b as usize].id);
+                    let id = shapes::name(&joined, form);
+                    if self.by_name(&id).is_ok() {
+                        continue;
+                    }
+                    let first = self.defs[a as usize].clone();
+                    let mut boxes = shapes::boxes(form, a);
+                    boxes.extend(shapes::boxes(Form::SlabPair(side.other()), b));
+                    let textures = first.face_textures();
+                    self.register(BlockDef {
+                        id,
+                        item: false,
+                        transparency: Transparency::No,
+                        drops: Drops::Nothing,
+                        variant: Some(Variant { of: a, form, boxes }),
+                        textures,
+                        ..first
+                    });
+                }
+            }
+        }
+    }
+
+    /// The block this is an orientation of (itself for anything else).
+    pub fn family(&self, id: BlockId) -> BlockId {
+        self.def(id).variant.as_ref().map_or(id, |v| v.of)
+    }
+
+    /// Whether something can stand on top of this block: solid, and filling the top of its cell.
+    pub fn holds_up(&self, id: BlockId) -> bool {
+        let d = self.def(id);
+        d.solid
+            && d.variant.as_ref().is_none_or(|v| {
+                v.boxes.is_empty() || v.boxes.iter().filter(|b| b.max[1] == 16).map(|b| (b.max[0] - b.min[0]) as u32 * (b.max[2] - b.min[2]) as u32).sum::<u32>() >= 256
+            })
     }
 
     fn pile_name(&self, members: &[BlockId]) -> String {

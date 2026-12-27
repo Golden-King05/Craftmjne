@@ -13,12 +13,12 @@
 //! }
 //! ```
 //!
-//! - **Stations.** `"station"` is `"hand"` (the default: craftable
-//!   anywhere) or a block id. A station recipe shows while that block is
-//!   within [`STATION_REACH`] of you, and right-clicking a station block
-//!   opens the inventory screen to craft at it (shift + right-click places
-//!   a block against it instead). Any block named as a station by some
-//!   recipe is one - no flag on the block itself.
+//! - **Stations.** `"station"` is `"hand"` (the default: craftable from the
+//!   inventory) or a block id. Right-clicking a station block opens its
+//!   screen (`bench_ui.rs`), which lists the hand recipes and its own
+//!   (shift + right-click places a block against it instead). Any block
+//!   named as a station by some recipe is one - no flag on the block itself.
+//! - **Categories.** `"category"` is the tab the station screen files it under.
 //! - **Discovery.** A recipe only shows once you've held at least one of
 //!   its ingredients ([`KnownItems`], saved with the world). Pick up a log
 //!   and the planks recipe appears; you learn recipes by finding things,
@@ -52,11 +52,6 @@ use crate::inventory::{HeldStack, Inventory};
 use crate::item_registry::{ItemId, ItemRegistry, ItemStack};
 use crate::items::give;
 use crate::knapping::Outline;
-use crate::world::ChunkMap;
-
-/// How far (in blocks, each axis) a station can be from your eyes and still
-/// count as "around" for crafting.
-pub const STATION_REACH: i32 = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Station {
@@ -77,6 +72,8 @@ pub struct Recipe {
     /// The recipe file's name, without `.json`.
     pub id: String,
     pub station: Station,
+    /// What the crafting bench sorts it under (`"category"`).
+    pub category: String,
     pub inputs: Vec<ItemStack>,
     /// Needed in the inventory but not used up (a brick mold).
     pub tools: Vec<ItemId>,
@@ -110,6 +107,8 @@ struct RecipeFile {
     replaces: Option<String>,
     #[serde(default)]
     station: Option<String>,
+    #[serde(default)]
+    category: Option<String>,
     inputs: Vec<StackFile>,
     #[serde(default)]
     tools: Vec<String>,
@@ -121,6 +120,8 @@ struct RecipeFile {
 pub struct RecipeBook {
     pub recipes: Vec<Recipe>,
     stations: HashSet<BlockId>,
+    /// Every orientation of a station that has more than one (the parts of a bench).
+    station_forms: std::collections::HashMap<BlockId, BlockId>,
 }
 
 impl RecipeBook {
@@ -227,12 +228,18 @@ impl RecipeBook {
             let recipe = Recipe {
                 id: recipe_id,
                 station,
+                category: file.category.unwrap_or_else(|| "materials".into()),
                 inputs,
                 tools,
                 output,
                 knap,
             };
             book.add(recipe);
+        }
+        for (id, def) in blocks.defs.iter().enumerate() {
+            if let Some(v) = def.variant.as_ref().filter(|v| v.of as usize != id && book.stations.contains(&v.of)) {
+                book.station_forms.insert(id as BlockId, v.of);
+            }
         }
         book
     }
@@ -245,7 +252,12 @@ impl RecipeBook {
     }
 
     pub fn is_station(&self, block: BlockId) -> bool {
-        self.stations.contains(&block)
+        self.station_at(block).is_some()
+    }
+
+    /// The station a block is (itself, or the one it is a part of).
+    pub fn station_at(&self, block: BlockId) -> Option<BlockId> {
+        self.stations.contains(&block).then_some(block).or_else(|| self.station_forms.get(&block).copied())
     }
 
     /// Recipes usable at the given stations (hand recipes always are) whose
@@ -357,28 +369,6 @@ pub fn finish_knapping(
 #[derive(Resource, Default)]
 pub struct KnownItems(pub HashSet<ItemId>);
 
-/// The crafting stations within `STATION_REACH` of the player, kept up to
-/// date while the inventory screen is open.
-#[derive(Resource, Default, PartialEq)]
-pub struct NearbyStations(pub HashSet<BlockId>);
-
-/// Station blocks in a cube of `STATION_REACH` around `center`.
-pub fn stations_near(map: &ChunkMap, book: &RecipeBook, center: IVec3) -> HashSet<BlockId> {
-    let mut found = HashSet::new();
-    let r = STATION_REACH;
-    for dy in -r..=r {
-        for dz in -r..=r {
-            for dx in -r..=r {
-                let block = map.get_block(center + IVec3::new(dx, dy, dz));
-                if book.is_station(block) {
-                    found.insert(block);
-                }
-            }
-        }
-    }
-    found
-}
-
 /// Adds anything newly in the hotbar, storage or cursor to `KnownItems`.
 pub fn learn_items(
     hotbar: Res<Hotbar>,
@@ -429,12 +419,17 @@ mod tests {
         assert_eq!((block.inputs.clone(), block.output), (vec![s("plank", 4)], s("planks", 1)));
         assert_eq!(items.block_of(block.output.id), Some(blocks.id("planks")));
         let bench = recipe(&book, &items, "crafting_bench");
-        assert_eq!((bench.inputs.clone(), bench.output), (vec![s("plank", 12), s("stick", 4)], s("crafting_bench", 1)));
+        assert_eq!((bench.inputs.clone(), bench.output), (vec![s("planks", 2), s("plank", 8)], s("crafting_bench", 1)));
         let sticks: Vec<_> =
             book.recipes.iter().filter(|r| r.output.id == items.id("stick")).map(|r| (r.inputs.clone(), r.output)).collect();
         assert!(sticks.contains(&(vec![s("twig", 1)], s("stick", 1))), "{sticks:?}");
         assert!(sticks.contains(&(vec![s("plank", 8)], s("stick", 5))), "{sticks:?}");
-        assert!(book.recipes.iter().all(|r| r.station == Station::Hand), "all of these are by hand");
+        assert!([plank, block, bench].iter().all(|r| r.station == Station::Hand), "all of these are by hand");
+        // Building shapes and brick blocks take the bench.
+        let at_bench = Station::Block(blocks.id("crafting_bench"));
+        for name in ["bricks", "mudbricks", "brick_slab", "brick_stairs", "plank_slab", "plank_stairs", "kiln"] {
+            assert_eq!(recipe(&book, &items, name).station, at_bench, "{name}");
+        }
         assert_eq!(items.block_of(bench.output.id), Some(blocks.id("crafting_bench")));
     }
 
@@ -466,19 +461,22 @@ mod tests {
             .find(|r| r.output.id == items.id("stick") && r.inputs[0].id == items.id("plank"))
             .unwrap();
 
+        let block = recipe(&book, &items, "planks");
         assert_eq!(times_craftable(bench, &hotbar, &storage), 0);
-        assert_eq!(craft(bench, &mut hotbar, &mut storage, max), None, "no planks or sticks yet");
+        assert_eq!(craft(bench, &mut hotbar, &mut storage, max), None, "no planks yet");
         assert_eq!(craft(planks, &mut hotbar, &mut storage, max), Some(0));
         assert_eq!(craft(planks, &mut hotbar, &mut storage, max), Some(0));
         assert_eq!(count_of(hotbar.iter().chain(&storage), items.id("plank")), 32);
         assert_eq!(count_of(hotbar.iter().chain(&storage), items.id("log")), 0);
+        assert_eq!(craft(block, &mut hotbar, &mut storage, max), Some(0));
+        assert_eq!(craft(block, &mut hotbar, &mut storage, max), Some(0));
         assert_eq!(craft(sticks_from_planks, &mut hotbar, &mut storage, max), Some(0));
         assert_eq!(times_craftable(bench, &hotbar, &storage), 1);
         assert_eq!(craft(bench, &mut hotbar, &mut storage, max), Some(0));
         let all = || hotbar.iter().chain(&storage);
         assert_eq!(count_of(all(), items.id("crafting_bench")), 1);
-        assert_eq!(count_of(all(), items.id("plank")), 12, "32 - 8 for sticks - 12 for the bench");
-        assert_eq!(count_of(all(), items.id("stick")), 1, "5 made, 4 used");
+        assert_eq!(count_of(all(), items.id("plank")), 8, "32 - 8 for two blocks - 8 for sticks - 8 for the bench");
+        assert_eq!(count_of(all(), items.id("stick")), 5);
     }
 
     #[test]
@@ -510,6 +508,7 @@ mod tests {
         book.add(Recipe {
             id: "test_bench_only".into(),
             station: Station::Block(bench),
+            category: "materials".into(),
             inputs: vec![ItemStack::new(items.id("stick"), 1)],
             tools: Vec::new(),
             output: ItemStack::new(items.id("dirt"), 1),
@@ -527,34 +526,6 @@ mod tests {
         assert!(ids(&HashSet::from([bench]), &knows_stick).contains(&"test_bench_only".to_string()));
         assert!(book.is_station(bench));
         assert!(!book.is_station(blocks.id("dirt")));
-    }
-
-    #[test]
-    fn stations_are_found_around_the_player_and_not_beyond_reach() {
-        let (blocks, _, mut book) = shipped();
-        let bench = blocks.id("crafting_bench");
-        book.add(Recipe {
-            id: "t".into(),
-            station: Station::Block(bench),
-            inputs: vec![ItemStack::new(1, 1)],
-            tools: Vec::new(),
-            output: ItemStack::new(1, 1),
-            knap: None,
-        });
-        let mut map = ChunkMap::default();
-        map.chunks.insert(
-            IVec2::ZERO,
-            crate::world::Chunk {
-                blocks: Some(vec![0; crate::config::CS * crate::config::CS * crate::config::H]),
-                ..Default::default()
-            },
-        );
-        let at = IVec3::new(8, 40, 8);
-        map.set_block(at + IVec3::new(STATION_REACH, 0, 0), bench);
-        assert!(stations_near(&map, &book, at).contains(&bench));
-        map.set_block(at + IVec3::new(STATION_REACH, 0, 0), 0);
-        map.set_block(at + IVec3::new(STATION_REACH + 1, 0, 0), bench);
-        assert!(stations_near(&map, &book, at).is_empty());
     }
 
     #[test]

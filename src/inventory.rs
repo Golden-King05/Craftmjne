@@ -25,12 +25,13 @@ use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, PrimaryWindow};
 
+use crate::bench_ui::{bench_clicks, bench_typing, scroll_recipe_list, spawn_bench, BenchState, HandList};
 use crate::gui_skin::{Element, Skinned};
 use crate::keybinds::{Action, Actions};
 use crate::ui_theme::{self as theme, ButtonStyle, ThemedButton};
 use crate::chat::ChatState;
 use crate::knap_ui::{abandon_when_inventory_closes, knap_focus_ring, knap_input, sync_knap_screen, KnapState};
-use crate::crafting::{can_start_knapping, craft, stations_near, times_craftable, KnownItems, NearbyStations, RecipeBook};
+use crate::crafting::{can_start_knapping, craft, times_craftable, KnownItems, RecipeBook};
 use crate::interact::Hotbar;
 use crate::item_registry::{ItemId, ItemRegistry, ItemStack, NO_ITEM};
 use crate::items::{give, SpawnDrop, THROWN_PICKUP_DELAY};
@@ -194,6 +195,10 @@ enum CreativeTab {
 #[derive(Resource, Default)]
 pub struct InventoryState {
     pub open: bool,
+    /// The station this was opened at (the crafting bench screen); `None` for the plain inventory.
+    pub bench: Option<crate::blocks::BlockId>,
+    /// The small crafting list is minimised.
+    pub crafting_hidden: bool,
     was_grabbed: bool,
     tooltip: Option<Tip>,
     creative_tab: CreativeTab,
@@ -209,6 +214,7 @@ pub fn open_inventory(inv: &mut InventoryState, window: &mut Window) {
 }
 
 fn close(inv: &mut InventoryState, window: &mut Window) {
+    inv.bench = None;
     inv.open = false;
     inv.tooltip = None;
     if inv.was_grabbed {
@@ -261,9 +267,16 @@ struct HeldIcon;
 /// A row in the crafting panel: the recipe's index in `RecipeBook`.
 #[derive(Component)]
 struct CraftButton(usize);
+/// On a [`CraftButton`] that makes as many as it can.
+#[derive(Component)]
+struct CraftAll;
+/// Minimises or restores the inventory's crafting list.
+#[derive(Component)]
+struct CraftingToggle;
 
 
-fn reset_on_enter(mut inv: ResMut<InventoryState>) {
+fn reset_on_enter(mut inv: ResMut<InventoryState>, mut bench: ResMut<BenchState>) {
+    *bench = BenchState::default();
     inv.open = false;
     inv.tooltip = None;
     inv.creative_tab = CreativeTab::default();
@@ -284,10 +297,11 @@ fn toggle_inventory(
     paused: Res<PauseState>,
     death: Res<DeathState>,
     knap: Res<KnapState>,
+    bench: Res<BenchState>,
     mut inv: ResMut<InventoryState>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
 ) {
-    if chat.open || paused.open || death.open || knap.is_open() || !act.just_pressed(Action::Inventory) {
+    if bench.typing || chat.open || paused.open || death.open || knap.is_open() || !act.just_pressed(Action::Inventory) {
         return;
     }
     let Ok(mut window) = windows.single_mut() else { return };
@@ -302,9 +316,14 @@ fn inventory_escape(
     keys: Res<ButtonInput<KeyCode>>,
     pad: Option<Res<crate::gamepad::PadState>>,
     knap: Res<KnapState>,
+    bench: Res<BenchState>,
     mut inv: ResMut<InventoryState>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
 ) {
+    // In the search box, Escape only leaves the box.
+    if bench.typing {
+        return;
+    }
     // Escape closes the knapping screen first (`knap_ui`), not the inventory under it.
     let back = keys.just_pressed(KeyCode::Escape) || pad.as_deref().is_some_and(|p| p.started(crate::gamepad::PadButton::East));
     if !inv.open || knap.is_open() || !back {
@@ -413,10 +432,10 @@ fn craft_clicks(
     players: Query<&Player>,
     mut drops: EventWriter<SpawnDrop>,
     mut knap: ResMut<KnapState>,
-    clicks: Query<(&Interaction, &CraftButton), Changed<Interaction>>,
+    clicks: Query<(&Interaction, &CraftButton, Has<CraftAll>), Changed<Interaction>>,
 ) {
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight) || focus.is_some_and(|f| f.secondary);
-    for (interaction, button) in &clicks {
+    for (interaction, button, all) in &clicks {
         if *interaction != Interaction::Pressed {
             continue;
         }
@@ -429,7 +448,7 @@ fn craft_clicks(
             continue;
         }
         let max = registry.max_stack(recipe.output.id);
-        let times = if shift { times_craftable(recipe, &hotbar.slots, &inventory.slots) } else { 1 };
+        let times = if shift || all { times_craftable(recipe, &hotbar.slots, &inventory.slots) } else { 1 };
         let mut overflow = 0;
         for _ in 0..times {
             match craft(recipe, &mut hotbar.slots, &mut inventory.slots, max) {
@@ -450,22 +469,9 @@ fn craft_clicks(
     }
 }
 
-/// While the screen is open, which stations are within reach - written only
-/// when it changes, since a change rebuilds the screen.
-fn track_nearby_stations(
-    inv: Res<InventoryState>,
-    map: Res<ChunkMap>,
-    book: Res<RecipeBook>,
-    players: Query<&Player>,
-    mut nearby: ResMut<NearbyStations>,
-) {
-    if !inv.open {
-        return;
-    }
-    let Ok(player) = players.single() else { return };
-    let found = NearbyStations(stations_near(&map, &book, player.eye().floor().as_ivec3()));
-    if *nearby != found {
-        *nearby = found;
+fn toggle_crafting(mut inv: ResMut<InventoryState>, clicks: Query<&Interaction, (Changed<Interaction>, With<CraftingToggle>)>) {
+    if clicks.iter().any(|i| *i == Interaction::Pressed) {
+        inv.crafting_hidden = !inv.crafting_hidden;
     }
 }
 
@@ -552,22 +558,30 @@ fn spawn_hotbar_and_storage(panel: &mut ChildSpawnerCommands, icons: &ItemIcons,
     spawn_slot_row(panel, icons, std::iter::once((SlotRef::Offhand, hotbar.offhand)));
 }
 
-/// The crafting panel: discovered recipes usable here, craftable ones lit.
-#[allow(clippy::too_many_arguments)]
+/// A plain labelled button.
+fn text_button(parent: &mut ChildSpawnerCommands, marker: impl Bundle, label: String) {
+    parent
+        .spawn((
+            Button,
+            marker,
+            Node { padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)), justify_content: JustifyContent::Center, ..default() },
+            ThemedButton { style: ButtonStyle::Normal, selected: false, accent: None },
+        ))
+        .with_children(|b| {
+            b.spawn((Text::new(label), TextFont { font_size: 14.0, ..default() }, TextColor(Color::WHITE)));
+        });
+}
+
+/// The inventory's crafting panel: what can be made by hand, craftable ones lit.
 fn spawn_crafting_panel(
     parent: &mut ChildSpawnerCommands,
     icons: &ItemIcons,
     book: &RecipeBook,
     known: &KnownItems,
-    nearby: &NearbyStations,
     hotbar: &Hotbar,
     inventory: &Inventory,
+    scroll: f32,
 ) {
-    let where_text = {
-        let mut names: Vec<String> = nearby.0.iter().map(|&b| icons.blocks.def(b).display()).collect();
-        names.sort();
-        if names.is_empty() { crate::lang::tr("By hand") } else { crate::lang::tr_args("By hand + {names}", &[("names", &names.join(", "))]) }
-    };
     parent
         .spawn((
             Node {
@@ -575,19 +589,28 @@ fn spawn_crafting_panel(
                 padding: UiRect::axes(Val::Px(34.0), Val::Px(30.0)),
                 row_gap: Val::Px(6.0),
                 width: Val::Px(360.0),
+                height: Val::Px(600.0),
                 ..default()
             },
             Skinned::new(Element::Panel),
         ))
         .with_children(|panel| {
             panel.spawn((Text::new(crate::lang::tr("Crafting")), TextFont { font_size: 24.0, ..default() }, crate::fonts::FontTag::new("title"), TextColor(theme::TEXT), theme::shadow()));
+            text_button(panel, CraftingToggle, crate::lang::tr("Minimize"));
             panel.spawn((
-                Text::new(where_text),
+                Text::new(crate::lang::tr("By hand")),
                 TextFont { font_size: 12.0, ..default() },
                 TextColor(Color::srgba(1.0, 1.0, 1.0, 0.6)),
             ));
+            panel
+                .spawn((
+                    HandList,
+                    ScrollPosition { offset_x: 0.0, offset_y: scroll },
+                    Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), flex_grow: 1.0, min_height: Val::Px(0.0), overflow: Overflow::scroll_y(), ..default() },
+                ))
+                .with_children(|panel| {
             let mut any = false;
-            for (index, recipe) in book.visible(&nearby.0, &known.0) {
+            for (index, recipe) in book.visible(&Default::default(), &known.0) {
                 any = true;
                 let craftable = times_craftable(recipe, &hotbar.slots, &inventory.slots) > 0;
                 let dim = if craftable { 1.0 } else { 0.45 };
@@ -599,6 +622,7 @@ fn spawn_crafting_panel(
                             align_items: AlignItems::Center,
                             column_gap: Val::Px(8.0),
                             padding: UiRect::all(Val::Px(4.0)),
+                            flex_shrink: 0.0,
                             ..default()
                         },
                         ThemedButton { style: ButtonStyle::Normal, selected: false, accent: if craftable { None } else { Some(Color::srgb(0.55, 0.55, 0.55)) } },
@@ -654,6 +678,7 @@ fn spawn_crafting_panel(
                     TextColor(Color::srgba(1.0, 1.0, 1.0, 0.6)),
                 ));
             }
+                });
         });
 }
 
@@ -666,7 +691,7 @@ struct ScreenState<'w> {
     held: Res<'w, HeldStack>,
     book: Res<'w, RecipeBook>,
     known: Res<'w, KnownItems>,
-    nearby: Res<'w, NearbyStations>,
+    bench: Res<'w, BenchState>,
     mode: Res<'w, GameMode>,
 }
 
@@ -677,7 +702,7 @@ impl ScreenState<'_> {
             || self.inventory.is_changed()
             || self.held.is_changed()
             || self.known.is_changed()
-            || self.nearby.is_changed()
+            || self.bench.is_changed()
             || self.mode.is_changed()
     }
 }
@@ -717,6 +742,17 @@ fn sync_inventory_screen(
         ))
         .with_children(|root| {
             let show_crafting = *state.mode == GameMode::Survival || state.inv.creative_tab == CreativeTab::Inventory;
+            if let Some(station) = state.inv.bench {
+                let have: Vec<ItemStack> = state.hotbar.slots.iter().chain(&state.inventory.slots).copied().collect();
+                spawn_bench(root, &icons, &state.book, &state.known, &state.bench, station, &have, |panel, index, all, label| {
+                    let label = crate::lang::tr(label);
+                    if all {
+                        text_button(panel, (CraftButton(index), CraftAll), label);
+                    } else {
+                        text_button(panel, CraftButton(index), label);
+                    }
+                });
+            }
             root.spawn((
                 Node {
                     flex_direction: FlexDirection::Column,
@@ -728,6 +764,10 @@ fn sync_inventory_screen(
                 Skinned::new(Element::Panel),
             ))
             .with_children(|panel| match *state.mode {
+                _ if state.inv.bench.is_some() => {
+                    panel.spawn((Text::new(crate::lang::tr("Inventory")), TextFont { font_size: 24.0, ..default() }, crate::fonts::FontTag::new("title"), TextColor(theme::TEXT), theme::shadow()));
+                    spawn_hotbar_and_storage(panel, &icons, &state.hotbar, &state.inventory);
+                }
                 GameMode::Survival => {
                     panel.spawn((Text::new(crate::lang::tr("Inventory")), TextFont { font_size: 24.0, ..default() }, crate::fonts::FontTag::new("title"), TextColor(theme::TEXT), theme::shadow()));
                     spawn_hotbar_and_storage(panel, &icons, &state.hotbar, &state.inventory);
@@ -796,8 +836,12 @@ fn sync_inventory_screen(
                     }
                 }
             });
-            if show_crafting {
-                spawn_crafting_panel(root, &icons, &state.book, &state.known, &state.nearby, &state.hotbar, &state.inventory);
+            if show_crafting && state.inv.bench.is_none() {
+                if state.inv.crafting_hidden {
+                    text_button(root, CraftingToggle, crate::lang::tr("Show crafting"));
+                } else {
+                    spawn_crafting_panel(root, &icons, &state.book, &state.known, &state.hotbar, &state.inventory, state.bench.hand_scroll);
+                }
             }
 
             root.spawn((
@@ -895,7 +939,8 @@ impl Plugin for InventoryPlugin {
             .init_resource::<InventoryState>()
             .init_resource::<HeldStack>()
             .init_resource::<KnownItems>()
-            .init_resource::<NearbyStations>()
+            .init_resource::<BenchState>()
+            .add_event::<bevy::input::keyboard::KeyboardInput>()
             .init_resource::<DeathState>()
             .add_event::<SpawnDrop>()
             .add_systems(OnEnter(AppState::InGame), reset_on_enter)
@@ -905,13 +950,17 @@ impl Plugin for InventoryPlugin {
                 (
                     toggle_inventory.run_if(crate::shader_editor::editor_closed),
                     inventory_escape,
+                    // After the two above, so the key that leaves the search box does nothing else.
+                    bench_typing,
+                    bench_clicks,
+                    scroll_recipe_list,
                     return_held_stack,
                     scroll_creative_list,
                     click_slots,
                     handle_creative_click,
                     craft_clicks,
                     toggle_creative_tab,
-                    track_nearby_stations,
+                    toggle_crafting,
                     track_hovered_item,
                     sync_inventory_screen,
                     sync_cursor_ui,
