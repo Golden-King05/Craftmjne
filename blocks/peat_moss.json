@@ -1,4 +1,5 @@
 {
+  "water_reach": 255,
   "id": "peat_moss",
   "name": "Peat Moss",
   "hardness": 0.5,

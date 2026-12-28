@@ -4113,3 +4113,13 @@ etc.) instead of inventing a new approach:
     Over a bay a creek is simply sea (`delta_at` drops it), so count connectivity with open
     water as the river's.
   - Not done: deltas on small rivers, and no sediment blocks of their own.
+- **Wetlands (`wetlands.rs`) only form in closed hollows and low riverbank pockets.**
+  Hollows come from `drainage::Network::hollow_of` on a 4-block grid. Wetland water is
+  contained by the same levee rule as rivers, which needs `near_wetland` set on *every*
+  column near a hollow, not just the pooled ones (the containment test caught it). A
+  swamp is flattened to its water level, or it reads as a forest.
+- **Water plants: one placing rule, `waterside::site`, shared by the player and tested
+  against generation.** A plant taller than two cells is just a chain of `upper`
+  blocks; walk it with `interact::column_of`. In water the cell is `name@water`, so
+  compare with `BlockRegistry::dry(id)`, never the raw id. New block tags:
+  `water_reach` (on ground), `needs_water`, `deep_form`, `drop_any`, `cut_drops`.

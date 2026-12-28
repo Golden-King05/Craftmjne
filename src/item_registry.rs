@@ -26,7 +26,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::blocks::{Spark, find_data_dir, BlockId, BlockRegistry, Drops, AIR, DEFAULT_MAX_STACK};
+use crate::blocks::{DropEntry, Spark, find_data_dir, BlockId, BlockRegistry, Drops, AIR, DEFAULT_MAX_STACK};
 use crate::tools::{HeldTool, Tier, TierBook, ToolKind, ToolSpec, DEFAULT_TOOL_QUALITY, MAX_QUALITY};
 
 pub type ItemId = u16;
@@ -227,7 +227,13 @@ impl ItemRegistry {
                 }
             })
             .collect();
-        Self::build(blocks, plain)
+        let reg = Self::build(blocks, plain);
+        for def in blocks.defs.iter().skip(1) {
+            for entry in def.drop_any.iter().chain(&def.cut_drops) {
+                assert!(reg.by_name(&entry.item).is_some(), "block {:?}: drops unknown item {:?}", def.id, entry.item);
+            }
+        }
+        reg
     }
 
     pub fn build(blocks: &BlockRegistry, plain: Vec<ItemDef>) -> Self {
@@ -448,6 +454,9 @@ impl ItemRegistry {
     /// Everything breaking `block` gives: a pile hands back each thing in it.
     pub fn drops_of(&self, blocks: &BlockRegistry, block: BlockId, roll: f32) -> Vec<ItemStack> {
         let def = blocks.def(block);
+        if !def.drop_any.is_empty() {
+            return self.roll_table(&def.drop_any, roll);
+        }
         let mut members = def.members.clone();
         // Two slabs in one cell give both back.
         if let Some(v) = def.variant.as_ref().filter(|v| matches!(v.form, crate::shapes::Form::SlabPair(_))) {
@@ -464,6 +473,24 @@ impl ItemRegistry {
             }
         }
         stacks
+    }
+
+    /// What a drop table gives for `roll`: each line on its own, and the first line if
+    /// nothing else came up.
+    pub fn roll_table(&self, table: &[DropEntry], roll: f32) -> Vec<ItemStack> {
+        // A different number per line and per use, all from the one roll.
+        let part = |i: u32| crate::noise::mulberry32((roll * 65_536.0) as u32 ^ i.wrapping_mul(0x9E37_79B9))();
+        let stack = |i: usize, e: &DropEntry| {
+            let span = e.max.max(e.min) - e.min + 1;
+            let count = e.min + ((part(100 + i as u32) * span as f32) as u32).min(span - 1);
+            self.by_name(&e.item).map(|id| ItemStack::new(id, count.max(1)))
+        };
+        let mut out: Vec<ItemStack> =
+            table.iter().enumerate().filter(|(i, e)| part(*i as u32) < e.chance).filter_map(|(i, e)| stack(i, e)).collect();
+        if out.is_empty() {
+            out.extend(table.first().and_then(|e| stack(0, e)));
+        }
+        out
     }
 
     pub fn drop_of(&self, blocks: &BlockRegistry, block: BlockId, roll: f32) -> Option<ItemStack> {

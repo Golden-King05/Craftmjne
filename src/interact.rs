@@ -32,7 +32,7 @@ use crate::render::{bucket_to_mesh, ChunkMaterials};
 use crate::save::GameMode;
 use crate::state::{AppState, DeathState, PauseState};
 use crate::damage::{DamageEvent, DamageSource};
-use crate::tools::{harvests, mining_seconds};
+use crate::tools::{ToolKind, harvests, mining_seconds};
 use crate::world::{Atlas, BlockSetEvent, ChunkMap};
 
 const REACH: f32 = 6.0;
@@ -351,11 +351,13 @@ fn break_partner(
     broken: BlockId,
     events: &mut EventWriter<BlockSetEvent>,
 ) {
-    let mut others: Vec<IVec3> = partner_of(map, registry, pos, broken).map(|(cell, _)| cell).into_iter().collect();
+    let mut others = column_of(map, registry, pos, broken);
     others.extend(other_parts(map, registry, pos, broken));
     for cell in others {
-        if let Some(prev) = map.set_block(cell, AIR) {
-            events.write(BlockSetEvent { pos: cell, id: AIR, prev });
+        // Anything standing in water leaves the water behind.
+        let after = registry.left_behind(map.get_block(cell));
+        if let Some(prev) = map.set_block_keep_level(cell, after) {
+            events.write(BlockSetEvent { pos: cell, id: after, prev });
         }
     }
 }
@@ -439,17 +441,24 @@ fn bend_stairs(
     }
 }
 
-/// The other half of a two-cell-tall block of which `broken` stood at
-/// `pos`: its cell and block, but only if that cell really still holds it.
-fn partner_of(map: &ChunkMap, registry: &BlockRegistry, pos: IVec3, broken: BlockId) -> Option<(IVec3, BlockId)> {
-    let (cell, block) = if let Some(upper) = registry.upper_half(broken) {
-        (pos + IVec3::Y, upper)
-    } else if let Some(lower) = registry.lower_half(broken) {
-        (pos - IVec3::Y, lower)
-    } else {
-        return None;
-    };
-    (map.get_block(cell) == block).then_some((cell, block))
+/// The other cells of a block taller than one (a dummy, tall grass, a cattail) of which
+/// `broken` stood at `pos`, as far as they really are still there.
+fn column_of(map: &ChunkMap, registry: &BlockRegistry, pos: IVec3, broken: BlockId) -> Vec<IVec3> {
+    let mut out = Vec::new();
+    for step in [1, -1] {
+        let (mut cell, mut id) = (pos, registry.dry(broken));
+        loop {
+            let next = if step > 0 { registry.upper_half(id) } else { registry.lower_half(id) };
+            let Some(next) = next else { break };
+            cell.y += step;
+            if registry.dry(map.get_block(cell)) != next {
+                break;
+            }
+            out.push(cell);
+            id = next;
+        }
+    }
+    out
 }
 
 /// Left click with a throwable item (a pebble) in hand throws one: it leaves
@@ -518,13 +527,16 @@ fn mineable(def: &crate::blocks::BlockDef, crouching: bool) -> bool {
 /// Whether a block two cells tall (or an ordinary one, trivially) has room
 /// for its upper half above `place_pos`: free, or replaceable, and in the world.
 fn upper_fits(map: &ChunkMap, registry: &BlockRegistry, id: BlockId, place_pos: IVec3) -> bool {
-    registry.upper_half(id).is_none_or(|_| {
-        let above = place_pos + IVec3::Y;
-        above.y < WORLD_HEIGHT && {
-            let existing = map.get_block(above);
-            existing == AIR || registry.def(existing).replaceable
+    let (mut at, mut part) = (place_pos, registry.upper_half(id));
+    while let Some(next) = part {
+        at += IVec3::Y;
+        let existing = if at.y < WORLD_HEIGHT { map.get_block(at) } else { return false };
+        if existing != AIR && !registry.def(existing).replaceable {
+            return false;
         }
-    })
+        part = registry.upper_half(next);
+    }
+    true
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -670,7 +682,12 @@ fn interact(
                 content.sounds.write(crate::sound::SoundEvent::at(&ev, hit.pos.as_vec3() + Vec3::splat(0.5)));
                 timers.breaks = timers.breaks.wrapping_add(1);
                 if harvests(def, in_hand) {
-                    for stack in content.items.drops_of(registry, prev, drop_roll(hit.pos, timers.breaks)) {
+                    // A blade cuts some plants for something else than pulling them does.
+                    let blade = in_hand.is_some_and(|t| matches!(t.kind, ToolKind::Dagger | ToolKind::Longsword | ToolKind::Greatsword));
+                    let roll = drop_roll(hit.pos, timers.breaks);
+                    let cut = &registry.def(prev).cut_drops;
+                    let stacks = if blade && !cut.is_empty() { content.items.roll_table(cut, roll) } else { content.items.drops_of(registry, prev, roll) };
+                    for stack in stacks {
                         drops.write(mined_drop(hit.pos, stack));
                     }
                 }
@@ -760,6 +777,20 @@ fn interact(
                         block_events.write(BlockSetEvent { pos: cell, id, prev });
                         placed_one(&mut content, &mut hotbar, *mode, id, cell);
                     }
+                }
+            }
+        } else if let Some(plant) = block.filter(|&b| registry.def(b).needs_water) {
+            // Aimed at the ground, it goes on it (under water too), where it may grow.
+            if let Some(cells) = crate::waterside::site(registry, |p| map.get_block(p), plant, place_pos) {
+                if cells.iter().all(|c| c.0.y >= 0 && c.0.y < WORLD_HEIGHT) {
+                    for &(cell, id) in &cells {
+                        let wet = registry.def(id).layered.is_some();
+                        let placed = if wet { map.set_block_keep_level(cell, id) } else { map.set_block(cell, id) };
+                        if let Some(prev) = placed {
+                            block_events.write(BlockSetEvent { pos: cell, id, prev });
+                        }
+                    }
+                    placed_one(&mut content, &mut hotbar, *mode, plant, place_pos);
                 }
             }
         } else if let Some(base) = big {
@@ -927,7 +958,7 @@ fn pop_unsupported(
             events.p1().write(BlockSetEvent { pos: above, id: after, prev });
             // The top half of a tall plant falling with its bottom half
             // drops nothing: the bottom half drops the one item.
-            if content.blocks.lower_half(prev).is_none() {
+            if content.blocks.lower_half(content.blocks.dry(prev)).is_none() {
                 for stack in content.items.drops_of(&content.blocks, prev, 0.0) {
                     drops.write(mined_drop(above, stack));
                 }
@@ -946,8 +977,8 @@ pub fn unsupported_floor(map: &ChunkMap, blocks: &BlockRegistry, pos: IVec3) -> 
     let below = map.get_block(pos - IVec3::Y);
     // The upper half of a tall plant stands on its lower half; anything
     // else on solid ground.
-    let held = match blocks.lower_half(id) {
-        Some(lower) => below == lower,
+    let held = match blocks.lower_half(blocks.dry(id)) {
+        Some(lower) => blocks.dry(below) == lower,
         None => blocks.holds_up(below),
     };
     (!held).then_some(id)
@@ -1304,6 +1335,31 @@ mod tests {
     }
 
     #[test]
+    fn breaking_any_part_of_a_tall_cattail_takes_all_of_it_and_drops_something() {
+        let (mut map, reg) = dummy_world();
+        let items = ItemRegistry::with_defaults(&reg);
+        let cells = ["cattail_deep@water", "cattail_deep_middle@water", "cattail_deep_top"];
+        let at = IVec3::new(4, 10, 4);
+        for (i, name) in cells.iter().enumerate() {
+            map.set_block(at + IVec3::Y * i as i32, reg.id(name));
+        }
+        for i in 0..3 {
+            let pos = at + IVec3::Y * i;
+            assert_eq!(column_of(&map, &reg, pos, map.get_block(pos)).len(), 2, "from part {i}");
+        }
+        let (mut seeds, mut javelins) = (0, 0);
+        for n in 0..400 {
+            let got = items.drops_of(&reg, reg.id("cattail"), n as f32 / 400.0);
+            assert!(!got.is_empty());
+            seeds += got.iter().any(|s| s.id == items.id("cattail_seeds")) as i32;
+            javelins += got.iter().any(|s| s.id == items.id("cattail_javelin")) as i32;
+        }
+        assert!(seeds > 300 && (100..220).contains(&javelins), "{seeds} seeds, {javelins} javelins");
+        let cut = items.roll_table(&reg.def(reg.id("cattail")).cut_drops, 0.3);
+        assert!(cut.len() == 1 && cut[0].id == items.id("cattail_stem") && (1..=3).contains(&cut[0].count), "{cut:?}");
+    }
+
+    #[test]
     fn a_big_block_stands_and_falls_as_one_and_gives_one_back() {
         let (mut map, reg) = dummy_world();
         let items = ItemRegistry::with_defaults(&reg);
@@ -1356,12 +1412,12 @@ mod tests {
         let base = IVec3::new(4, 10, 4);
         map.set_block(base, lower);
         map.set_block(base + IVec3::Y, upper);
-        assert_eq!(partner_of(&map, &reg, base, lower), Some((base + IVec3::Y, upper)));
-        assert_eq!(partner_of(&map, &reg, base + IVec3::Y, upper), Some((base, lower)));
+        assert_eq!(column_of(&map, &reg, base, lower), [base + IVec3::Y]);
+        assert_eq!(column_of(&map, &reg, base + IVec3::Y, upper), [base]);
         // An ordinary block has no partner, and a half whose partner is gone finds nothing.
-        assert_eq!(partner_of(&map, &reg, base, reg.id("stone")), None);
+        assert!(column_of(&map, &reg, base, reg.id("stone")).is_empty());
         map.set_block(base + IVec3::Y, AIR);
-        assert_eq!(partner_of(&map, &reg, base, lower), None);
+        assert!(column_of(&map, &reg, base, lower).is_empty());
     }
 
     #[test]

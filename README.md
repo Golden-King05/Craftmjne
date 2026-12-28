@@ -827,6 +827,17 @@ low ground beside rivers. Snow country has none. Together they are the
 River banks also have clumps of mud. Sedge and swamp fern are placeholder
 plants. **Peat moss** is a soft shovel block with no special mechanics yet.
 
+### Cattails
+
+2 blocks tall on land or in one block of water, 3 in two (`src/waterside.rs`
+holds the placing rules; generation follows the same ones). In water they are
+waterlogged. On land they need to be near water, by the ground's `water_reach`
+tag: 2 blocks on natural ground, 5 on clay, any distance on mud and peat moss.
+
+Pulling one by hand gives cattail seeds (70%) and/or a cattail javelin (40%),
+always at least one; cutting it with a sword or dagger gives 1-3 stems
+(`drop_any` / `cut_drops` tags). Breaking any part takes the whole plant.
+
 ## The training dummy, entities and the player model
 
 `src/block_models.rs`, `src/entities.rs`, `src/player_model.rs`.

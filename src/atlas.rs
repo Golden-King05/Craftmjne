@@ -685,6 +685,60 @@ pub fn default_painters() -> Painters {
         }
     });
 
+    // Cattails: long leaves round a stalk, the brown head, and what comes off them.
+    p.register("cattail", |t, rng| {
+        for (x, top, lean) in [(5, 1, -2), (7, 0, 0), (9, 3, 2), (11, 6, 3), (4, 8, -3)] {
+            for y in top..16 {
+                let j = (rng() - 0.5) * 18.0;
+                t.px((x + lean * (15 - y) / 12).clamp(0, 15), y, [88.0 + j, 132.0 + j, 58.0 + j]);
+            }
+        }
+    });
+    p.register("cattail_top", |t, rng| {
+        for y in 0..16 {
+            t.px(8, y, [110.0, 140.0, 66.0]);
+        }
+        for y in 4..11 {
+            for x in 7..10 {
+                let j = (rng() - 0.5) * 20.0;
+                t.px(x, y, [116.0 + j, 72.0 + j, 36.0 + j]);
+            }
+        }
+        for y in 8..16 {
+            t.px(5 - (15 - y) / 4, y, [88.0, 132.0, 58.0]);
+        }
+    });
+    p.register("cattail_seeds", |t, rng| {
+        for _ in 0..16 {
+            let (x, y) = (3 + (rng() * 10.0) as i32, 3 + (rng() * 10.0) as i32);
+            t.px(x, y, [232.0, 224.0, 196.0]);
+            t.px(x, y + 1, [142.0, 104.0, 60.0]);
+        }
+    });
+    p.register("cattail_javelin", |t, rng| {
+        for i in 1..15 {
+            t.px(i, 15 - i, [112.0, 140.0, 66.0]);
+        }
+        for i in 7..13 {
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1)] {
+                let j = (rng() - 0.5) * 20.0;
+                t.px(i + dx, 15 - i + dy, [116.0 + j, 72.0 + j, 36.0 + j]);
+            }
+        }
+    });
+    for (name, base) in [("cattail_stem", [196.0, 206.0, 150.0]), ("cooked_cattail_stem", [186.0, 142.0, 82.0])] {
+        p.register(name, move |t, rng| {
+            for (dx, dy) in [(0, 0), (3, 2), (-3, -2)] {
+                for i in 3..12 {
+                    let j = (rng() - 0.5) * 20.0;
+                    let (x, y) = (i + dx, 14 - i + dy);
+                    t.px(x.clamp(0, 15), y.clamp(0, 15), [base[0] + j, base[1] + j, base[2] + j]);
+                    t.px((x + 1).clamp(0, 15), y.clamp(0, 15), [base[0] - 40.0 + j, base[1] - 40.0 + j, base[2] - 36.0 + j]);
+                }
+            }
+        });
+    }
+
     // The inside of a kiln's mouth, and the kiln as its icon shows it.
     p.register("soot", |t, rng| t.noisy_fill(rng, [34.0, 28.0, 26.0], 8.0));
     p.register("kiln_front", |t, rng| {
@@ -1213,7 +1267,7 @@ mod tests {
         let a = build_atlas(&default_painters());
         let b = build_atlas(&default_painters());
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.indices.len(), 71 + DESTROY_STAGES);
+        assert_eq!(a.indices.len(), 77 + DESTROY_STAGES);
         // No custom textures are supplied in this test run, so the atlas
         // stays at the base procedural resolution.
         assert_eq!(a.tile_size, BASE_TILE_SIZE);

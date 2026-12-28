@@ -1,0 +1,32 @@
+{
+  "id": "cattail",
+  "name": "Cattail",
+  "shape": "plant",
+  "height": 1.0,
+  "hardness": 0.0,
+  "sound": "grass",
+  "waterloggable": true,
+  "textures": {
+    "all": "cattail"
+  },
+  "drop_any": [
+    {
+      "item": "cattail_seeds",
+      "chance": 0.7
+    },
+    {
+      "item": "cattail_javelin",
+      "chance": 0.4
+    }
+  ],
+  "cut_drops": [
+    {
+      "item": "cattail_stem",
+      "min": 1,
+      "max": 3
+    }
+  ],
+  "upper": "cattail_top",
+  "needs_water": true,
+  "deep_form": "cattail_deep"
+}

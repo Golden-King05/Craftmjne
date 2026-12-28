@@ -73,6 +73,11 @@ const POCKET_PATCH: f64 = 0.35;
 /// Chance a wetland column holds its kind's plant.
 const SEDGE_CHANCE: f32 = 0.3;
 const FERN_CHANCE: f32 = 0.18;
+/// Chance a column that could hold cattails does: in a marsh, in another wetland, and
+/// along a river's or lake's edge.
+const CATTAIL_MARSH: f32 = 0.3;
+const CATTAIL_WETLAND: f32 = 0.07;
+const CATTAIL_SHORE: f32 = 0.05;
 /// Chance any other dry, open column has a pebble on it.
 const PEBBLE_CHANCE: f32 = 0.016;
 /// Grass plants grow in patches this many blocks across; each patch has its
@@ -776,6 +781,10 @@ struct TerrainIds {
     mud: BlockId,
     peat: BlockId,
     sedge: BlockId,
+    /// Cattails as generated: ashore, in one block of water, and in two.
+    cattail: [BlockId; 2],
+    cattail_wet: [BlockId; 2],
+    cattail_deep: [BlockId; 3],
     fern: BlockId,
     clay: BlockId,
     salt: BlockId,
@@ -868,6 +877,9 @@ impl TerrainGenerator {
                 mud: reg.id("mud"),
                 peat: reg.id("peat_moss"),
                 sedge: reg.id("sedge"),
+                cattail: [reg.id("cattail"), reg.id("cattail_top")],
+                cattail_wet: [reg.id("cattail@water"), reg.id("cattail_top")],
+                cattail_deep: [reg.id("cattail_deep@water"), reg.id("cattail_deep_middle@water"), reg.id("cattail_deep_top")],
                 fern: reg.id("swamp_fern"),
                 clay: reg.id("clay"),
                 salt: reg.id("salt"),
@@ -2501,11 +2513,45 @@ impl TerrainGenerator {
                 let (wx, wz) = (cx * CHUNK_SIZE + x, cz * CHUNK_SIZE + z);
                 let col = at(x, z);
                 let h = col.height;
-                if blend.old_column(wx, wz).is_some() || h + 2 >= WORLD_HEIGHT || h < 1 {
+                if blend.old_column(wx, wz).is_some() || h + 4 >= WORLD_HEIGHT || h < 1 {
                     continue;
                 }
                 let base = block_index(x as usize, 0, z as usize);
                 let (ground, above) = (blocks[base + h as usize], base + h as usize + 1);
+                // Cattails: standing in one or two blocks of water, or on wet ground.
+                let chance = match col.wet {
+                    Some(Wet::Marsh) => CATTAIL_MARSH,
+                    Some(Wet::Swamp) => CATTAIL_WETLAND,
+                    Some(Wet::Fen) => 0.0,
+                    None => CATTAIL_SHORE,
+                };
+                if hash2(wx, wz, seed ^ 0x7c31) < chance && self.climate.temperature(wx, wz) > biome::COLD && !self.is_open_sea(wx, wz, &col) {
+                    let depth = col.water_top.map_or(0, |w| w - h);
+                    // On dry ground only right beside water, unless the ground is always wet.
+                    let beside = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
+                        at(x + dx, z + dz).water_top.is_some_and(|w| (h - 1..=h + 1).contains(&w))
+                    });
+                    let parts: Option<&[BlockId]> = match depth {
+                        0 if beside || ground == ids.mud => Some(&ids.cattail),
+                        1 => Some(&ids.cattail_wet),
+                        2 => Some(&ids.cattail_deep),
+                        _ => None,
+                    };
+                    let rooted = [ids.grass, ids.dirt, ids.sand, ids.gravel, ids.mud, ids.clay].contains(&ground);
+                    if let Some(parts) = parts.filter(|_| rooted) {
+                        // Still water below, air above the water.
+                        let fits = (0..parts.len()).all(|i| {
+                            let cell = blocks[above + i];
+                            if (i as i32) < depth { cell == ids.water && fluid[above + i] == FLUID_SOURCE } else { cell == AIR }
+                        });
+                        if fits {
+                            for (i, &part) in parts.iter().enumerate() {
+                                blocks[above + i] = part;
+                            }
+                            continue;
+                        }
+                    }
+                }
                 // On a river, lake or sea bed: the pebble waterlogs its cell
                 // (`pebble@water`, a pebble that also holds the water that
                 // was there), so it can sit under any depth - even the top
@@ -4759,6 +4805,45 @@ mod wetland_tests {
         }
         assert_eq!(kinds.len(), 3, "{kinds:?}");
         assert!(pools > 50, "{pools}");
+    }
+
+    /// Every cattail the generator puts down must be somewhere a player could have put it.
+    #[test]
+    fn generated_cattails_follow_the_placing_rules() {
+        let reg = crate::blocks::BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(99, &reg);
+        let (_, found) = wet_columns(99);
+        let mut chunks: Vec<(i32, i32)> = found.iter().map(|f| (f.0.div_euclid(16), f.1.div_euclid(16))).collect();
+        chunks.sort();
+        chunks.dedup();
+        chunks.truncate(120);
+        let (mut ashore, mut wading, mut deep) = (0, 0, 0);
+        for (cx, cz) in chunks {
+            let chunk = gen.generate(cx, cz);
+            for x in 2..14 {
+                for z in 2..14 {
+                    for y in 2..(H - 4) {
+                        let id = chunk.blocks[block_index(x, y, z)];
+                        let dry = reg.dry(id);
+                        if dry != reg.id("cattail") && dry != reg.id("cattail_deep") {
+                            continue;
+                        }
+                        // The world as it was before the plant: water where it stood in water.
+                        let get = |p: bevy::math::IVec3| {
+                            let inside = (0..16).contains(&p.x) && (0..16).contains(&p.z);
+                            let id = if inside { chunk.blocks[block_index(p.x as usize, p.y as usize, p.z as usize)] } else { AIR };
+                            if reg.def(id).needs_water || reg.def(id).id.starts_with("cattail") { reg.left_behind(id) } else { id }
+                        };
+                        let at = bevy::math::IVec3::new(x as i32, y as i32, z as i32);
+                        let cells = crate::waterside::site(&reg, get, reg.id("cattail"), at)
+                            .unwrap_or_else(|| panic!("a cattail at {at} in chunk ({cx}, {cz}) stands where none could be put"));
+                        assert_eq!(cells[0].1, id);
+                        if dry == reg.id("cattail_deep") { deep += 1 } else if reg.def(id).layered.is_some() { wading += 1 } else { ashore += 1 }
+                    }
+                }
+            }
+        }
+        assert!(ashore > 0 && wading > 0 && deep + wading > 5, "{ashore} ashore, {wading} wading, {deep} deep");
     }
 
     #[test]

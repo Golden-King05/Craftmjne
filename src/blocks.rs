@@ -349,6 +349,19 @@ pub enum Drops {
     Item { item: String, chance: f32, count: u32 },
 }
 
+/// One line of a drop table (`drop_any`, `cut_drops`): `min..=max` of an item, with
+/// probability `chance`. Each line is rolled on its own.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct DropEntry {
+    pub item: String,
+    #[serde(default = "always")]
+    pub chance: f32,
+    #[serde(default = "one")]
+    pub min: u32,
+    #[serde(default)]
+    pub max: u32,
+}
+
 /// `drops` as written in a block file: `true`/`false`, an item id, or
 /// `{ "item": "...", "chance": 0.2, "count": 1 }`.
 #[derive(Deserialize)]
@@ -813,6 +826,17 @@ pub struct BlockDef {
     pub hardness: f32,
     /// What breaking it in Survival yields. See [`Drops`].
     pub drops: Drops,
+    /// Several possible drops, used instead of `drops` when given. Each is rolled on its
+    /// own; if none comes up, the first one does, so there is always something.
+    pub drop_any: Vec<DropEntry>,
+    /// What cutting it with a blade (a sword or dagger) gives instead.
+    pub cut_drops: Vec<DropEntry>,
+    /// A water plant: it may only be put where `waterside.rs` allows.
+    pub needs_water: bool,
+    /// The taller block a water plant is in two blocks of water.
+    pub deep_form: Option<String>,
+    /// How far from water a water plant may stand on this ground (255: anywhere).
+    pub water_reach: u8,
     /// Unlit fires: the block this one becomes when lit.
     pub lights_into: Option<String>,
     /// What a sieve can get out of this block; each entry is rolled on its own.
@@ -1016,6 +1040,11 @@ impl Default for BlockDef {
             breakable: true,
             hardness: DEFAULT_HARDNESS,
             drops: Drops::Itself,
+            drop_any: Vec::new(),
+            cut_drops: Vec::new(),
+            needs_water: false,
+            deep_form: None,
+            water_reach: 0,
             lights_into: None,
             sift: Vec::new(),
             spark: None,
@@ -1105,6 +1134,15 @@ pub(crate) struct BlockFile {
     hardness: f32,
     #[serde(default)]
     drops: DropsFile,
+    #[serde(default)]
+    drop_any: Vec<DropEntry>,
+    #[serde(default)]
+    cut_drops: Vec<DropEntry>,
+    #[serde(default)]
+    needs_water: bool,
+    deep_form: Option<String>,
+    #[serde(default)]
+    water_reach: u8,
     #[serde(default)]
     lights_into: Option<String>,
     #[serde(default)]
@@ -1235,6 +1273,11 @@ impl BlockFile {
             breakable: self.breakable,
             hardness: self.hardness.max(0.0),
             drops: self.drops.into(),
+            drop_any: self.drop_any,
+            cut_drops: self.cut_drops,
+            needs_water: self.needs_water,
+            deep_form: self.deep_form,
+            water_reach: self.water_reach,
             lights_into: self.lights_into,
             sift: self.sift,
             spark: self.spark,
@@ -1757,6 +1800,11 @@ impl BlockRegistry {
     /// its water.
     pub fn relayered(&self, new: BlockId, old: BlockId) -> BlockId {
         self.def(old).layered.and_then(|l| self.variant(new, l.layer)).unwrap_or(new)
+    }
+
+    /// The block itself, without any layer of water or ice it holds.
+    pub fn dry(&self, id: BlockId) -> BlockId {
+        self.def(id).layered.map_or(id, |l| l.block)
     }
 
     /// The block this is an orientation of (itself for anything else).
