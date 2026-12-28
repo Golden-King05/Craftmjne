@@ -83,6 +83,14 @@ impl Brain {
         self.memory = MEMORY_SECONDS;
     }
 
+    pub fn anger(&self) -> f32 {
+        self.provoked.max(0.0)
+    }
+
+    pub fn set_anger(&mut self, seconds: f32) {
+        self.provoked = seconds;
+    }
+
     pub fn angry(&self) -> bool {
         self.provoked > 0.0
     }

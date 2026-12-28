@@ -2200,7 +2200,7 @@ fn mobs_of(app: &mut App) -> Vec<craftmjne::mobs::Mob> {
 
 fn summon(app: &mut App, name: &str, pos: Vec3) {
     let kind = app.world().resource::<craftmjne::mobs::MobRegistry>().by_name(name).expect(name);
-    app.world_mut().send_event(craftmjne::mobs::SpawnMob { kind, pos, yaw: 0.0, health: None });
+    app.world_mut().send_event(craftmjne::mobs::SpawnMob::new(kind, pos, 0.0));
     app.update();
 }
 
@@ -2271,8 +2271,11 @@ fn animals_are_still_there_after_a_reload() {
     put_player(&mut app, player);
     summon(&mut app, "mossback", at.as_vec3() + Vec3::new(0.5, 0.0, 0.5));
     summon(&mut app, "glow_moth", at.as_vec3() + Vec3::new(2.5, 1.0, 0.5));
-    let kind = mobs_of(&mut app).iter().map(|m| m.kind).min().unwrap();
-    let _ = kind;
+    // A state tag changed in play comes back with it.
+    for mut mob in app.world_mut().query::<&mut craftmjne::mobs::Mob>().iter_mut(app.world_mut()) {
+        mob.health = 5.0;
+        mob.persistent = true;
+    }
     app.world_mut().resource_mut::<NextState<AppState>>().set(AppState::MainMenu);
     app.update();
     app.update();
@@ -2281,6 +2284,8 @@ fn animals_are_still_there_after_a_reload() {
     let reg = app.world().resource::<craftmjne::mobs::MobRegistry>().clone();
     let names: Vec<_> = mobs_of(&mut app).iter().map(|m| reg.defs[m.kind].id.clone()).collect();
     assert_eq!(names, ["mossback"], "ambient life isn't saved, animals are");
+    let back = &mobs_of(&mut app)[0];
+    assert_eq!((back.health, back.persistent, back.ai), (5.0, true, true));
 }
 
 #[test]

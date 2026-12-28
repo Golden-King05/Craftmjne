@@ -1295,7 +1295,7 @@ fn enter_world(
     if let Some(mob_registry) = mob_registry {
         for saved in &data.mobs {
             let Some(kind) = mob_registry.by_name(&saved.kind) else { continue };
-            spawn_mobs.write(crate::mobs::SpawnMob { kind, pos: Vec3::new(saved.x, saved.y, saved.z), yaw: saved.yaw, health: Some(saved.health) });
+            spawn_mobs.write(crate::mobs::SpawnMob { kind, pos: Vec3::new(saved.x, saved.y, saved.z), yaw: saved.yaw, state: saved.state.clone() });
         }
     }
     if let Some(entity_registry) = entity_registry {
@@ -1551,7 +1551,7 @@ impl CarriedState<'_, '_> {
                     y: m.body.pos.y,
                     z: m.body.pos.z,
                     yaw: m.yaw,
-                    health: m.health,
+                    state: crate::mobs::tags::differences(m, def),
                 })
             })
             .collect()

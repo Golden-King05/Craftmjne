@@ -185,6 +185,9 @@ pub struct MobDef {
     pub sight: f32,
     pub behaviors: Vec<Behavior>,
     pub attack: Option<Attack>,
+    /// State tags each one starts with (`mobs/tags.rs`).
+    #[serde(default)]
+    pub state: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub drops: Vec<DropEntry>,
     pub spawn: Option<SpawnRule>,
@@ -239,6 +242,9 @@ impl MobDef {
         if ![self.health, self.speed, self.width, self.height, self.sight].into_iter().all(positive) {
             return Some("health, speed, width, height and sight must be positive".into());
         }
+        if let Some(problem) = super::tags::check(self) {
+            return Some(problem);
+        }
         if self.width > 3.0 || self.height > 4.0 {
             return Some("a mob can be at most 3 wide and 4 tall".into());
         }
@@ -276,7 +282,7 @@ impl MobRegistry {
     /// Loads and merges every `*.json` in `dirs`. Panics, naming the file, on a bad one -
     /// like blocks and items (mod content is loaded through `try_build_content`).
     pub fn load_from_dirs(dirs: &[KindDir]) -> Self {
-        let defs = overlay_by_id(dirs, "mob definitions", None, |kd, value| {
+        let defs = overlay_by_id(dirs, "mob definitions", Some(crate::tags::Scope::Mob), |kd, value| {
             for key in ["drops"] {
                 if let Some(list) = value.get_mut(key).and_then(|v| v.as_array_mut()) {
                     for entry in list {

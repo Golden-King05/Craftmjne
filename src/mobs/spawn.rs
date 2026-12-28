@@ -133,7 +133,7 @@ pub fn spawn_and_despawn(
             && def.spawn.as_ref().is_some_and(|s| s.time == SpawnTime::Night)
             && map.get_light(mob.body.pos.floor().as_ivec3()).sky[0] > 160
             && away > 20.0;
-        if cat != Category::Creature && (away > DESPAWN || dawn) {
+        if cat != Category::Creature && !mob.persistent && (away > DESPAWN || dawn) {
             commands.entity(entity).despawn();
             continue;
         }
@@ -197,12 +197,8 @@ pub fn spawn_and_despawn(
                 continue;
             };
             let lift = if def.movement == Movement::Fly { 1.0 } else { 0.0 };
-            spawns.write(SpawnMob {
-                kind,
-                pos: Vec3::new(at.x as f32 + 0.5, at.y as f32 + lift, at.z as f32 + 0.5),
-                yaw: roll() * std::f32::consts::TAU,
-                health: None,
-            });
+            let pos = Vec3::new(at.x as f32 + 0.5, at.y as f32 + lift, at.z as f32 + 0.5);
+            spawns.write(SpawnMob::new(kind, pos, roll() * std::f32::consts::TAU));
             placed += 1;
         }
         if placed > 0 {

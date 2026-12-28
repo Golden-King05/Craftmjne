@@ -18,6 +18,7 @@ pub mod path;
 pub mod physics;
 pub mod render;
 pub mod spawn;
+pub mod tags;
 
 use bevy::prelude::*;
 
@@ -66,17 +67,20 @@ pub struct Mob {
     /// Distance walked, which is what swings its legs.
     pub walked: f32,
     seed: u32,
+    /// State tags (see [`tags`]).
+    pub persistent: bool,
+    pub ai: bool,
 }
 
 impl Mob {
-    pub fn new(kind: usize, def: &MobDef, pos: Vec3, yaw: f32, health: Option<f32>, seed: u32) -> Self {
+    pub fn new(kind: usize, def: &MobDef, pos: Vec3, yaw: f32, seed: u32) -> Self {
         Self {
             kind,
             body: Body::new(pos, def.width, def.height),
             yaw,
             head_yaw: 0.0,
             head_pitch: 0.0,
-            health: health.unwrap_or(def.health).clamp(0.0, def.health),
+            health: def.health,
             brain: Brain::default(),
             intent: Intent::default(),
             path: Vec::new(),
@@ -89,6 +93,8 @@ impl Mob {
             age: 0.0,
             walked: 0.0,
             seed,
+            persistent: false,
+            ai: true,
         }
     }
 
@@ -106,8 +112,65 @@ pub struct SpawnMob {
     pub kind: usize,
     pub pos: Vec3,
     pub yaw: f32,
-    /// `None` for full health.
-    pub health: Option<f32>,
+    /// State tags to set on top of the kind's own.
+    pub state: std::collections::BTreeMap<String, String>,
+}
+
+impl SpawnMob {
+    pub fn new(kind: usize, pos: Vec3, yaw: f32) -> Self {
+        Self { kind, pos, yaw, state: Default::default() }
+    }
+}
+
+/// `/mobtag`: read or set a state tag on the mob nearest the player.
+#[derive(Event, Clone, Debug)]
+pub struct MobTagRequest {
+    pub tag: Option<String>,
+    pub value: Option<String>,
+}
+
+/// How near a mob has to be for `/mobtag` to mean it.
+const TAG_RANGE: f32 = 10.0;
+
+/// What `/mobtag` says back about one mob.
+pub fn tag_reply(mob: &mut Mob, def: &MobDef, request: &MobTagRequest) -> String {
+    let list = || tags::MOB_STATE_TAGS.iter().map(|t| format!("{}={}", t.name, (t.get)(mob))).collect::<Vec<_>>().join(", ");
+    let Some(name) = &request.tag else { return format!("{}: {}", def.display(), list()) };
+    let Some(tag) = tags::state_tag(name) else {
+        return format!("No mob state tag \"{name}\". There are: {}", tags::MOB_STATE_TAGS.iter().map(|t| t.name).collect::<Vec<_>>().join(", "));
+    };
+    if let Some(value) = &request.value {
+        if !(tag.set)(mob, def, value) {
+            return format!("{name} takes {}.", tag.values);
+        }
+    }
+    format!("{}: {name} = {}", def.display(), (tag.get)(mob))
+}
+
+fn read_mob_tags(
+    mut requests: EventReader<MobTagRequest>,
+    registry: Res<MobRegistry>,
+    players: Query<&Player>,
+    mut mobs: Query<&mut Mob>,
+    mut log: Option<ResMut<crate::chat::ChatLog>>,
+) {
+    for request in requests.read() {
+        let Ok(player) = players.single() else { continue };
+        let nearest = mobs
+            .iter_mut()
+            .filter(|m| m.alive() && m.body.pos.distance(player.pos) <= TAG_RANGE)
+            .min_by(|a, b| a.body.pos.distance(player.pos).total_cmp(&b.body.pos.distance(player.pos)));
+        let reply = match nearest {
+            Some(mut mob) => match registry.defs.get(mob.kind) {
+                Some(def) => tag_reply(&mut mob, def, request),
+                None => continue,
+            },
+            None => "No mob close enough.".to_string(),
+        };
+        if let Some(log) = log.as_mut() {
+            log.push(reply);
+        }
+    }
 }
 
 /// `amount` damage to one mob, from something at `from`.
@@ -194,7 +257,10 @@ fn spawn_mobs(mut commands: Commands, mut events: EventReader<SpawnMob>, registr
         let Some(def) = registry.defs.get(ev.kind) else { continue };
         *count = count.wrapping_add(1);
         let seed = count.wrapping_mul(0x9E37_79B9);
-        commands.spawn((Mob::new(ev.kind, def, ev.pos, ev.yaw, ev.health, seed), Transform::from_translation(ev.pos), Visibility::default()));
+        let mut mob = Mob::new(ev.kind, def, ev.pos, ev.yaw, seed);
+        tags::apply(&mut mob, def, &def.state);
+        tags::apply(&mut mob, def, &ev.state);
+        commands.spawn((mob, Transform::from_translation(ev.pos), Visibility::default()));
     }
 }
 
@@ -384,7 +450,7 @@ fn live(
         });
 
         mob.intent = Intent::default();
-        if mob.alive() {
+        if mob.alive() && mob.ai {
             let mut rng = mulberry32(mob.seed);
             mob.seed = mob.seed.wrapping_add(0x6D2B_79F5);
             let mut roll = move || rng() as f32;
@@ -567,6 +633,7 @@ impl Plugin for MobPlugin {
             .add_event::<SpawnMob>()
             .add_event::<HurtMob>()
             .add_event::<ClearMobs>()
+            .add_event::<MobTagRequest>()
             .add_event::<BurstEvent>()
             .add_event::<DamageNumberEvent>()
             .add_event::<SoundEvent>()
@@ -574,7 +641,7 @@ impl Plugin for MobPlugin {
             .add_systems(OnExit(AppState::InGame), leave_world.after(crate::world::WorldSaveSet))
             .add_systems(
                 Update,
-                (clear_mobs, spawn::spawn_and_despawn, spawn_mobs, cloud_sight, hurt_mobs, live, crowd, die, refresh_targets)
+                (clear_mobs, spawn::spawn_and_despawn, spawn_mobs, read_mob_tags, cloud_sight, hurt_mobs, live, crowd, die, refresh_targets)
                     .chain()
                     .in_set(MobSet)
                     .after(PlayerSet)

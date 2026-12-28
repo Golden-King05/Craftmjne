@@ -94,7 +94,12 @@ pub struct ChatLog {
 
 impl ChatLog {
     pub fn push(&mut self, text: impl Into<String>) {
-        let segments = parse_colored_segments(&text.into());
+        let text = text.into();
+        // A command that answers later (`/mobtag`) has nothing to say now.
+        if text.is_empty() {
+            return;
+        }
+        let segments = parse_colored_segments(&text);
         self.messages.push_back(ChatMessage { segments, age: 0.0 });
         while self.messages.len() > MAX_MESSAGES {
             self.messages.pop_front();
@@ -254,6 +259,7 @@ struct CommandEnv<'w, 's> {
     state_requests: EventWriter<'w, crate::states::StateEditRequest>,
     mob_spawns: EventWriter<'w, crate::mobs::SpawnMob>,
     mob_clears: EventWriter<'w, crate::mobs::ClearMobs>,
+    mob_tags: EventWriter<'w, crate::mobs::MobTagRequest>,
     mob_registry: Option<Res<'w, crate::mobs::MobRegistry>>,
     spawning: Option<ResMut<'w, crate::mobs::spawn::Spawning>>,
 }
@@ -287,8 +293,11 @@ impl CommandEnv<'_, '_> {
         }
         for (name, pos, yaw) in requests.mobs.drain(..) {
             if let Some(kind) = self.mob_registry.as_ref().and_then(|r| r.by_name(&name)) {
-                self.mob_spawns.write(crate::mobs::SpawnMob { kind, pos, yaw, health: None });
+                self.mob_spawns.write(crate::mobs::SpawnMob::new(kind, pos, yaw));
             }
+        }
+        if let Some((tag, value)) = requests.mob_tag.take() {
+            self.mob_tags.write(crate::mobs::MobTagRequest { tag, value });
         }
         if requests.clear_mobs {
             self.mob_clears.write(crate::mobs::ClearMobs);
@@ -655,7 +664,7 @@ pub struct ChatPlugin;
 
 impl Plugin for ChatPlugin {
     fn build(&self, app: &mut App) {
-        app.add_event::<crate::mobs::SpawnMob>().add_event::<crate::mobs::ClearMobs>();
+        app.add_event::<crate::mobs::SpawnMob>().add_event::<crate::mobs::ClearMobs>().add_event::<crate::mobs::MobTagRequest>();
         app.init_resource::<ChatState>()
             .init_resource::<ChatLog>()
             .init_resource::<Bindings>()
@@ -698,7 +707,7 @@ mod tests {
         let names: Vec<String> = command_suggestions("/", &registry).into_iter().map(|s| s.text).collect();
         assert_eq!(
             names,
-            vec!["blockstate", "bs", "clearentities", "clearmobs", "emoji-report", "emojireport", "gamemode", "locate", "mode", "spawning", "summon", "texture-report", "texturereport"]
+            vec!["blockstate", "bs", "clearentities", "clearmobs", "emoji-report", "emojireport", "gamemode", "locate", "mobtag", "mode", "spawning", "summon", "texture-report", "texturereport"]
         );
     }
 
@@ -706,7 +715,7 @@ mod tests {
     fn typing_narrows_the_suggestions_to_a_prefix_match() {
         let registry = CommandRegistry::with_defaults();
         let names: Vec<String> = command_suggestions("/mo", &registry).into_iter().map(|s| s.text).collect();
-        assert_eq!(names, vec!["mode"]);
+        assert_eq!(names, vec!["mobtag", "mode"]);
     }
 
     #[test]
@@ -887,7 +896,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
         app.init_resource::<ButtonInput<KeyCode>>().init_resource::<ButtonInput<MouseButton>>();
-        app.add_event::<SpawnEntity>().add_event::<ClearEntities>().add_event::<crate::mobs::SpawnMob>().add_event::<crate::mobs::ClearMobs>().add_event::<crate::states::StateEditRequest>();
+        app.add_event::<SpawnEntity>().add_event::<ClearEntities>().add_event::<crate::mobs::SpawnMob>().add_event::<crate::mobs::ClearMobs>().add_event::<crate::mobs::MobTagRequest>().add_event::<crate::states::StateEditRequest>();
         app.init_resource::<ChatLog>().init_resource::<ChatState>().init_resource::<PauseState>().init_resource::<InventoryState>().init_resource::<DeathState>();
         app.init_resource::<TextureReport>();
         app.insert_resource(GameMode::Survival);

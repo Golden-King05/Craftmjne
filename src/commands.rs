@@ -286,6 +286,8 @@ pub struct WorldRequests {
     /// Mobs to summon, by name, and where.
     pub mobs: Vec<(String, Vec3, f32)>,
     pub clear_mobs: bool,
+    /// `/mobtag`: the tag and value asked about.
+    pub mob_tag: Option<(Option<String>, Option<String>)>,
     /// Turn natural spawning on or off.
     pub spawning: Option<bool>,
     /// Reads/changes of a block's state tags (`states.rs`).
@@ -551,6 +553,16 @@ impl CommandRegistry {
             })
             .with_arg_candidates(|prior| match prior {
                 [] => ["on", "off"].iter().map(|v| ArgCandidate::new(v.to_string(), "Natural spawning")).collect(),
+                _ => Vec::new(),
+            }),
+        );
+        reg.register(
+            CommandSpec::new("mobtag", "/mobtag [tag] [value]", "Read or set a state tag on the nearest mob.", |args, ctx| {
+                ctx.requests.mob_tag = Some((args.first().map(|s| s.to_lowercase()), args.get(1).map(|s| s.to_lowercase())));
+                CommandOutcome::Ok(String::new())
+            })
+            .with_arg_candidates(|prior| match prior {
+                [] => crate::mobs::tags::MOB_STATE_TAGS.iter().map(|t| ArgCandidate::new(t.name.to_string(), t.description)).collect(),
                 _ => Vec::new(),
             }),
         );
@@ -894,7 +906,7 @@ mod tests {
         let names: Vec<String> = registry.suggestions("").into_iter().map(|s| s.text).collect();
         assert_eq!(
             names,
-            vec!["blockstate", "bs", "clearentities", "clearmobs", "emoji-report", "emojireport", "gamemode", "locate", "mode", "spawning", "summon", "texture-report", "texturereport"]
+            vec!["blockstate", "bs", "clearentities", "clearmobs", "emoji-report", "emojireport", "gamemode", "locate", "mobtag", "mode", "spawning", "summon", "texture-report", "texturereport"]
         );
     }
 
@@ -918,7 +930,7 @@ mod tests {
     fn suggestions_filter_case_insensitively_by_prefix() {
         let registry = CommandRegistry::with_defaults();
         let names: Vec<String> = registry.suggestions("MO").into_iter().map(|s| s.text).collect();
-        assert_eq!(names, vec!["mode"]);
+        assert_eq!(names, vec!["mobtag", "mode"]);
 
         let names: Vec<String> = registry.suggestions("tex").into_iter().map(|s| s.text).collect();
         assert_eq!(names, vec!["texture-report", "texturereport"]);

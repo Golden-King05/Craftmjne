@@ -891,7 +891,23 @@ and small life go away when you're far off.
 | **Dusk Stalker** | the surface at night, in the dark | hunts you | dusk shard |
 | **Cave Skitter** | dark caves | hunts you | skitter chitin |
 
-Commands: `/summon <mob>`, `/clearmobs`, `/spawning on|off`.
+Commands: `/summon <mob>`, `/clearmobs`, `/spawning on|off`, `/mobtag`.
+
+**Tags.** Mobs use the same two kinds of tags as blocks. The keys of a mob file
+are its definition tags (`tags::MOB_TAGS`; a typo, even inside `spawn` or a
+model part, is warned about with a suggestion). The values on one living mob
+are its state tags (`src/mobs/tags.rs`), saved by name when they differ from a
+fresh one:
+
+| State tag | Meaning |
+|---|---|
+| `health` | damage it can still take |
+| `anger` | seconds it stays angry |
+| `persistent` | never removed for being far away |
+| `ai` | whether it thinks for itself (`no` freezes it in place) |
+
+`/mobtag` lists the nearest mob's tags and `/mobtag ai no` sets one. A mob file
+can start its kind with values: `"state": {"persistent": "yes"}`.
 
 These five and their drops are first drafts; the drops have no use yet.
 

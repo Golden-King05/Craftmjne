@@ -4136,3 +4136,7 @@ etc.) instead of inventing a new approach:
   `content.rs`, so anything that fires `SpawnMob` in a bare app needs the event added. A
   test where a mob "gets round a wall" passed by jumping it until the wall was 3 high:
   break the path finder and watch it fail.
+- **Mobs are tag based like blocks.** A new mob file key needs a row in `tags::MOB_TAGS`
+  (the shipped-files test fails otherwise); a new per-mob runtime value is a row in
+  `mobs::tags::MOB_STATE_TAGS`, which saves, restores, `/mobtag` and a file's `state`
+  all read. Don't add fields to `MobSave` for new values.

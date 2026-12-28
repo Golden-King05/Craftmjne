@@ -421,7 +421,9 @@ pub struct MobSave {
     pub y: f32,
     pub z: f32,
     pub yaw: f32,
-    pub health: f32,
+    /// State tags that differ from a fresh one of its kind (`mobs/tags.rs`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub state: std::collections::BTreeMap<String, String>,
 }
 
 /// An entity in the world, by its definition's id (so a save survives the

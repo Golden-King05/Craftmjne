@@ -29,6 +29,8 @@ pub enum Scope {
     Item,
     /// Both - a block item reads its block file's value.
     Both,
+    /// Mob files (`mobs/*.json`), listed in [`MOB_TAGS`].
+    Mob,
 }
 
 /// How a tag is grouped in documentation.
@@ -41,6 +43,10 @@ pub enum Group {
     Combat,
     Throwing,
     Breaking,
+    /// A mob's body and how it gets about.
+    Body,
+    /// What it decides to do, and where it appears.
+    Life,
 }
 
 pub struct DefinitionTag {
@@ -127,13 +133,66 @@ pub const DEFINITION_TAGS: &[DefinitionTag] = &[
     tag("shatter_keep", Block, Breaking, "Fraction of its speed a projectile keeps after shattering it."),
 ];
 
+/// Every key a mob file may contain. A key inside `attack`, `spawn` or a `model` part is
+/// listed with a dot (`attack.damage`).
+pub const MOB_TAGS: &[DefinitionTag] = &[
+    tag("id", Mob, Identity, "The unique name."),
+    tag("name", Mob, Identity, "The display name."),
+    tag("health", Mob, Body, "Damage it can take."),
+    tag("speed", Mob, Body, "Blocks a second, strolling."),
+    tag("run_speed", Mob, Body, "Blocks a second, chasing or fleeing."),
+    tag("width", Mob, Body, "Width of its body, blocks."),
+    tag("height", Mob, Body, "Height of its body, blocks."),
+    tag("movement", Mob, Body, "walk | hop | fly."),
+    tag("jump", Mob, Body, "Blocks it can jump."),
+    tag("swims", Mob, Body, "Whether water is as good as ground to it."),
+    tag("max_drop", Mob, Body, "Blocks it will drop off a ledge."),
+    tag("sight", Mob, Life, "How far it notices the player."),
+    tag("behaviors", Mob, Life, "What it does, in order of importance."),
+    tag("state", Mob, Life, "State tags each one starts with."),
+    tag("drops", Mob, Life, "What it leaves when it dies."),
+    tag("attack", Mob, Combat, "How it strikes."),
+    tag("attack.damage", Mob, Combat, "Health it takes."),
+    tag("attack.reach", Mob, Combat, "How close it must be."),
+    tag("attack.cooldown", Mob, Combat, "Seconds between blows."),
+    tag("attack.knockback", Mob, Combat, "Speed it throws you back at."),
+    tag("spawn", Mob, Life, "Where and when it appears by itself."),
+    tag("spawn.category", Mob, Life, "creature | monster | ambient."),
+    tag("spawn.biomes", Mob, Life, "Biomes it appears in; none listed means any."),
+    tag("spawn.place", Mob, Life, "surface | underground | any."),
+    tag("spawn.time", Mob, Life, "any | day | night."),
+    tag("spawn.light_min", Mob, Life, "Darkest light it appears in (0-16)."),
+    tag("spawn.light_max", Mob, Life, "Brightest light it appears in (0-16)."),
+    tag("spawn.group", Mob, Life, "[fewest, most] that appear together."),
+    tag("spawn.weight", Mob, Life, "How often, compared with other mobs."),
+    tag("model", Mob, Appearance, "The boxes it is drawn from."),
+    tag("model.name", Mob, Appearance, "A part's name."),
+    tag("model.size", Mob, Appearance, "Its size, sixteenths of a block."),
+    tag("model.at", Mob, Appearance, "Its lowest corner from the middle of the feet."),
+    tag("model.color", Mob, Appearance, "Its colour."),
+    tag("model.anim", Mob, Appearance, "How it moves: leg, head, tail, wing..."),
+    tag("model.pivot", Mob, Appearance, "What it turns about."),
+    tag("model.eyes", Mob, Appearance, "Eye colour on its front."),
+    tag("model.glow", Mob, Appearance, "Full brightness in the dark."),
+    tag("model.with", Mob, Appearance, "The part it moves with."),
+];
+
+/// The tags a file of `scope` may use.
+fn table(scope: Scope) -> &'static [DefinitionTag] {
+    if scope == Scope::Mob {
+        MOB_TAGS
+    } else {
+        DEFINITION_TAGS
+    }
+}
+
 /// The tag called `name`, if there is one.
 pub fn definition_tag(name: &str) -> Option<&'static DefinitionTag> {
     DEFINITION_TAGS.iter().find(|t| t.name == name)
 }
 
 fn accepts(scope: Scope, wanted: Scope) -> bool {
-    scope == Scope::Both || scope == wanted
+    (scope == Scope::Both && wanted != Scope::Mob) || scope == wanted
 }
 
 /// Edit distance, for "did you mean".
@@ -160,22 +219,34 @@ pub struct UnknownTag {
     pub suggestion: Option<&'static str>,
 }
 
-/// Every top-level key of `json` that isn't a definition tag valid for
-/// `scope` (`Scope::Block` or `Scope::Item`).
+/// Every key of `json` that isn't a definition tag valid for `scope` (`Scope::Block`,
+/// `Scope::Item` or `Scope::Mob`). Mob files are also checked inside `attack`, `spawn` and
+/// each `model` part.
 pub fn unknown_tags(json: &serde_json::Value, scope: Scope) -> Vec<UnknownTag> {
     let Some(object) = json.as_object() else { return Vec::new() };
-    object
-        .keys()
-        .filter(|key| !definition_tag(key).is_some_and(|t| accepts(t.scope, scope)))
+    let mut keys: Vec<String> = object.keys().cloned().collect();
+    if scope == Scope::Mob {
+        for group in ["attack", "spawn", "model"] {
+            let inner: Vec<&serde_json::Value> = match object.get(group) {
+                Some(serde_json::Value::Array(list)) => list.iter().collect(),
+                Some(one) => vec![one],
+                None => Vec::new(),
+            };
+            keys.extend(inner.iter().filter_map(|v| v.as_object()).flat_map(|o| o.keys().map(move |k| format!("{group}.{k}"))));
+        }
+    }
+    let known = |key: &str| table(scope).iter().any(|t| t.name == key && accepts(t.scope, scope));
+    keys.into_iter()
+        .filter(|key| !known(key))
         .map(|key| {
-            let suggestion = DEFINITION_TAGS
+            let suggestion = table(scope)
                 .iter()
                 .filter(|t| accepts(t.scope, scope))
-                .map(|t| (distance(key, t.name), t.name))
+                .map(|t| (distance(&key, t.name), t.name))
                 .filter(|(d, name)| *d <= 2.max(name.len() / 4))
                 .min()
                 .map(|(_, name)| name);
-            UnknownTag { key: key.clone(), suggestion }
+            UnknownTag { key, suggestion }
         })
         .collect()
 }
@@ -226,6 +297,16 @@ mod tests {
         assert!(unknown_tags(&json!({"id": "x", "mass": 1, "throwable": true}), Scope::Item).is_empty());
     }
 
+    #[test]
+    fn a_typo_deep_in_a_mob_file_is_noticed() {
+        let file = json!({"id": "x", "helth": 4, "spawn": {"wieght": 3}, "model": [{"colour": [1, 2, 3]}]});
+        let found: Vec<_> = unknown_tags(&file, Scope::Mob).into_iter().map(|u| (u.key, u.suggestion)).collect();
+        assert!(found.contains(&("helth".to_string(), Some("health"))), "{found:?}");
+        assert!(found.contains(&("spawn.wieght".to_string(), Some("spawn.weight"))), "{found:?}");
+        assert!(found.contains(&("model.colour".to_string(), Some("model.color"))), "{found:?}");
+        assert_eq!(found.len(), 3);
+    }
+
     fn keys_used_in(dir: &str, scope: Scope) -> Vec<(String, UnknownTag)> {
         let mut bad = Vec::new();
         for entry in std::fs::read_dir(find_data_dir(dir)).unwrap().flatten() {
@@ -246,6 +327,8 @@ mod tests {
         assert!(bad.is_empty(), "block files use unlisted tags: {bad:?}");
         let bad = keys_used_in("items", Scope::Item);
         assert!(bad.is_empty(), "item files use unlisted tags: {bad:?}");
+        let bad = keys_used_in("mobs", Scope::Mob);
+        assert!(bad.is_empty(), "mob files use unlisted tags: {bad:?}");
     }
 
     /// Every tag the table lists for blocks is a field `BlockFile` really
