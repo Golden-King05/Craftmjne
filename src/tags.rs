@@ -120,6 +120,9 @@ pub const DEFINITION_TAGS: &[DefinitionTag] = &[
     tag("throw_drag", Both, Throwing, "Air resistance, kg/m."),
     tag("throw_cooldown", Both, Throwing, "Seconds between throws."),
     tag("throw_damage", Both, Throwing, "Multiplier on impact damage."),
+    tag("charge_throw", Both, Throwing, "Held back with use and thrown on letting go; longer is harder."),
+    tag("burst", Both, Throwing, "Bursts into a cloud where it lands and is gone (radius, seconds, color)."),
+    tag("cooks_into", Item, World, "What a lit fire cooks this into, one per right click."),
     tag("shatters_at", Block, Breaking, "A thrown thing at least this fast (m/s) breaks it."),
     tag("shatter_keep", Block, Breaking, "Fraction of its speed a projectile keeps after shattering it."),
 ];

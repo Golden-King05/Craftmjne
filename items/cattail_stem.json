@@ -1,4 +1,5 @@
 {
   "id": "cattail_stem",
-  "name": "Cattail Stem"
+  "name": "Cattail Stem",
+  "cooks_into": "cooked_cattail_stem"
 }

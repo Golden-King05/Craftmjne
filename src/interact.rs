@@ -506,6 +506,83 @@ fn throw_on_click(
     }
 }
 
+/// Shortest hold that throws anything, and how long a full draw takes, in seconds.
+pub const DRAW_MIN: f32 = 0.2;
+pub const DRAW_FULL: f32 = 1.0;
+
+/// The thing being drawn back to throw: for how long, and from which slot.
+#[derive(Resource, Default)]
+pub struct Charge {
+    pub held: f32,
+    slot: usize,
+}
+
+impl Charge {
+    /// How far drawn back, `0..=1`.
+    pub fn drawn(&self) -> f32 {
+        (self.held / DRAW_FULL).min(1.0)
+    }
+}
+
+/// How fast a draw held for `held` seconds throws, as a share of the full speed;
+/// `None` if it was only a tap.
+pub fn draw_power(held: f32) -> Option<f32> {
+    (held >= DRAW_MIN).then(|| 0.35 + 0.65 * (held / DRAW_FULL).min(1.0))
+}
+
+/// Holding use with a `charge_throw` item draws it back; letting go throws it.
+#[allow(clippy::too_many_arguments)]
+fn charge_throw(
+    time: Res<Time>,
+    act: Actions,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    mode: Res<GameMode>,
+    items: Res<ItemRegistry>,
+    mut hotbar: ResMut<Hotbar>,
+    players: Query<&Player>,
+    mut charge: ResMut<Charge>,
+    mut projectiles: EventWriter<SpawnProjectile>,
+) {
+    let selected = hotbar.selected;
+    let held = hotbar.slots[selected];
+    let can = !held.is_empty() && items.throw_spec(held.id).charge && cursor_grabbed(windows);
+    // Switching away, or a menu opening, puts it down without throwing.
+    if !can || (charge.held > 0.0 && charge.slot != selected) {
+        if charge.held != 0.0 {
+            charge.held = 0.0;
+        }
+        return;
+    }
+    if act.pressed(Action::UseItem) {
+        charge.slot = selected;
+        charge.held += time.delta_secs();
+        return;
+    }
+    if charge.held == 0.0 {
+        return;
+    }
+    let power = draw_power(charge.held);
+    charge.held = 0.0;
+    let (Some(power), Ok(player)) = (power, players.single()) else { return };
+    let spec = items.throw_spec(held.id);
+    let mass = items.mass(held.id);
+    let dir = player.look_dir();
+    projectiles.write(SpawnProjectile {
+        pos: player.eye() - Vec3::Y * 0.1 + dir * 0.4,
+        stack: ItemStack { count: 1, ..held },
+        vel: dir * throw_speed_with(mass, spec.energy) * power,
+        mass,
+        spec,
+    });
+    if *mode == GameMode::Survival {
+        let slot = &mut hotbar.slots[selected];
+        slot.count -= 1;
+        if slot.count == 0 {
+            *slot = ItemStack::EMPTY;
+        }
+    }
+}
+
 /// A thrown thing hit a block: it deals its impact energy as damage there
 /// (`damage.rs` decides whether what it hit takes it).
 fn projectile_impacts(mut hits: EventReader<ProjectileHit>, mut damage: EventWriter<DamageEvent>) {
@@ -711,6 +788,21 @@ fn interact(
             return;
         }
     }
+    if let BlockUse::Cook(cooked) = using {
+        if act.pressed(Action::UseItem) && timers.place_t <= 0.0 {
+            timers.place_t = COOK_SECONDS;
+            drops.write(mined_drop(hit.pos + IVec3::Y, ItemStack::new(cooked, 1)));
+            if *mode == GameMode::Survival {
+                let selected = hotbar.selected;
+                let stack = &mut hotbar.slots[selected];
+                stack.count -= 1;
+                if stack.count == 0 {
+                    *stack = ItemStack::EMPTY;
+                }
+            }
+        }
+        return;
+    }
     if using == BlockUse::Sift {
         if act.pressed(Action::UseItem) && timers.sift_t <= 0.0 {
             timers.sift_t = SIFT_SECONDS;
@@ -898,6 +990,9 @@ fn placed_one(content: &mut Content, hotbar: &mut Hotbar, mode: GameMode, id: Bl
     }
 }
 
+/// Seconds between one thing cooking and the next while use is held.
+const COOK_SECONDS: f32 = 1.0;
+
 /// What right-clicking a block does, ahead of placing anything.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BlockUse {
@@ -907,6 +1002,8 @@ pub enum BlockUse {
     Sift,
     /// Put one more of the held thing in the same cell: it becomes this block.
     Stack(BlockId),
+    /// Cook one of the held thing over the fire: it becomes this item.
+    Cook(ItemId),
     /// Nothing special: whatever is held is placed as usual.
     Place,
 }
@@ -923,6 +1020,10 @@ pub fn use_of(blocks: &BlockRegistry, items: &ItemRegistry, aimed: BlockId, main
     });
     if let Some(stacked) = stacked {
         return BlockUse::Stack(stacked);
+    }
+    let cooked = items.def(main.id).cooks_into.as_ref().and_then(|name| items.by_name(name));
+    if let Some(cooked) = cooked.filter(|_| !main.is_empty() && blocks.def(aimed).heat) {
+        return BlockUse::Cook(cooked);
     }
     match lit {
         Some(lit) if items.can_spark(main, off) => BlockUse::Light(lit),
@@ -1127,6 +1228,7 @@ impl Plugin for InteractPlugin {
             .init_resource::<Hotbar>()
             .init_resource::<Mining>()
             .init_resource::<CrackOverlay>()
+            .init_resource::<Charge>()
             .init_resource::<DeathState>()
             .add_event::<SpawnDrop>()
             .add_systems(OnExit(AppState::InGame), reset_mining)
@@ -1135,6 +1237,7 @@ impl Plugin for InteractPlugin {
                 (
                     select_slot.run_if(crate::shader_editor::editor_closed),
                     throw_on_click.run_if(crate::shader_editor::editor_closed),
+                    charge_throw.run_if(crate::shader_editor::editor_closed),
                     interact.run_if(crate::shader_editor::editor_closed),
                     projectile_impacts,
                     pop_unsupported,
@@ -1386,6 +1489,37 @@ mod tests {
         map.set_block(at, reg.id("lily_pad"));
         map.set_block(at - IVec3::Y, AIR);
         assert_eq!(unsupported_floor(&map, &reg, at), Some(reg.id("lily_pad")), "the water's gone");
+    }
+
+    #[test]
+    fn a_stem_cooks_over_a_lit_fire_and_nowhere_else() {
+        let blocks = BlockRegistry::with_defaults();
+        let items = ItemRegistry::with_defaults(&blocks);
+        let held = |n: &str| ItemStack::new(items.id(n), 1);
+        let (stem, nothing) = (held("cattail_stem"), ItemStack::EMPTY);
+        let cooked = BlockUse::Cook(items.id("cooked_cattail_stem"));
+        for fire in ["campfire_logs", "campfire_sticks"] {
+            assert_eq!(use_of(&blocks, &items, blocks.id(&format!("{fire}_lit")), &stem, &nothing), cooked);
+            assert_eq!(use_of(&blocks, &items, blocks.id(fire), &stem, &nothing), BlockUse::Place);
+        }
+        let lit = blocks.id("campfire_logs_lit");
+        assert_eq!(use_of(&blocks, &items, lit, &held("stick"), &nothing), BlockUse::Place);
+        assert_eq!(use_of(&blocks, &items, lit, &nothing, &stem), BlockUse::Place);
+    }
+
+    #[test]
+    fn a_javelin_is_drawn_back_one_to_a_slot_and_a_longer_draw_throws_harder() {
+        let blocks = BlockRegistry::with_defaults();
+        let items = ItemRegistry::with_defaults(&blocks);
+        let javelin = items.id("cattail_javelin");
+        let spec = items.throw_spec(javelin);
+        assert!(spec.charge && spec.burst.is_some());
+        assert_eq!(items.def(javelin).max_stack, 1);
+        assert!(!items.def(javelin).throwable, "left click doesn't throw it");
+        assert!(!items.throw_spec(items.id("pebble")).charge);
+        assert_eq!(draw_power(DRAW_MIN * 0.5), None);
+        let (short, full) = (draw_power(DRAW_MIN).unwrap(), draw_power(DRAW_FULL).unwrap());
+        assert!(short < full && full == 1.0 && draw_power(9.0) == Some(1.0));
     }
 
     #[test]

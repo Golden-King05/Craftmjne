@@ -4123,3 +4123,7 @@ etc.) instead of inventing a new approach:
   blocks; walk it with `interact::column_of`. In water the cell is `name@water`, so
   compare with `BlockRegistry::dry(id)`, never the raw id. New block tags:
   `water_reach` (on ground), `needs_water`, `deep_form`, `drop_any`, `cut_drops`.
+- **Charged throws and bursts are throw tags** (`ThrowSpec::charge`/`burst`), so they ride
+  on the projectile. A projectile that is used up on impact must be despawned, not just
+  emptied: leaving it with `thrown_mass` set burst it again every frame (the headless test
+  caught it). Water plants aside, a lily pad is `floats: true`: `interact::stands_on`.

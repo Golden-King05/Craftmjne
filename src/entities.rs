@@ -275,6 +275,14 @@ fn spawn_entities(
     }
 }
 
+/// How brightly an unlit model standing in `cell` should be drawn, under a sky of
+/// colour `sky` (the same rule as `chunk.wgsl`).
+pub fn light_color(map: &ChunkMap, sky: Vec3, cell: IVec3) -> Color {
+    let light = map.get_light(cell);
+    let channel = |i: usize| (light.block[i] as f32 / 255.0).max(light.sky[i] as f32 / 255.0 * [sky.x, sky.y, sky.z][i]);
+    Color::linear_rgb(channel(0), channel(1), channel(2))
+}
+
 /// Keeps each entity's transform and light colour current.
 #[allow(clippy::type_complexity)]
 fn sync_entity_visuals(
@@ -295,13 +303,7 @@ fn sync_entity_visuals(
         transform.rotation = Quat::from_rotation_y(entity.yaw);
         let Some(def) = registry.defs.get(entity.kind) else { continue };
         let cell = (entity.pos + Vec3::Y * def.height * 0.5).floor().as_ivec3();
-        let light = map.get_light(cell);
-        let channel = |i: usize| {
-            let block = light.block[i] as f32 / 255.0;
-            let sky_part = light.sky[i] as f32 / 255.0 * [sky.x, sky.y, sky.z][i];
-            block.max(sky_part)
-        };
-        let color = Color::linear_rgb(channel(0), channel(1), channel(2));
+        let color = light_color(&map, sky, cell);
         if let Some(mat) = materials.get_mut(&material.0) {
             if mat.base_color != color {
                 mat.base_color = color;

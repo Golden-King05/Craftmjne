@@ -240,6 +240,12 @@ fn setup_hud(mut commands: Commands) {
         });
 }
 
+fn despawn_charge(mut commands: Commands, shown: Query<Entity, With<ChargeIcon>>) {
+    for e in &shown {
+        commands.entity(e).despawn();
+    }
+}
+
 fn despawn_hud(mut commands: Commands, roots: Query<Entity, With<HudRoot>>) {
     for e in &roots {
         commands.entity(e).despawn();
@@ -401,6 +407,40 @@ fn debug_panel(
     );
 }
 
+/// The thing being drawn back to throw, raised beside the view like a spear: it
+/// comes up and in as the draw grows.
+#[derive(Component)]
+struct ChargeIcon;
+
+fn sync_charge(
+    mut commands: Commands,
+    charge: Option<Res<crate::interact::Charge>>,
+    hotbar: Res<Hotbar>,
+    icons: ItemIcons,
+    mut shown: Query<(Entity, &mut Node), With<ChargeIcon>>,
+) {
+    let drawn = charge.filter(|c| c.held > 0.0).map(|c| c.drawn());
+    let place = |node: &mut Node, drawn: f32| {
+        node.right = Val::Percent(8.0 + 14.0 * drawn);
+        node.bottom = Val::Percent(-6.0 + 30.0 * drawn);
+    };
+    let Some(drawn) = drawn else {
+        for (e, _) in &shown {
+            commands.entity(e).despawn();
+        }
+        return;
+    };
+    if let Ok((_, mut node)) = shown.single_mut() {
+        place(&mut node, drawn);
+    } else if let Some(mut image) = icons.icon(hotbar.slots[hotbar.selected].id) {
+        // The icon runs bottom left to top right; flipped it points inwards.
+        image.flip_x = true;
+        let mut node = Node { position_type: PositionType::Absolute, width: Val::Px(280.0), height: Val::Px(280.0), ..default() };
+        place(&mut node, drawn);
+        commands.spawn((ChargeIcon, image, node));
+    }
+}
+
 pub struct UiPlugin;
 
 impl Plugin for UiPlugin {
@@ -408,10 +448,10 @@ impl Plugin for UiPlugin {
         app.init_resource::<DebugState>()
             .init_resource::<HotbarLabelState>()
             .add_systems(OnEnter(AppState::InGame), setup_hud)
-            .add_systems(OnExit(AppState::InGame), despawn_hud)
+            .add_systems(OnExit(AppState::InGame), (despawn_hud, despawn_charge))
             .add_systems(
                 Update,
-                (rebuild_hotbar, hotbar_label, hint_visibility, debug_panel)
+                (rebuild_hotbar, hotbar_label, hint_visibility, debug_panel, sync_charge)
                     .run_if(in_state(AppState::InGame)),
             );
     }

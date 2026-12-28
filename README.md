@@ -849,6 +849,18 @@ always at least one; cutting it with a sword or dagger gives 1-3 stems
 
 The first three follow the cattail placing rules. These are first-draft plants.
 
+### The cattail javelin, and cooking stems
+
+Hold right click with a **cattail javelin** to draw it back (it rises beside
+the view), let go to throw. A full second's draw throws hardest; a tap does
+nothing, and switching slots puts it down. One per slot. Where it lands it
+bursts into a cloud of seed fluff, about 3 blocks across and 7 seconds long,
+that you can't see through, and nothing is left to pick up. It works on any
+item through the `charge_throw` and `burst` tags.
+
+Right click a **lit campfire** with a cattail stem to cook it, one a second
+(`cooks_into` tag). Neither stem can be eaten yet: there's no food.
+
 ## The training dummy, entities and the player model
 
 `src/block_models.rs`, `src/entities.rs`, `src/player_model.rs`.

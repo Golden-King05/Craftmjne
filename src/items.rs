@@ -16,6 +16,7 @@
 
 use bevy::prelude::*;
 
+use crate::particles::BurstEvent;
 use crate::keybinds::{Action, Actions};
 use crate::blocks::{BlockTables, ItemStack, Tables, ThrowSpec};
 use crate::item_registry::ItemRegistry;
@@ -353,6 +354,7 @@ fn simulate_items(
     paused: Res<PauseState>,
     mut hits: EventWriter<ProjectileHit>,
     mut block_events: EventWriter<BlockSetEvent>,
+    mut bursts: EventWriter<BurstEvent>,
     mut items: Query<(Entity, &mut DroppedItem)>,
 ) {
     if paused.open {
@@ -400,6 +402,13 @@ fn simulate_items(
                         item.vel *= kept / speed;
                     } else {
                         hits.write(ProjectileHit { cell, speed, mass, damage_scale: item.thrown_spec.damage_scale });
+                        if let Some(burst) = item.thrown_spec.burst {
+                            // Gone in a cloud: nothing is left to pick up.
+                            bursts.write(BurstEvent { pos: item.pos, burst });
+                            item.thrown_mass = None;
+                            commands.entity(entity).despawn();
+                            break;
+                        }
                         // Lands where it hit, as an ordinary item that can be picked up again.
                         item.thrown_mass = None;
                         item.vel *= 0.1;
@@ -605,6 +614,7 @@ impl Plugin for ItemsPlugin {
             .add_event::<crate::sound::SoundEvent>()
             .add_event::<SpawnProjectile>()
             .add_event::<ProjectileHit>()
+            .add_event::<BurstEvent>()
             .init_resource::<LoadedItems>()
             .init_resource::<DeathState>()
             .init_resource::<Hotbar>()

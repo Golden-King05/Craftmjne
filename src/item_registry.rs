@@ -98,6 +98,8 @@ pub struct ItemDef {
     /// Sifts blocks that have a `sift` list, by right-clicking them.
     pub sieve: bool,
     pub throw: crate::blocks::ThrowSpec,
+    /// The item a lit fire turns this one into.
+    pub cooks_into: Option<String>,
     /// Seconds between melee hits while held.
     pub attack_cooldown: f32,
     /// Font its name is drawn in (tooltips); `None` = the default.
@@ -133,6 +135,7 @@ struct ItemFile {
     #[serde(default)]
     sieve: bool,
     attack_cooldown: Option<f32>,
+    cooks_into: Option<String>,
     font: Option<String>,
     #[serde(flatten)]
     throw: crate::blocks::ThrowFile,
@@ -222,6 +225,7 @@ impl ItemRegistry {
                     sieve: file.sieve,
                     throw: file.throw.spec(),
                     attack_cooldown: file.attack_cooldown.filter(|c| *c > 0.0).unwrap_or(crate::blocks::DEFAULT_ATTACK_COOLDOWN),
+                    cooks_into: file.cooks_into,
                     font: file.font.filter(|f| !f.trim().is_empty()),
                     id: file.id,
                 }
@@ -233,11 +237,16 @@ impl ItemRegistry {
                 assert!(reg.by_name(&entry.item).is_some(), "block {:?}: drops unknown item {:?}", def.id, entry.item);
             }
         }
+        for def in &reg.defs {
+            if let Some(into) = &def.cooks_into {
+                assert!(reg.by_name(into).is_some(), "item {:?}: cooks into unknown item {into:?}", def.id);
+            }
+        }
         reg
     }
 
     pub fn build(blocks: &BlockRegistry, plain: Vec<ItemDef>) -> Self {
-        let empty = ItemDef { id: "air".into(), name: "Nothing".into(), max_stack: 1, kind: ItemKind::Block(AIR), tool: None, mass: 0.0, throwable: false, spark: None, sieve: false, throw: Default::default(), attack_cooldown: crate::blocks::DEFAULT_ATTACK_COOLDOWN, font: None };
+        let empty = ItemDef { id: "air".into(), name: "Nothing".into(), max_stack: 1, kind: ItemKind::Block(AIR), tool: None, mass: 0.0, throwable: false, spark: None, sieve: false, throw: Default::default(), cooks_into: None, attack_cooldown: crate::blocks::DEFAULT_ATTACK_COOLDOWN, font: None };
         let mut reg = Self {
             defs: vec![empty],
             by_name: HashMap::new(),
@@ -262,6 +271,7 @@ impl ItemRegistry {
                 sieve: false,
                 throw: def.throw,
                 attack_cooldown: def.attack_cooldown,
+                cooks_into: None,
                 font: def.font.clone(),
             });
             reg.of_block[block] = id;
@@ -602,6 +612,7 @@ mod tests {
             sieve: false,
             throw: Default::default(),
             attack_cooldown: crate::blocks::DEFAULT_ATTACK_COOLDOWN,
+            cooks_into: None,
             font: None,
         };
         ItemRegistry::build(&blocks, plain().into_iter().chain([def]).collect());
@@ -662,6 +673,7 @@ mod tests {
     fn a_tool_naming_an_unknown_tier_fails_at_startup() {
         let blocks = BlockRegistry::with_defaults();
         let def = ItemDef {
+            cooks_into: None,
             id: "mithril_pick".into(),
             name: "Mithril Pick".into(),
             max_stack: 1,

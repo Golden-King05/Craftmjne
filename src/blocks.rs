@@ -252,10 +252,29 @@ pub struct ThrowSpec {
     /// Multiplier on impact damage (`throw_damage`); 1.0 is the standard
     /// quarter damage per joule.
     pub damage_scale: f32,
+    /// Drawn back by holding use and thrown on letting go (`charge_throw`).
+    pub charge: bool,
+    /// Instead of landing it bursts into a cloud and is gone (`burst`).
+    pub burst: Option<Burst>,
+}
+
+/// The cloud a thrown thing bursts into: thick enough to hide behind.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Burst {
+    pub radius: f32,
+    pub seconds: f32,
+    pub color: [u8; 3],
+}
+
+impl Default for Burst {
+    fn default() -> Self {
+        Self { radius: 3.0, seconds: 7.0, color: [224, 214, 186] }
+    }
 }
 
 impl ThrowSpec {
-    pub const DEFAULT: Self = Self { energy: 8.0, drag: 0.002, cooldown: 0.35, damage_scale: 1.0 };
+    pub const DEFAULT: Self = Self { energy: 8.0, drag: 0.002, cooldown: 0.35, damage_scale: 1.0, charge: false, burst: None };
 }
 
 impl Default for ThrowSpec {
@@ -272,6 +291,9 @@ pub struct ThrowFile {
     throw_drag: Option<f32>,
     throw_cooldown: Option<f32>,
     throw_damage: Option<f32>,
+    #[serde(default)]
+    charge_throw: bool,
+    burst: Option<Burst>,
 }
 
 impl ThrowFile {
@@ -283,6 +305,8 @@ impl ThrowFile {
             drag: pos(self.throw_drag, d.drag),
             cooldown: pos(self.throw_cooldown, d.cooldown),
             damage_scale: pos(self.throw_damage, d.damage_scale),
+            charge: self.charge_throw,
+            burst: self.burst.filter(|b| b.radius > 0.0 && b.radius.is_finite() && b.seconds > 0.0),
         }
     }
 }
@@ -2668,7 +2692,7 @@ mod tests {
         )
         .unwrap()
         .into_def();
-        assert_eq!(custom.throw, ThrowSpec { energy: 30.0, drag: 0.01, cooldown: 1.5, damage_scale: 2.0 });
+        assert_eq!(custom.throw, ThrowSpec { energy: 30.0, drag: 0.01, cooldown: 1.5, damage_scale: 2.0, charge: false, burst: None });
         let bad = serde_json::from_str::<BlockFile>(r#"{"id": "x", "throw_energy": -3.0, "throw_cooldown": 0.0}"#)
             .unwrap()
             .into_def();

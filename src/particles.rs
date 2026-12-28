@@ -18,7 +18,10 @@ use bevy::prelude::*;
 use bevy::render::mesh::{Indices, PrimitiveTopology};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
+use crate::blocks::Burst;
 use crate::player::Player;
+use crate::render::{ChunkMaterial, ChunkMaterials};
+use crate::world::ChunkMap;
 use crate::state::AppState;
 
 /// Where a damage number starts, in blocks above the target's feet (about
@@ -254,7 +257,139 @@ fn update_damage_numbers(
     }
 }
 
-fn despawn_on_exit(mut commands: Commands, numbers: Query<Entity, With<DamageNumber>>) {
+/// Something burst at `pos` into a cloud.
+#[derive(Event, Clone, Copy, Debug)]
+pub struct BurstEvent {
+    pub pos: Vec3,
+    pub burst: Burst,
+}
+
+/// One tuft of a burst cloud.
+#[derive(Component)]
+pub struct Mote {
+    vel: Vec3,
+    age: f32,
+    life: f32,
+    size: f32,
+}
+
+/// Tufts per cubic block of radius, and how wide one is: together, enough that
+/// you can't see through the middle of a cloud.
+const MOTES_PER_BLOCK: f32 = 8.0;
+const MOTE_SIZE: f32 = 0.75;
+/// How quickly a tuft loses its speed, so it bursts out and then hangs.
+const MOTE_DRAG: f32 = 5.0;
+const MOTE_PIXELS: usize = 8;
+
+/// Where each tuft of a burst heads: its starting velocity, size and lifetime.
+pub fn burst_motes(burst: &Burst, seed: u32) -> Vec<(Vec3, f32, f32)> {
+    let mut rng = crate::noise::mulberry32(seed);
+    let count = (burst.radius.powi(3) * MOTES_PER_BLOCK).clamp(8.0, 600.0) as usize;
+    (0..count)
+        .map(|_| {
+            let (up, around) = (rng() * 2.0 - 1.0, rng() * std::f32::consts::TAU);
+            let flat = (1.0 - up * up).sqrt();
+            let dir = Vec3::new(flat * around.cos(), up, flat * around.sin());
+            // Under drag a tuft travels `speed / drag`, so this fills the ball.
+            let speed = burst.radius * rng().cbrt() * MOTE_DRAG;
+            (dir * speed, MOTE_SIZE * (0.7 + rng() * 0.6), burst.seconds * (0.8 + rng() * 0.2))
+        })
+        .collect()
+}
+
+/// A ragged tuft of seed fluff: white (the material colours it), holes cut out.
+fn tuft_image() -> Image {
+    let mut rng = crate::noise::mulberry32(0x5eed);
+    let mut pixels = vec![0u8; MOTE_PIXELS * MOTE_PIXELS * 4];
+    for y in 0..MOTE_PIXELS {
+        for x in 0..MOTE_PIXELS {
+            let (dx, dy) = (x as f32 - 3.5, y as f32 - 3.5);
+            let inside = dx * dx + dy * dy < 14.0 && rng() < 0.8;
+            let shade = 200 + (rng() * 55.0) as u8;
+            pixels[(y * MOTE_PIXELS + x) * 4..][..4].copy_from_slice(&[shade, shade, shade, if inside { 255 } else { 0 }]);
+        }
+    }
+    let size = Extent3d { width: MOTE_PIXELS as u32, height: MOTE_PIXELS as u32, depth_or_array_layers: 1 };
+    let mut image = Image::new(size, TextureDimension::D2, pixels, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default());
+    image.sampler = ImageSampler::nearest();
+    image
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_bursts(
+    mut events: EventReader<BurstEvent>,
+    mut commands: Commands,
+    map: Option<Res<ChunkMap>>,
+    chunk_materials: Option<Res<ChunkMaterials>>,
+    chunk_assets: Option<Res<Assets<ChunkMaterial>>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut counter: Local<u32>,
+) {
+    for ev in events.read() {
+        let sky = chunk_materials
+            .as_ref()
+            .zip(chunk_assets.as_ref())
+            .and_then(|(m, a)| a.get(&m.solid).map(|a| a.params.sky_light))
+            .map_or(Vec3::ONE, |c| Vec3::new(c.red, c.green, c.blue));
+        // Lit as the air just above where it burst.
+        let centre = ev.pos + Vec3::Y * 0.8;
+        let light = map.as_ref().map_or(Color::WHITE, |m| crate::entities::light_color(m, sky, centre.floor().as_ivec3())).to_linear();
+        let [r, g, b] = ev.burst.color;
+        let tint = Color::srgb_u8(r, g, b).to_linear();
+        // A few shades, so the cloud has some depth to it.
+        let texture = images.add(tuft_image());
+        let shades = [1.0, 0.82, 0.66].map(|shade: f32| {
+            materials.add(StandardMaterial {
+                base_color: Color::linear_rgb(tint.red * light.red * shade, tint.green * light.green * shade, tint.blue * light.blue * shade),
+                base_color_texture: Some(texture.clone()),
+                unlit: true,
+                alpha_mode: AlphaMode::Mask(0.5),
+                cull_mode: None,
+                ..default()
+            })
+        });
+        let quad = meshes.add(Rectangle::new(1.0, 1.0));
+        *counter = counter.wrapping_add(1);
+        for (i, (vel, size, life)) in burst_motes(&ev.burst, *counter).into_iter().enumerate() {
+            commands.spawn((
+                Mote { vel, age: 0.0, life, size },
+                Mesh3d(quad.clone()),
+                MeshMaterial3d(shades[i % shades.len()].clone()),
+                Transform::from_translation(centre).with_scale(Vec3::ZERO),
+            ));
+        }
+    }
+}
+
+fn update_motes(
+    mut commands: Commands,
+    time: Res<Time>,
+    players: Query<&Transform, (With<Player>, Without<Mote>)>,
+    mut motes: Query<(Entity, &mut Mote, &mut Transform)>,
+) {
+    let facing = players.single().map(|t| t.rotation).unwrap_or(Quat::IDENTITY);
+    let dt = time.delta_secs();
+    for (entity, mut mote, mut transform) in &mut motes {
+        mote.age += dt;
+        if mote.age >= mote.life {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        let slowed = (-MOTE_DRAG * dt).exp();
+        // The exact distance covered while slowing, whatever the frame rate.
+        transform.translation += mote.vel * (1.0 - slowed) / MOTE_DRAG - Vec3::Y * 0.08 * dt;
+        mote.vel *= slowed;
+        // Pops into being, and thins away over its last second and a half.
+        let grow = (mote.age / 0.15).min(1.0);
+        let fade = ((mote.life - mote.age) / 1.5).min(1.0);
+        transform.scale = Vec3::splat(mote.size * grow * fade);
+        transform.rotation = facing;
+    }
+}
+
+fn despawn_on_exit(mut commands: Commands, numbers: Query<Entity, Or<(With<DamageNumber>, With<Mote>)>>) {
     for e in &numbers {
         commands.entity(e).despawn();
     }
@@ -266,10 +401,11 @@ impl Plugin for ParticlesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ParticleAssets>()
             .add_event::<DamageNumberEvent>()
+            .add_event::<BurstEvent>()
             .add_systems(OnExit(AppState::InGame), despawn_on_exit)
             .add_systems(
                 Update,
-                (spawn_damage_numbers, update_damage_numbers).chain().run_if(in_state(AppState::InGame)),
+                (spawn_damage_numbers, update_damage_numbers, spawn_bursts, update_motes).chain().run_if(in_state(AppState::InGame)),
             );
     }
 }
@@ -291,6 +427,18 @@ mod tests {
         assert!(f.height(top * 0.5) > START_HEIGHT);
         let lowest = (0..=120).map(|i| f.height(LIFETIME * i as f32 / 120.0)).fold(f32::MAX, f32::min);
         assert!(lowest >= END_HEIGHT - 1e-4 && lowest > 0.0, "{lowest}");
+    }
+
+    #[test]
+    fn a_burst_fills_its_radius_from_the_middle_out() {
+        let burst = Burst::default();
+        let motes = burst_motes(&burst, 3);
+        assert!(motes.len() > 150, "{}", motes.len());
+        let reach: Vec<f32> = motes.iter().map(|m| m.0.length() / MOTE_DRAG).collect();
+        assert!(reach.iter().all(|&r| r <= burst.radius + 1e-4));
+        assert!(reach.iter().filter(|&&r| r > burst.radius * 0.6).count() > motes.len() / 3, "spreads out");
+        assert!(motes.iter().any(|m| m.0.y > 0.0) && motes.iter().any(|m| m.0.y < 0.0));
+        assert!(motes.iter().all(|m| m.2 <= burst.seconds));
     }
 
     #[test]

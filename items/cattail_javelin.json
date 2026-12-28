@@ -1,5 +1,12 @@
 {
   "id": "cattail_javelin",
   "name": "Cattail Javelin",
-  "max_stack": 1
+  "max_stack": 1,
+  "mass": 0.6,
+  "charge_throw": true,
+  "throw_energy": 110,
+  "burst": {
+    "radius": 3.0,
+    "seconds": 7.0
+  }
 }

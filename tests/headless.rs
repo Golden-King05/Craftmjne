@@ -1373,6 +1373,40 @@ fn a_thrown_pebble_hits_the_ground_and_lands_as_an_item() {
     assert_eq!(items, vec![(pebble, None)]);
 }
 
+/// A thrown javelin bursts where it lands, and nothing of it is left to pick up.
+#[test]
+fn a_thrown_javelin_bursts_and_is_gone() {
+    use craftmjne::items::{DroppedItem, SpawnProjectile};
+    use craftmjne::particles::BurstEvent;
+    #[derive(Resource, Default)]
+    struct Bursts(Vec<BurstEvent>);
+    let temp = temp_saves();
+    let mut app = headless_app(&temp);
+    app.init_resource::<Bursts>();
+    app.add_systems(Update, |mut events: EventReader<BurstEvent>, mut log: ResMut<Bursts>| {
+        log.0.extend(events.read().copied());
+    });
+    assert!(run_until(&mut app, |app| app.world().resource::<ChunkMap>().stats().1 >= 9, 2000));
+    let start = open_air_run(&app, 2);
+    let (javelin, spec) = {
+        let items = app.world().resource::<craftmjne::item_registry::ItemRegistry>();
+        let id = items.id("cattail_javelin");
+        (id, items.throw_spec(id))
+    };
+    app.world_mut().send_event(SpawnProjectile {
+        pos: start.as_vec3() + Vec3::new(0.5, 3.0, 0.5),
+        stack: craftmjne::item_registry::ItemStack::new(javelin, 1),
+        vel: Vec3::new(0.0, -10.0, 0.0),
+        mass: 0.6,
+        spec,
+    });
+    assert!(run_until(&mut app, |app| !app.world().resource::<Bursts>().0.is_empty(), 1500), "it burst");
+    app.update();
+    app.update();
+    assert_eq!(app.world().resource::<Bursts>().0.len(), 1);
+    assert_eq!(app.world_mut().query::<&DroppedItem>().iter(app.world()).filter(|i| i.stack.id == javelin).count(), 0);
+}
+
 /// A pebble shatters glass and loses most of its speed doing it: one throw
 /// gets through two panes and stalls on the third, and a second finishes it.
 #[test]
