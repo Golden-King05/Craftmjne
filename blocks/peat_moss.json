@@ -1,0 +1,8 @@
+{
+  "id": "peat_moss",
+  "name": "Peat Moss",
+  "hardness": 0.5,
+  "tool": "shovel",
+  "tool_response": 0.5,
+  "sound": "grass"
+}

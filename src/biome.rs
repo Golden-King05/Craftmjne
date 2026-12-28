@@ -213,6 +213,10 @@ pub enum Biome {
     /// An overlay on a cold sea: icebergs adrift, thickest near cold coasts
     /// where they calve, thinning out across the open water.
     Icebergs,
+    /// The three wetlands (`wetlands.rs`): where water gathers and can't get away.
+    Swamp,
+    Marsh,
+    Fen,
 }
 
 impl Biome {
@@ -252,8 +256,14 @@ impl Biome {
             Biome::Forest => 0.08,
             Biome::AlphaPlains => 0.012,
             Biome::Plains => 0.0025,
+            Biome::Swamp => 0.08,
             _ => 0.0,
         }
+    }
+
+    /// Any of the three wetlands.
+    pub fn is_wetland(self) -> bool {
+        matches!(self, Biome::Swamp | Biome::Marsh | Biome::Fen)
     }
 
     /// Grassland and forest: where alpha-plains basins can form, as opposed
@@ -265,7 +275,7 @@ impl Biome {
     /// Every biome that exists, for anything that needs to enumerate them
     /// (`/locate biome`'s argument autocomplete and parsing) instead of
     /// re-deriving the list by hand.
-    pub const ALL: [Biome; 9] = [
+    pub const ALL: [Biome; 12] = [
         Biome::Plains,
         Biome::AlphaPlains,
         Biome::Forest,
@@ -275,6 +285,9 @@ impl Biome {
         Biome::TemperateSea,
         Biome::ColdSea,
         Biome::Icebergs,
+        Biome::Swamp,
+        Biome::Marsh,
+        Biome::Fen,
     ];
 
     /// The lowercase name a player types to refer to this biome in chat
@@ -290,6 +303,9 @@ impl Biome {
             Biome::TemperateSea => "temperate_sea",
             Biome::ColdSea => "cold_sea",
             Biome::Icebergs => "icebergs",
+            Biome::Swamp => "swamp",
+            Biome::Marsh => "marsh",
+            Biome::Fen => "fen",
         }
     }
 

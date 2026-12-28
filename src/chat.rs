@@ -722,11 +722,14 @@ mod tests {
             vec![
                 "locate biome alpha_plains",
                 "locate biome cold_sea",
+                "locate biome fen",
                 "locate biome forest",
                 "locate biome icebergs",
+                "locate biome marsh",
                 "locate biome mountain",
                 "locate biome plains",
                 "locate biome snow",
+                "locate biome swamp",
                 "locate biome temperate_sea",
                 "locate biome warm_sea",
             ]

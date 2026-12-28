@@ -811,6 +811,22 @@ they were, with air above.)
   ground can contain it and falls as a curtain of real falling water (frozen
   solid in freezing biomes).
 
+### Wetlands
+
+Swamps, marshes and fens (`src/wetlands.rs`) form only where water can't get
+away: in closed hollows of the land (most, not all of them) and in patches of
+low ground beside rivers. Snow country has none. Together they are the
+*wetlands*; each is its own biome (`/locate biome swamp`).
+
+| | Ground | Water | Growth |
+|---|---|---|---|
+| **Swamp** (humid places) | mud, grassy hummocks | most of it | trees, swamp ferns |
+| **Marsh** | mud | about half | open |
+| **Fen** | peat moss | small pools | sedge |
+
+River banks also have clumps of mud. Sedge and swamp fern are placeholder
+plants. **Peat moss** is a soft shovel block with no special mechanics yet.
+
 ## The training dummy, entities and the player model
 
 `src/block_models.rs`, `src/entities.rs`, `src/player_model.rs`.

@@ -24,6 +24,7 @@
 //! To customize generation, swap the generator constructed in
 //! `world::compile_content` for your own.
 
+use crate::wetlands::{Hollow, Hollows, Wet};
 use crate::biome::{self, Biome};
 use crate::blocks::{BlockId, BlockRegistry, Transparency, AIR, AXIS_Y, FLUID_FALLING, FLUID_SOURCE};
 use crate::delta::{DeltaKind, DeltaSample};
@@ -60,6 +61,18 @@ const TWIG_RADIUS: i32 = 2;
 const TWIG_CHANCE: f32 = 0.09;
 /// How high the clay noise must reach for wet ground to be clay; lower is more clay.
 const CLAY_PATCH: f64 = 0.2;
+/// How high the mud noise must reach for a river bank column to be mud.
+/// How far around a column wetlands are looked for, to hold their water.
+const GRID_RING: i32 = 4;
+const BANK_MUD: f64 = 0.15;
+/// Riverbank wetlands: how far past the channel they reach, how high above the river's
+/// water the low ground may be, and how much of the patch noise must be passed.
+const POCKET_REACH: f64 = 14.0;
+const POCKET_RISE: f64 = 2.5;
+const POCKET_PATCH: f64 = 0.35;
+/// Chance a wetland column holds its kind's plant.
+const SEDGE_CHANCE: f32 = 0.3;
+const FERN_CHANCE: f32 = 0.18;
 /// Chance any other dry, open column has a pebble on it.
 const PEBBLE_CHANCE: f32 = 0.016;
 /// Grass plants grow in patches this many blocks across; each patch has its
@@ -559,6 +572,8 @@ pub struct ColumnProfile {
     /// flowing level where a river's surface is easing down from one block
     /// to the next (see `raw_column_with`).
     pub top_level: u8,
+    /// The wetland this column is part of.
+    pub wet: Option<Wet>,
 }
 
 /// Ground a wetland lays down (see `TerrainGenerator::wetland`).
@@ -591,6 +606,27 @@ pub struct Wetland {
     pub kind: WetlandKind,
     pub level: f64,
     basin: Arc<crate::drainage::Basin>,
+}
+
+/// The untouched terrain, as the wetland search sees it.
+struct BowlLand<'a>(&'a TerrainGenerator);
+
+impl crate::drainage::Landscape for BowlLand<'_> {
+    fn routing_height(&self, x: f64, z: f64) -> f64 {
+        self.0.natural_height(x.floor() as i32, z.floor() as i32)
+    }
+    fn ground_height(&self, x: f64, z: f64) -> f64 {
+        self.routing_height(x, z)
+    }
+    fn is_sea(&self, x: f64, z: f64) -> bool {
+        self.routing_height(x, z) < SEA_LEVEL as f64
+    }
+    fn incision(&self, _: f64, _: f64) -> f64 {
+        0.0
+    }
+    fn base_level(&self) -> f64 {
+        SEA_LEVEL as f64
+    }
 }
 
 /// A freshly generated chunk's block ids plus its fluid levels. Every
@@ -738,6 +774,9 @@ struct TerrainIds {
     coal: BlockId,
     iron: BlockId,
     mud: BlockId,
+    peat: BlockId,
+    sedge: BlockId,
+    fern: BlockId,
     clay: BlockId,
     salt: BlockId,
     pebble: BlockId,
@@ -793,6 +832,8 @@ pub struct TerrainGenerator {
     /// Each pit's wetland (or `None` if no river reaches it), computed once.
     oxbows: Mutex<HashMap<crate::drainage::Cell, Option<Oxbow>>>,
     wetlands: Mutex<HashMap<crate::drainage::Cell, Option<Arc<Wetland>>>>,
+    /// Swamps, marshes and fens (`wetlands.rs`).
+    hollows: Hollows,
 }
 
 impl TerrainGenerator {
@@ -825,6 +866,9 @@ impl TerrainGenerator {
                 coal: reg.id("coal_ore"),
                 iron: reg.id("iron_ore"),
                 mud: reg.id("mud"),
+                peat: reg.id("peat_moss"),
+                sedge: reg.id("sedge"),
+                fern: reg.id("swamp_fern"),
                 clay: reg.id("clay"),
                 salt: reg.id("salt"),
                 pebble: reg.id("pebble"),
@@ -852,6 +896,7 @@ impl TerrainGenerator {
             climate: biome::ClimateMaps::for_seed(seed),
             drainage: crate::drainage::Network::new(seed),
             wetlands: Mutex::new(HashMap::new()),
+            hollows: Hollows::new(seed),
             oxbows: Mutex::new(HashMap::new()),
         }
     }
@@ -1530,6 +1575,20 @@ impl TerrainGenerator {
         Some((wetland, inside > 0.5))
     }
 
+    /// The wetland of the hollow column `(wx, wz)` lies in, if any.
+    fn hollow_at(&self, wx: i32, wz: i32) -> Option<Hollow> {
+        self.hollows.at(&BowlLand(self), SEA_LEVEL as f64, wx, wz, |x, z| self.wet_climate(x, z))
+    }
+
+    /// The humidity at `(wx, wz)`, or `None` where it is no place for a wetland.
+    fn wet_climate(&self, wx: i32, wz: i32) -> Option<f32> {
+        biome::region_biome_at(&self.climate, wx, wz).grassland().then(|| self.climate.humidity(wx, wz))
+    }
+
+    fn pool_at(&self, wx: i32, wz: i32, wet: Wet) -> bool {
+        self.terrain.fbm2(wx as f64 * 0.09 + 41.0, wz as f64 * 0.09 - 77.0, 2) > wet.pools_above()
+    }
+
     /// One column's profile *before* the levee rule in `column_profile` -
     /// what the river and sea alone make of it, blended into any old chunks
     /// around it. A column inside an old chunk is that chunk's own column.
@@ -1546,6 +1605,7 @@ impl TerrainGenerator {
                 alpha_plains: false,
                 oxbow: false,
                 top_level: FLUID_SOURCE,
+                wet: None,
             };
         }
         let segments = blend.segments(self, wx, wz);
@@ -1565,6 +1625,8 @@ impl TerrainGenerator {
         let mut top_level = FLUID_SOURCE;
         let (mut river_bank, mut near_river) = (false, false);
         let mut oxbow = None;
+        // Low ground beside a river, where a wetland may sit: the river's water level.
+        let (mut pocket, mut pocket_reach) = (None, false);
 
         if let Some(r) = self.river_sample(wx, wz, natural, segments) {
             // Not where the river itself runs, nor beside an old chunk.
@@ -1574,6 +1636,10 @@ impl TerrainGenerator {
             oxbow = r.oxbow.filter(|_| dry <= 0.0 && offset.abs() < 0.5 && r.distance > r.half_width);
             let water = r.water.floor();
             let half_width = r.half_width;
+            pocket_reach = r.distance <= half_width + POCKET_REACH + 2.0 && half_width >= 0.5;
+            if r.distance > half_width && r.distance <= half_width + POCKET_REACH && half_width >= 0.5 {
+                pocket = Some(water);
+            }
             // The channel and the banks right beside it: what the levee rule
             // has to hold in, and where a cave would drain the river.
             if r.distance <= half_width + 3.0 {
@@ -1651,6 +1717,8 @@ impl TerrainGenerator {
         // None in a great river's floodplain: it drains them.
         let wet = self.wetland_near(wx, wz).filter(|_| great.is_none_or(|g| g.distance > g.half_width + GREAT_JOIN));
         near_wetland |= wet.is_some();
+        // A marsh the river itself lays down counts as one too.
+        let river_marsh = wet.as_ref().is_some_and(|w| w.0.kind == WetlandKind::Marsh);
         if let (Some((wetland, inside)), true) = (wet, untouched) {
             let level = wetland.level;
             match wetland.kind {
@@ -1690,6 +1758,43 @@ impl TerrainGenerator {
                     }
                 }
                 _ => {}
+            }
+        }
+
+        // Swamps, marshes and fens: in closed hollows the river has left alone, and in
+        // patches of low ground beside rivers.
+        let mut wet = (river_marsh && surface == Surface::Mud).then_some(Wet::Marsh);
+        // Whatever stands around a wetland has to hold its water in.
+        near_wetland |= [(1, 0), (-1, 0), (0, 1), (0, -1), (GRID_RING, 0), (-GRID_RING, 0), (0, GRID_RING), (0, -GRID_RING), (0, 0)]
+            .iter()
+            .any(|&(dx, dz)| self.hollow_at(wx + dx, wz + dz).is_some());
+        near_river |= pocket_reach;
+        let open = surface == Surface::Normal && river_water.is_none() && great.is_none() && oxbow.is_none() && untouched;
+        if open && h >= natural - 0.5 {
+            // A hollow straddling a snow line stays dry ground on the snowy side.
+            let level = self.hollow_at(wx, wz).filter(|k| natural <= k.level as f64 + 1.0 && self.wet_climate(wx, wz).is_some());
+            if let Some(hollow) = level {
+                near_wetland = true;
+                wet = Some(hollow.wet);
+                // Ground at the water's height, a block under it where it pools; the
+                // hollow's deeper parts are filled in to that.
+                let pool = self.pool_at(wx, wz, hollow.wet);
+                // (Up to a block of higher ground is shaved off to meet it.)
+                h = (hollow.level - pool as i32) as f64;
+                pond = pool.then_some(hollow.level);
+            }
+        }
+        if let (None, Some(water), true) = (wet, pocket, open) {
+            let patch = self.coast.fbm2(wx as f64 * 0.028 - 311.0, wz as f64 * 0.028 + 97.0, 2);
+            let climate = self.wet_climate(wx, wz);
+            if let (true, Some(humidity)) = (patch > POCKET_PATCH && h >= water - 0.5 && h <= water + POCKET_RISE, climate) {
+                let kind = Wet::pick(humidity, hash2(wx.div_euclid(48), wz.div_euclid(48), self.seed ^ 0x6c0f));
+                let pool = self.pool_at(wx, wz, kind);
+                wet = Some(kind);
+                near_river = true;
+                h = water - pool as i32 as f64;
+                pond = pool.then_some(water as i32);
+                river_bank = false;
             }
         }
 
@@ -1757,6 +1862,7 @@ impl TerrainGenerator {
             alpha_plains,
             oxbow: by_oxbow,
             top_level: if river_water.is_some() && river_water == water_top { top_level } else { FLUID_SOURCE },
+            wet,
         }
     }
 
@@ -1868,6 +1974,12 @@ impl TerrainGenerator {
             let sea = biome::sea_biome_at(&self.climate, wx, wz);
             return if sea == Biome::ColdSea && self.in_iceberg_waters(wx, wz) { Biome::Icebergs } else { sea };
         }
+        match col.wet {
+            Some(Wet::Swamp) => return Biome::Swamp,
+            Some(Wet::Marsh) => return Biome::Marsh,
+            Some(Wet::Fen) => return Biome::Fen,
+            None => {}
+        }
         let region = if col.alpha_plains { Biome::AlphaPlains } else { biome::region_biome_at(&self.climate, wx, wz) };
         biome::zoned_biome(region, self.mountainness(wx, wz), col.height)
     }
@@ -1881,6 +1993,7 @@ impl TerrainGenerator {
         col.water_top == Some(SEA_LEVEL)
             && !col.in_river
             && col.surface == Surface::Normal
+            && col.wet.is_none()
             && self.continent_value(wx, wz) < OCEAN_THRESHOLD + SEA_BIOME_REACH
     }
 
@@ -1929,7 +2042,8 @@ impl TerrainGenerator {
         let h = col.height;
         // Trees stand on a delta's higher ground too, barely above the sea.
         let delta = col.surface == Surface::Silt && h == SEA_LEVEL + 1;
-        if col.water_top.is_some() || col.river_bank || h >= SNOW_LINE || (!delta && (col.surface != Surface::Normal || h <= SEA_LEVEL + 2))
+        let swamp = col.wet == Some(Wet::Swamp) && col.water_top.is_none_or(|w| w <= h + 1);
+        if (col.water_top.is_some() && !swamp) || col.river_bank || h >= SNOW_LINE || (!delta && !swamp && (col.surface != Surface::Normal || h <= SEA_LEVEL + 2))
         {
             return None;
         }
@@ -1959,6 +2073,7 @@ impl TerrainGenerator {
         let wet_ground = col.in_river
             || col.river_bank
             || col.surface == Surface::Mud
+            || col.wet.is_some()
             || (col.surface == Surface::Silt && col.water_top.is_some());
         wet_ground && self.coast.fbm2(wx as f64 * 0.045 + 61.0, wz as f64 * 0.045 - 29.0, 2) > CLAY_PATCH
     }
@@ -1968,8 +2083,19 @@ impl TerrainGenerator {
         let h = col.height;
         let beach = h <= SEA_LEVEL + 1 || col.river_bank;
         let snowy = h >= SNOW_LINE;
+        let banks_mud = col.river_bank && self.coast.fbm2(at.0 as f64 * 0.11 + 5.0, at.1 as f64 * 0.11 + 213.0, 2) > BANK_MUD;
         if self.clay_at(at.0, at.1, col) {
             ids.clay
+        } else if col.wet == Some(Wet::Fen) {
+            ids.peat
+        } else if col.wet == Some(Wet::Marsh) {
+            ids.mud
+        } else if col.wet == Some(Wet::Swamp) {
+            // Mud under the water and in patches; grass on the hummocks.
+            let hummock = self.coast.fbm2(at.0 as f64 * 0.13 - 9.0, at.1 as f64 * 0.13 + 31.0, 2) > 0.15;
+            if col.water_top.is_none() && hummock { ids.grass } else { ids.mud }
+        } else if banks_mud {
+            ids.mud
         } else if col.surface == Surface::Silt {
             // Delta land is green right down to the water.
             if biome == Biome::Snow { ids.snow } else if col.water_top.is_some() { ids.sand } else { ids.grass }
@@ -2155,8 +2281,8 @@ impl TerrainGenerator {
                 let top_id = self.top_block((wx, wz), &col, biome, coast, rock, rise);
                 let fill_id = if top_id == ids.clay {
                     ids.clay
-                } else if col.surface == Surface::Mud {
-                    ids.mud
+                } else if col.surface == Surface::Mud || col.wet.is_some() || top_id == ids.mud {
+                    if col.wet == Some(Wet::Fen) { ids.peat } else { ids.mud }
                 } else if col.surface == Surface::Salt {
                     ids.sand
                 } else if rock || coast == CoastPart::Stack {
@@ -2244,7 +2370,7 @@ impl TerrainGenerator {
                         }
                     }
                     // Gravel patches on sea and river beds.
-                    if col.surface == Surface::Normal && hash2(wx, wz, seed ^ 0x1234) < 0.3 {
+                    if col.surface == Surface::Normal && col.wet.is_none() && hash2(wx, wz, seed ^ 0x1234) < 0.3 {
                         blocks[base + h as usize] = ids.gravel;
                     }
                 } else if biome == Biome::Mountain && hash2(wx, wz, seed ^ 0x4d7e) < 0.15 {
@@ -2406,6 +2532,10 @@ impl TerrainGenerator {
                     && hash2(wx, wz, seed ^ 0x9eb1) < PEBBLE_CHANCE
                 {
                     blocks[above] = ids.pebble;
+                } else if ground == ids.peat && hash2(wx, wz, seed ^ 0x5ed9) < SEDGE_CHANCE {
+                    blocks[above] = ids.sedge;
+                } else if col.wet == Some(Wet::Swamp) && hash2(wx, wz, seed ^ 0xfe14) < FERN_CHANCE {
+                    blocks[above] = ids.fern;
                 } else if ground == ids.grass {
                     if let Some((lower, upper)) = grass_plant_at(wx, wz, seed, &ids) {
                         // A tall plant needs the cell over it free (a leaf may be there).
@@ -3303,7 +3433,12 @@ mod tests {
         // Except leaves and the twigs under them: a tree standing in old
         // land isn't drawn again, so its overhang into the new chunk isn't.
         let tree = [reg.id("leaves"), reg.id("twig")];
-        assert!(a.iter().zip(&b).all(|(&a, &b)| a == b || (a == AIR && tree.contains(&b))));
+        // Nor is a tall plant kept down by leaves that would have been over it.
+        let same = |i: usize| {
+            a[i] == b[i] || tree.contains(&b[i]) || (b[i] == AIR && b.get(i + 1) == Some(&reg.id("leaves")))
+        };
+        let diff: Vec<_> = (0..a.len()).filter(|&i| !same(i)).map(|i| (reg.def(a[i]).id.clone(), reg.def(b[i]).id.clone())).take(8).collect();
+        assert!(diff.is_empty(), "{diff:?}");
     }
 
     #[test]
@@ -4573,7 +4708,7 @@ mod river_probe {
                 if col.in_river || col.river_bank {
                     river += 1;
                     clay += gen.clay_at(x, z, &col) as u32;
-                } else if col.surface == Surface::Normal {
+                } else if col.surface == Surface::Normal && col.wet.is_none() {
                     assert!(!gen.clay_at(x, z, &col), "no clay in ordinary ground");
                 }
             }
@@ -4581,5 +4716,65 @@ mod river_probe {
         eprintln!("clay on {clay} of {river} river columns");
         assert!(river > 500, "{river}");
         assert!((river / 20..river / 2).contains(&clay), "clay on {clay} of {river} river columns");
+    }
+}
+
+#[cfg(test)]
+mod wetland_tests {
+    use super::*;
+
+    /// Every wet column of a few stretches of land, with the generator that made it.
+    fn wet_columns(seed: u32) -> (TerrainGenerator, Vec<(i32, i32, Wet)>) {
+        let reg = crate::blocks::BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(seed, &reg);
+        let mut found = Vec::new();
+        for x in (-512..512).step_by(3) {
+            for z in (-512..512).step_by(3) {
+                if let Some(wet) = gen.column_profile(x, z).wet {
+                    found.push((x, z, wet));
+                }
+            }
+        }
+        (gen, found)
+    }
+
+    #[test]
+    fn wetlands_hold_their_water_and_name_their_biome() {
+        let (mut kinds, mut pools) = (std::collections::HashSet::new(), 0);
+        for seed in [7u32, 99] {
+            let (gen, found) = wet_columns(seed);
+            assert!(found.len() > 100, "seed {seed}: only {} wet columns", found.len());
+            for (x, z, wet) in found {
+                let col = gen.column_profile(x, z);
+                kinds.insert(format!("{wet:?}"));
+                assert!(gen.biome_at(x, z).is_wetland(), "{wet:?} at ({x}, {z})");
+                let Some(water) = col.water_top.filter(|&w| w > SEA_LEVEL) else { continue };
+                pools += 1;
+                for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let next = gen.column_profile(x + dx, z + dz);
+                    let held = next.water_top.unwrap_or(next.height);
+                    assert!(next.water_top.is_some() || held >= water, "water at ({x}, {z}) level {water} beside dry ground at {held}");
+                }
+            }
+        }
+        assert_eq!(kinds.len(), 3, "{kinds:?}");
+        assert!(pools > 50, "{pools}");
+    }
+
+    #[test]
+    fn wetlands_are_mud_or_peat_with_their_own_growth() {
+        let reg = crate::blocks::BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(99, &reg);
+        let (_, found) = wet_columns(99);
+        let count = |chunks: &[(i32, i32)], id: BlockId| {
+            chunks.iter().map(|&(cx, cz)| gen.generate(cx, cz).blocks.iter().filter(|&&b| b == id).count()).sum::<usize>()
+        };
+        for (wet, block) in [(Wet::Marsh, "mud"), (Wet::Fen, "peat_moss"), (Wet::Fen, "sedge"), (Wet::Swamp, "swamp_fern"), (Wet::Swamp, "log")] {
+            let mut chunks: Vec<(i32, i32)> = found.iter().filter(|f| f.2 == wet).map(|f| (f.0.div_euclid(16), f.1.div_euclid(16))).collect();
+            chunks.sort();
+            chunks.dedup();
+            chunks.truncate(40);
+            assert!(count(&chunks, reg.id(block)) > 0, "no {block} in {} {wet:?} chunks", chunks.len());
+        }
     }
 }

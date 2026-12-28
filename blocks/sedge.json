@@ -1,0 +1,8 @@
+{
+  "id": "sedge",
+  "name": "Sedge",
+  "shape": "plant",
+  "height": 0.7,
+  "hardness": 0.0,
+  "sound": "grass"
+}

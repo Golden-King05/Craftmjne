@@ -322,6 +322,25 @@ impl Network {
         basin.footprint.contains(&cell).then_some((pit, basin))
     }
 
+    /// The biggest depression `cell` lies in, however far down its chain of hollows:
+    /// like `basin_of`, but a dip inside a larger bowl counts as part of the bowl.
+    pub fn hollow_of(&self, land: &impl Landscape, cell: Cell) -> Option<(Cell, Arc<Basin>)> {
+        let mut pit = self.terminal(land, cell);
+        let mut found = None;
+        for _ in 0..4 {
+            if self.ends_at_sea(land, pit) {
+                break;
+            }
+            let basin = self.basin(land, pit);
+            if basin.footprint.contains(&cell) {
+                found = Some((pit, basin.clone()));
+            }
+            let Some(outlet) = basin.outlet else { break };
+            pit = self.terminal(land, outlet);
+        }
+        found
+    }
+
     /// The depression around `pit`. Floods outward from the pit in order of
     /// how high water would have to rise to get there (the lowest rim
     /// first, as a filling depression overflows), until it reaches a cell

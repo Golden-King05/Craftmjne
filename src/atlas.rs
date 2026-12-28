@@ -650,6 +650,41 @@ pub fn default_painters() -> Painters {
         });
     }
 
+    // Wetlands: a mossy, spongy ground, and two plants to stand in it.
+    p.register("peat_moss", |t, rng| {
+        t.noisy_fill(rng, [92.0, 104.0, 48.0], 22.0);
+        for _ in 0..28 {
+            let (x, y) = ((rng() * 16.0) as i32, (rng() * 16.0) as i32);
+            let c = if rng() < 0.5 { [124.0, 86.0, 44.0] } else { [132.0, 140.0, 62.0] };
+            t.px(x.min(15), y.min(15), c);
+        }
+    });
+    p.register("sedge", |t, rng| {
+        for (x, top, lean) in [(3, 7, -2), (6, 5, 0), (8, 8, 1), (10, 5, -1), (13, 7, 2)] {
+            for y in top..16 {
+                let j = (rng() - 0.5) * 20.0;
+                let x = x + lean * (15 - y) / 6;
+                t.px(x.clamp(0, 15), y, [150.0 + j, 152.0 + j, 68.0 + j]);
+            }
+            t.px((x + lean * (15 - top) / 6).clamp(0, 15), top, [168.0, 122.0, 70.0]); // seed head
+        }
+    });
+    p.register("swamp_fern", |t, rng| {
+        for (dx, top) in [(-7, 8), (-4, 4), (0, 3), (4, 5), (7, 9)] {
+            for step in 0..=(15 - top) {
+                let y = 15 - step;
+                let x = 8 + dx * step / (15 - top);
+                let j = (rng() - 0.5) * 18.0;
+                let leaf = [52.0 + j, 108.0 + j, 50.0 + j];
+                t.px(x.clamp(0, 15), y, leaf);
+                if step % 2 == 0 && step > 1 {
+                    t.px((x - 1).clamp(0, 15), y, leaf);
+                    t.px((x + 1).clamp(0, 15), y, leaf);
+                }
+            }
+        }
+    });
+
     // The inside of a kiln's mouth, and the kiln as its icon shows it.
     p.register("soot", |t, rng| t.noisy_fill(rng, [34.0, 28.0, 26.0], 8.0));
     p.register("kiln_front", |t, rng| {
@@ -1178,7 +1213,7 @@ mod tests {
         let a = build_atlas(&default_painters());
         let b = build_atlas(&default_painters());
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.indices.len(), 68 + DESTROY_STAGES);
+        assert_eq!(a.indices.len(), 71 + DESTROY_STAGES);
         // No custom textures are supplied in this test run, so the atlas
         // stays at the base procedural resolution.
         assert_eq!(a.tile_size, BASE_TILE_SIZE);
