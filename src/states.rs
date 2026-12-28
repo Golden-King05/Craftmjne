@@ -36,6 +36,7 @@ use bevy::prelude::*;
 
 use crate::blocks::{BlockDef, BlockId, BlockRegistry, BlockTables, Rotation, Shape, Tables, AIR, AXIS_X, AXIS_Y, AXIS_Z, FLUID_FALLING, FLUID_SOURCE};
 use crate::chat::ChatLog;
+use crate::shapes::{self, Bend, Form, Side};
 use crate::world::{BlockSetEvent, ChunkMap};
 
 /// A run of bits in a cell's state word (`Chunk::state`).
@@ -321,6 +322,63 @@ pub const STATE_TAGS: &[StateTagDef] = &[
         set: layer_set,
     },
     StateTagDef {
+        name: "position",
+        description: "Which half of its cell a slab fills (for two slabs, the first one's).",
+        storage: Storage::BlockId,
+        enabled_by: "shape",
+        implied: |def, _| def.shape == Shape::Slab,
+        compatible: |def, _| if def.shape == Shape::Slab { Ok(()) } else { Err("only a slab has a position") },
+        values: |r, _, id| form_values(r, id, "position"),
+        get: |m, r, _, pos| form_get(r, m.get_block(pos), "position"),
+        set: |m, r, _, pos, v| form_set(m, r, pos, "position", v),
+    },
+    StateTagDef {
+        name: "facing",
+        description: "The way a stair climbs, or the front of a big block points (which can't be turned).",
+        storage: Storage::BlockId,
+        enabled_by: "shape",
+        implied: |def, _| def.shape == Shape::Stairs || def.size.is_some(),
+        compatible: |def, _| {
+            if def.shape == Shape::Stairs || def.size.is_some() { Ok(()) } else { Err("only stairs and big blocks face a way") }
+        },
+        values: |r, _, id| form_values(r, id, "facing"),
+        get: |m, r, _, pos| form_get(r, m.get_block(pos), "facing"),
+        set: |m, r, _, pos, v| form_set(m, r, pos, "facing", v),
+    },
+    StateTagDef {
+        name: "half",
+        description: "A stair upright (bottom, top) or on its side (left, right).",
+        storage: Storage::BlockId,
+        enabled_by: "shape",
+        implied: |def, _| def.shape == Shape::Stairs,
+        compatible: |def, _| if def.shape == Shape::Stairs { Ok(()) } else { Err("only stairs have a half") },
+        values: |r, _, id| form_values(r, id, "half"),
+        get: |m, r, _, pos| form_get(r, m.get_block(pos), "half"),
+        set: |m, r, _, pos, v| form_set(m, r, pos, "half", v),
+    },
+    StateTagDef {
+        name: "corner",
+        description: "How a stair bends to meet its neighbours (they decide it).",
+        storage: Storage::BlockId,
+        enabled_by: "shape",
+        implied: |def, _| def.shape == Shape::Stairs,
+        compatible: |def, _| if def.shape == Shape::Stairs { Ok(()) } else { Err("only stairs have corners") },
+        values: |r, _, id| form_values(r, id, "corner"),
+        get: |m, r, _, pos| form_get(r, m.get_block(pos), "corner"),
+        set: |m, r, _, pos, v| form_set(m, r, pos, "corner", v),
+    },
+    StateTagDef {
+        name: "part",
+        description: "Which cell of a big block this is, counted across then up.",
+        storage: Storage::BlockId,
+        enabled_by: "size",
+        implied: |def, _| def.size.is_some(),
+        compatible: |def, _| if def.size.is_some() { Ok(()) } else { Err("only a big block has parts") },
+        values: |r, _, id| form_values(r, id, "part"),
+        get: |m, r, _, pos| form_get(r, m.get_block(pos), "part"),
+        set: |m, r, _, pos, v| form_set(m, r, pos, "part", v),
+    },
+    StateTagDef {
         name: "level",
         description: "How far a fluid has flowed: source, 1 (next to a source) upward, or falling.",
         storage: Storage::Cell(LEVEL),
@@ -536,6 +594,103 @@ fn layer_set(map: &mut ChunkMap, registry: &BlockRegistry, _: &Tables, pos: IVec
     // Starts as a permanent source, like a player-placed fluid.
     map.set_fluid_level_raw(pos, FLUID_SOURCE);
     vec![BlockSetEvent { pos, id: new, prev: old }]
+}
+
+// ---- shapes: slabs, stairs, big blocks -------------------------------
+//
+// Like `waterlogged`, these are part of which block the cell holds (`brick_stairs#e_top`),
+// so they are saved by name with the edit.
+
+const COMPASS: [&str; 4] = ["north", "east", "south", "west"];
+const BENDS: [&str; 5] = ["straight", "outer_left", "outer_right", "inner_left", "inner_right"];
+
+fn form_of(registry: &BlockRegistry, id: BlockId) -> Option<Form> {
+    registry.def(id).variant.as_ref().map(|v| v.form)
+}
+
+fn side_name(side: Side) -> &'static str {
+    match side {
+        Side::Bottom => "bottom",
+        Side::Top => "top",
+        Side::Wall(f) => COMPASS[f as usize % 4],
+    }
+}
+
+/// The value of shape tag `tag` for block `id`.
+fn form_get(registry: &BlockRegistry, id: BlockId, tag: &str) -> String {
+    let value = match (form_of(registry, id), tag) {
+        (Some(Form::Slab(side) | Form::SlabPair(side)), "position") => side_name(side),
+        (Some(Form::Stairs { facing, .. } | Form::WallStairs { facing, .. }), "facing") => COMPASS[facing as usize % 4],
+        (Some(Form::Part { front, .. }), "facing") => COMPASS[front as usize % 4],
+        (Some(Form::Stairs { top, .. }), "half") => if top { "top" } else { "bottom" },
+        (Some(Form::WallStairs { right, .. }), "half") => if right { "right" } else { "left" },
+        (Some(Form::Stairs { bend, .. }), "corner") => BENDS[Bend::ALL.iter().position(|b| *b == bend).unwrap_or(0)],
+        (Some(Form::WallStairs { .. }), "corner") => "straight",
+        (Some(Form::Part { index, .. }), "part") => return index.to_string(),
+        _ => "",
+    };
+    value.to_string()
+}
+
+/// What `tag` can be set to on block `id`. A big block's parts and a stair's corner are
+/// only readable: the one value offered is the one it has.
+fn form_values(registry: &BlockRegistry, id: BlockId, tag: &str) -> Vec<String> {
+    let list = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
+    match (form_of(registry, id), tag) {
+        (Some(Form::Slab(_)), "position") => list(&["bottom", "top", "north", "east", "south", "west"]),
+        (Some(Form::SlabPair(_)), "position") => list(&["bottom", "north", "west"]),
+        (Some(Form::Stairs { .. } | Form::WallStairs { .. }), "facing") => list(&COMPASS),
+        (Some(Form::Stairs { .. } | Form::WallStairs { .. }), "half") => list(&["bottom", "top", "left", "right"]),
+        _ => Some(form_get(registry, id, tag)).filter(|v| !v.is_empty()).into_iter().collect(),
+    }
+}
+
+fn form_set(map: &mut ChunkMap, registry: &BlockRegistry, pos: IVec3, tag: &str, value: &str) -> Vec<BlockSetEvent> {
+    let old = map.get_block(pos);
+    let Some(variant) = registry.def(old).variant.as_ref() else { return Vec::new() };
+    let compass = COMPASS.iter().position(|c| *c == value).map(|i| i as u8);
+    let side = match value {
+        "bottom" => Side::Bottom,
+        "top" => Side::Top,
+        _ => Side::Wall(compass.unwrap_or(0)),
+    };
+    let form = match (variant.form, tag) {
+        (Form::Slab(_), "position") => Form::Slab(side),
+        (Form::SlabPair(_), "position") => Form::SlabPair(side),
+        (Form::Stairs { top, bend, .. }, "facing") => Form::Stairs { facing: compass.unwrap_or(0), top, bend },
+        (Form::WallStairs { right, .. }, "facing") => Form::WallStairs { facing: compass.unwrap_or(0), right },
+        (Form::Stairs { facing, .. } | Form::WallStairs { facing, .. }, "half") => match value {
+            "left" | "right" => Form::WallStairs { facing, right: value == "right" },
+            _ => {
+                let bend = match variant.form {
+                    Form::Stairs { bend, .. } => bend,
+                    _ => Bend::Straight,
+                };
+                Form::Stairs { facing, top: value == "top", bend }
+            }
+        },
+        _ => return Vec::new(),
+    };
+    // A pair is named for both its slabs; everything else for its block.
+    let base = match form {
+        Form::SlabPair(_) => variant.boxes.iter().map(|b| registry.def(b.of).id.as_str()).collect::<Vec<_>>().join("+"),
+        _ => registry.def(variant.of).id.clone(),
+    };
+    let Ok(new) = registry.by_name(&shapes::name(&base, form)) else { return Vec::new() };
+    reshape(map, pos, new).map(|prev| BlockSetEvent { pos, id: new, prev }).into_iter().collect()
+}
+
+/// Swaps the block at `pos` for another orientation of itself, keeping the cell's own
+/// states (which `set_block` would clear). Returns the block that was there.
+pub fn reshape(map: &mut ChunkMap, pos: IVec3, id: BlockId) -> Option<BlockId> {
+    let word = map.state_word(pos);
+    let extended = map.extended_state(pos).map(|b| b.to_vec().into_boxed_slice());
+    let prev = map.set_block(pos, id)?;
+    map.set_state_word_raw(pos, word);
+    if extended.is_some() {
+        map.set_extended_raw(pos, extended);
+    }
+    Some(prev)
 }
 
 // ---- level -----------------------------------------------------------
@@ -833,6 +988,56 @@ mod enabling_tests {
             set_state(&mut map, &reg, &tables, tests::P, "waterlogged", "water"),
             Err(StateError::NotApplicable { .. })
         ));
+    }
+}
+
+#[cfg(test)]
+mod shape_tag_tests {
+    use super::tests::{setup, P};
+    use super::*;
+
+    fn read(map: &ChunkMap, reg: &BlockRegistry, tables: &Tables) -> String {
+        read_states(map, reg, tables, P).into_iter().map(|s| format!("{}={}", s.name, s.value)).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn a_placed_slab_stair_or_big_block_says_how_it_sits() {
+        let (reg, tables, mut map) = setup();
+        for (block, tags) in [
+            ("brick_slab", "position=bottom"),
+            ("plank_slab#w", "position=west"),
+            ("brick_slab+plank_slab#n", "position=north"),
+            ("brick_stairs#e_top_ol", "facing=east half=top corner=outer_left"),
+            ("plank_stairs#wall_sr", "facing=south half=right corner=straight"),
+            ("kiln#w3", "facing=west part=3"),
+            ("crafting_bench#n1", "facing=north part=1"),
+            ("bricks", ""),
+        ] {
+            map.set_block(P, reg.id(block));
+            assert_eq!(read(&map, &reg, &tables), tags, "{block}");
+        }
+    }
+
+    #[test]
+    fn setting_a_shape_tag_turns_the_block_and_keeps_its_other_states() {
+        let (reg, tables, mut map) = setup();
+        for (from, tag, value, to) in [
+            ("brick_slab", "position", "top", "brick_slab#top"),
+            ("brick_slab#e", "position", "bottom", "brick_slab"),
+            ("brick_slab+plank_slab#bottom", "position", "west", "brick_slab+plank_slab#w"),
+            ("brick_stairs", "facing", "south", "brick_stairs#s"),
+            ("brick_stairs#s", "half", "left", "brick_stairs#wall_sl"),
+            ("brick_stairs#wall_sl", "half", "top", "brick_stairs#s_top"),
+        ] {
+            map.set_block(P, reg.id(from));
+            map.set_state_word_raw(P, 0x2a);
+            let events = set_state(&mut map, &reg, &tables, P, tag, value).unwrap();
+            assert_eq!(reg.def(map.get_block(P)).id, to, "{from} {tag}={value}");
+            assert_eq!((events.len(), map.state_word(P)), (1, 0x2a), "{from} {tag}={value}");
+        }
+        // Turning one part of a kiln would break it apart, so it can't be done.
+        map.set_block(P, reg.id("kiln#s0"));
+        assert!(matches!(set_state(&mut map, &reg, &tables, P, "facing", "north"), Err(StateError::BadValue { .. })));
     }
 }
 

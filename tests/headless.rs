@@ -1477,6 +1477,41 @@ fn a_cells_whole_state_word_survives_a_reload() {
     assert_eq!(app2.world().resource::<ChunkMap>().state_word(pos), word, "every bit came back");
 }
 
+/// Slabs, stairs and big blocks are saved in the world with the edit, and their state tags
+/// read the same after leaving and re-entering it.
+#[test]
+fn shapes_and_their_state_tags_survive_a_reload() {
+    let temp = temp_saves();
+    let mut app = headless_app(&temp);
+    assert!(run_until(&mut app, |app| app.world().resource::<ChunkMap>().stats().0 >= 25, 2000));
+    let at = open_air_run(&app, 8);
+    let blocks = ["brick_slab#top", "plank_slab#w", "brick_slab+plank_slab#n", "brick_stairs#e_top_ol", "plank_stairs#wall_sr", "kiln#w3", "crafting_bench#n1"];
+    let placed: Vec<(IVec3, &str)> = blocks.iter().enumerate().map(|(i, b)| (at + IVec3::X * i as i32, *b)).collect();
+    for &(pos, name) in &placed {
+        let id = app.world().resource::<craftmjne::blocks::BlockRegistry>().id(name);
+        app.world_mut().resource_mut::<ChunkMap>().set_block(pos, id);
+        app.world_mut().send_event(BlockSetEvent { pos, id, prev: craftmjne::blocks::AIR });
+    }
+    app.update();
+    let tags = |app: &App, pos: IVec3| {
+        let world = app.world();
+        let (map, registry, tables) = (world.resource::<ChunkMap>(), world.resource::<craftmjne::blocks::BlockRegistry>(), world.resource::<craftmjne::blocks::BlockTables>());
+        let states = craftmjne::states::read_states(map, registry, &tables.0, pos);
+        (registry.def(map.get_block(pos)).id.clone(), states.into_iter().map(|s| (s.name, s.value)).collect::<Vec<_>>())
+    };
+    let before: Vec<_> = placed.iter().map(|&(pos, _)| tags(&app, pos)).collect();
+    assert!(before.iter().all(|(_, states)| !states.is_empty()), "{before:?}");
+    app.world_mut().resource_mut::<NextState<AppState>>().set(AppState::MainMenu);
+    app.update();
+
+    let mut app2 = reload_app(&temp);
+    assert!(run_until(&mut app2, |a| placed.iter().all(|&(p, _)| a.world().resource::<ChunkMap>().is_loaded(p)), 2000));
+    for (&(pos, name), was) in placed.iter().zip(&before) {
+        assert_eq!(&tags(&app2, pos), was, "{name}");
+        assert_eq!(was.0, name);
+    }
+}
+
 /// A cell's extended state bytes are saved with its edit and come back after a
 /// reload, and replacing the block clears them (so a later save drops them).
 #[test]

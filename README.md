@@ -1611,8 +1611,12 @@ are almost always typos, but they're also what an older build sees in content
 written for a newer one.
 
 **State tags** are `axis` (which way a rotating block lies), `waterlogged`
-(`none`, `water` or `ice` sharing the cell) and `level` (a fluid's flow level:
-`source`, `1`..., `falling`). Each is one row in `STATE_TAGS`: its values for a
+(`none`, `water` or `ice` sharing the cell), `level` (a fluid's flow level:
+`source`, `1`..., `falling`), and for shapes: `position` (a slab), `facing`,
+`half` and `corner` (stairs), and `facing` and `part` (the bench and kiln). The
+shape ones, like `waterlogged`, are stored as which block the cell holds, so
+they are saved by name. A stair's `corner` and a big block's `facing` and `part`
+can be read but not set. Each is one row in `STATE_TAGS`: its values for a
 given block, how to read it, how to write it. `states::read_states` and
 `states::set_state` are the one interface; the `/blockstate` command and any
 future interaction use them, and a tag only exists on blocks it applies to
@@ -1622,7 +1626,8 @@ future interaction use them, and a tag only exists on blocks it applies to
 ["waterlogged"]` in a block file. Nothing is a state of a block unless it's
 enabled, so stone has none, a log has `axis`, a pebble has `waterlogged`. The
 behaviour tags imply their state (`rotation: log` -> `axis`, `waterloggable` ->
-`waterlogged`, a fluid or what one freezes into -> `level`), so a block that
+`waterlogged`, a fluid or what one freezes into -> `level`, `shape` and `size`
+-> the shape ones), so a block that
 already says so needn't repeat it, and declaring the state turns the behaviour on.
 Each state tag also says what it *can't* go on, and the game refuses to start
 with a block that breaks that rule: a full cube can't be `waterlogged` ("nowhere

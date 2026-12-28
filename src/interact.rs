@@ -424,7 +424,7 @@ fn bend_stairs(
     for pos in changed {
         for cell in [pos, pos + IVec3::X, pos - IVec3::X, pos + IVec3::Z, pos - IVec3::Z] {
             let Some(id) = shapes::bend_at(&registry, |p| map.get_block(p), cell) else { continue };
-            if let Some(prev) = map.set_block(cell, id) {
+            if let Some(prev) = crate::states::reshape(&mut map, cell, id) {
                 events.p1().write(BlockSetEvent { pos: cell, id, prev });
             }
         }

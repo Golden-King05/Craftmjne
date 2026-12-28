@@ -610,6 +610,24 @@ mod tests {
     }
 
     #[test]
+    fn a_mods_block_gets_the_shape_behaviour_from_the_same_tags() {
+        let m = Scratch::new();
+        m.file("blocks/slate_slab.json", r#"{"id": "slate_slab", "shape": "slab", "textures": {"all": "stone"}}"#);
+        m.file("blocks/slate_stairs.json", r#"{"id": "slate_stairs", "shape": "stairs", "textures": {"all": "stone"}, "state_defs": {"mossy": ["no", "yes"]}}"#);
+        m.file("blocks/vat.json", r#"{"id": "vat", "size": [2, 1], "textures": {"all": "stone"}}"#);
+        let c = build_content(&with(&[m.source("s")]));
+        // Its orientations, the pair with the game's own slab, and their state tags.
+        for name in ["s:slate_slab#n", "s:slate_stairs#w_top", "s:slate_stairs#wall_el", "s:vat#s1", "brick_slab+s:slate_slab#bottom"] {
+            let def = c.registry.def(c.registry.id(name));
+            assert!(!def.states.is_empty(), "{name}");
+        }
+        let stair = c.registry.def(c.registry.id("s:slate_stairs#e"));
+        assert_eq!(stair.states, ["facing", "half", "corner"]);
+        assert_eq!(stair.state_fields, c.registry.def(c.registry.id("s:slate_stairs")).state_fields, "its own states sit in the same bits whichever way it turns");
+        assert!(c.items.by_name("s:slate_slab").is_some() && c.items.by_name("s:slate_slab#n").is_none());
+    }
+
+    #[test]
     fn shapes_collide_as_they_look_and_only_a_filled_cell_hides_its_neighbours() {
         let c = build_content(&ContentPaths::vanilla());
         let id = |n: &str| c.registry.id(n) as usize;
