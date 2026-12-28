@@ -844,7 +844,7 @@ always at least one; cutting it with a sword or dagger gives 1-3 stems
 |---|---|---|
 | **Reeds** | 2 tall, ashore or in one block of water | reeds |
 | **Marsh grass** | tussocks, ashore or in one block of water | fiber |
-| **Pickerelweed** | purple spikes, in shallow water | pickerelweed |
+| **Pickerelweed** | 2 tall in shallow water, its purple flowers above the surface | pickerelweed |
 | **Lily pad** | on top of water (swamps too) | lily pad |
 
 The first three follow the cattail placing rules. These are first-draft plants.

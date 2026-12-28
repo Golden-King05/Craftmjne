@@ -116,4 +116,21 @@ mod tests {
         world.insert(IVec3::Y * 2, r.id("stone"));
         assert_eq!(names(&r, &world, IVec3::Y), None);
     }
+
+    /// A flowering water plant stands up out of its water, never wholly under it.
+    #[test]
+    fn pickerelweed_in_water_flowers_above_the_surface() {
+        let reg = BlockRegistry::with_defaults();
+        let water = reg.id("water");
+        let get = |p: IVec3| match p.y {
+            ..10 => reg.id("mud"),
+            10 => water,
+            _ => AIR,
+        };
+        let cells = site(&reg, get, reg.id("pickerelweed"), IVec3::new(0, 10, 0)).expect("stands in one block of water");
+        assert_eq!(cells.len(), 2);
+        assert_eq!(cells[0].1, reg.id("pickerelweed@water"));
+        assert_eq!(cells[1], (IVec3::new(0, 11, 0), reg.id("pickerelweed_top")), "the top is in the air");
+    }
+
 }

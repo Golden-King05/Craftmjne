@@ -698,26 +698,41 @@ pub fn default_painters() -> Painters {
             }
         }
     });
+    // Pickerelweed stands up out of the water: stalks and broad leaves below, and
+    // the purple flower spikes above the surface.
     p.register("pickerelweed", |t, rng| {
-        for (x, top) in [(4, 4), (8, 1), (12, 6)] {
+        for x in [4, 8, 12] {
+            for y in 0..16 {
+                t.px(x, y, [72.0, 120.0, 56.0]);
+            }
+        }
+        // Broad spear-shaped leaves, up by the surface.
+        for (x, y) in [(1, 2), (5, 7), (9, 1), (13, 6)] {
+            for dy in 0..5 {
+                for dx in 0..(3 - (dy - 2i32).abs()).max(1) {
+                    let j = (rng() - 0.5) * 16.0;
+                    t.px((x + dx).min(15), y + dy, [58.0 + j, 118.0 + j, 60.0 + j]);
+                }
+            }
+        }
+    });
+    p.register("pickerelweed_top", |t, rng| {
+        for (x, top) in [(4, 5), (8, 3), (12, 7)] {
             for y in top..16 {
                 t.px(x, y, [72.0, 120.0, 56.0]);
             }
-            for y in top..top + 5 {
+            for y in top..top + 6 {
                 for dx in -1..=1 {
-                    if rng() < 0.75 {
+                    if dx == 0 || rng() < 0.6 {
                         let j = (rng() - 0.5) * 30.0;
                         t.px(x + dx, y, [128.0 + j, 92.0 + j, 190.0 + j]);
                     }
                 }
             }
         }
-        // Broad spear-shaped leaves round the foot.
-        for (x, y) in [(2, 10), (6, 11), (10, 9), (13, 11)] {
-            for dy in 0..4 {
-                for dx in 0..(3 - (dy - 1i32).abs()).max(1) {
-                    t.px((x + dx).min(15), y + dy, [58.0, 118.0, 60.0]);
-                }
+        for (x, y) in [(2, 12), (10, 13), (13, 12)] {
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1), (0, 2)] {
+                t.px(x + dx, y + dy, [58.0, 118.0, 60.0]);
             }
         }
     });
@@ -1339,7 +1354,7 @@ mod tests {
         let a = build_atlas(&default_painters());
         let b = build_atlas(&default_painters());
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.indices.len(), 82 + DESTROY_STAGES);
+        assert_eq!(a.indices.len(), 83 + DESTROY_STAGES);
         // No custom textures are supplied in this test run, so the atlas
         // stays at the base procedural resolution.
         assert_eq!(a.tile_size, BASE_TILE_SIZE);
