@@ -635,6 +635,9 @@ fn form_get(registry: &BlockRegistry, id: BlockId, tag: &str) -> String {
 /// What `tag` can be set to on block `id`. A big block's parts and a stair's corner are
 /// only readable: the one value offered is the one it has.
 fn form_values(registry: &BlockRegistry, id: BlockId, tag: &str) -> Vec<String> {
+    if !enabled(registry, id, tag) {
+        return Vec::new();
+    }
     let list = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
     match (form_of(registry, id), tag) {
         (Some(Form::Slab(_)), "position") => list(&["bottom", "top", "north", "east", "south", "west"]),
