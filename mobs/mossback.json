@@ -1,0 +1,231 @@
+{
+  "id": "mossback",
+  "name": "Mossback",
+  "health": 14,
+  "speed": 0.9,
+  "run_speed": 2.4,
+  "width": 0.9,
+  "height": 0.9,
+  "jump": 1.1,
+  "sight": 14,
+  "behaviors": [
+    "flee_when_hurt",
+    "graze",
+    "wander",
+    "watch_player"
+  ],
+  "drops": [
+    {
+      "item": "fiber",
+      "chance": 0.8,
+      "min": 1,
+      "max": 3
+    },
+    {
+      "item": "mossback_plate",
+      "chance": 0.6
+    }
+  ],
+  "spawn": {
+    "category": "creature",
+    "biomes": [
+      "plains",
+      "alpha_plains",
+      "forest",
+      "fen"
+    ],
+    "time": "day",
+    "light_min": 8,
+    "group": [
+      2,
+      4
+    ],
+    "weight": 10
+  },
+  "model": [
+    {
+      "name": "body",
+      "size": [
+        12,
+        7,
+        15
+      ],
+      "at": [
+        -6,
+        4,
+        -7
+      ],
+      "color": [
+        122,
+        98,
+        72
+      ]
+    },
+    {
+      "name": "shell",
+      "size": [
+        14,
+        5,
+        13
+      ],
+      "at": [
+        -7,
+        10,
+        -6
+      ],
+      "color": [
+        96,
+        128,
+        62
+      ],
+      "anim": "none"
+    },
+    {
+      "name": "knoll",
+      "size": [
+        8,
+        2,
+        7
+      ],
+      "at": [
+        -4,
+        15,
+        -3
+      ],
+      "color": [
+        118,
+        150,
+        70
+      ]
+    },
+    {
+      "name": "head",
+      "size": [
+        7,
+        6,
+        6
+      ],
+      "at": [
+        -3.5,
+        4,
+        -13
+      ],
+      "color": [
+        122,
+        98,
+        72
+      ],
+      "anim": "head",
+      "pivot": [
+        0,
+        8,
+        -7
+      ],
+      "eyes": [
+        30,
+        22,
+        18
+      ]
+    },
+    {
+      "name": "leg_fl",
+      "size": [
+        4,
+        5,
+        4
+      ],
+      "at": [
+        -6,
+        0,
+        -7
+      ],
+      "color": [
+        82,
+        64,
+        48
+      ],
+      "anim": "leg"
+    },
+    {
+      "name": "leg_fr",
+      "size": [
+        4,
+        5,
+        4
+      ],
+      "at": [
+        2,
+        0,
+        -7
+      ],
+      "color": [
+        82,
+        64,
+        48
+      ],
+      "anim": "leg_other"
+    },
+    {
+      "name": "leg_bl",
+      "size": [
+        4,
+        5,
+        4
+      ],
+      "at": [
+        -6,
+        0,
+        4
+      ],
+      "color": [
+        82,
+        64,
+        48
+      ],
+      "anim": "leg_other"
+    },
+    {
+      "name": "leg_br",
+      "size": [
+        4,
+        5,
+        4
+      ],
+      "at": [
+        2,
+        0,
+        4
+      ],
+      "color": [
+        82,
+        64,
+        48
+      ],
+      "anim": "leg"
+    },
+    {
+      "name": "tail",
+      "size": [
+        3,
+        3,
+        4
+      ],
+      "at": [
+        -1.5,
+        6,
+        8
+      ],
+      "color": [
+        82,
+        64,
+        48
+      ],
+      "anim": "tail",
+      "pivot": [
+        0,
+        8,
+        8
+      ]
+    }
+  ]
+}

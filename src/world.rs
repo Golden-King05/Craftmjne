@@ -37,7 +37,7 @@ use crate::item_registry::ItemStack;
 use crate::items::{give, DroppedItem, LoadedItems};
 use crate::player::Player;
 use crate::render::ChunkMaterials;
-use crate::save::{AutosaveOptions, BlockEdit, CureSave, DroppedItemSave, EntitySave, FluidCell, GameMode, InventorySave, PlayerSave, SaveStore, WorldData};
+use crate::save::{AutosaveOptions, BlockEdit, CureSave, DroppedItemSave, EntitySave, FluidCell, GameMode, InventorySave, MobSave, PlayerSave, SaveStore, WorldData};
 use crate::sky::{DayNightClock, NEW_WORLD_START_TIME};
 use crate::state::{ActiveWorld, AppState};
 use crate::snapshot::ChunkStore;
@@ -990,6 +990,7 @@ pub fn install_content(commands: &mut Commands, content: Content, texture_report
     commands.insert_resource(content.registry);
     commands.insert_resource(content.items);
     commands.insert_resource(content.recipes);
+    commands.insert_resource(content.mobs);
     commands.insert_resource(Atlas(content.atlas));
     commands.insert_resource(IconAtlas(content.icons));
     commands.insert_resource(crate::shaders::PackShaders(content.shaders));
@@ -1177,6 +1178,7 @@ fn enter_world(
     items: Res<ItemRegistry>,
     entity_registry: Option<Res<EntityRegistry>>,
     mut spawn_entities: EventWriter<SpawnEntity>,
+    mobs: (Option<Res<crate::mobs::MobRegistry>>, EventWriter<crate::mobs::SpawnMob>),
 ) {
     let mut generator = TerrainGenerator::new(active.meta.seed, &registry);
     if active.meta.great_rivers {
@@ -1214,7 +1216,10 @@ fn enter_world(
     let mut data = store.load_data(&active.slug);
     // Entries naming things this world's mods don't define right now are set aside
     // (and written back on every save) rather than dropped - see `shelf.rs`.
-    let (shelf, returned_items) = crate::shelf::split_unknown(&mut data, &registry, &items);
+    let (mut shelf, returned_items) = crate::shelf::split_unknown(&mut data, &registry, &items);
+    if let Some(mob_registry) = &mobs.0 {
+        crate::shelf::split_mobs(&mut data, mob_registry, &mut shelf);
+    }
     commands.insert_resource(shelf);
     if is_new_world {
         data.time_of_day = NEW_WORLD_START_TIME;
@@ -1286,6 +1291,13 @@ fn enter_world(
         .chain(leftover_stacks.into_iter().map(|stack| (stack, player_at, 0.0)))
         .collect();
     commands.insert_resource(LoadedItems(dropped));
+    let (mob_registry, mut spawn_mobs) = mobs;
+    if let Some(mob_registry) = mob_registry {
+        for saved in &data.mobs {
+            let Some(kind) = mob_registry.by_name(&saved.kind) else { continue };
+            spawn_mobs.write(crate::mobs::SpawnMob { kind, pos: Vec3::new(saved.x, saved.y, saved.z), yaw: saved.yaw, health: Some(saved.health) });
+        }
+    }
     if let Some(entity_registry) = entity_registry {
         for saved in &data.entities {
             // A kind that no longer exists (a removed mod) is skipped.
@@ -1477,6 +1489,7 @@ fn write_save(
         air: p.vitals.air,
     });
     let (inventory, items, known_items, entities) = carried.snapshot();
+    let mobs = carried.mobs();
     let data = WorldData {
         curing: Vec::new(),
         player,
@@ -1488,6 +1501,7 @@ fn write_save(
         items,
         known_items,
         entities,
+        mobs,
         shelved_items: Vec::new(),
     };
     // What the game couldn't read when the world loaded (a mod that's off) goes
@@ -1516,11 +1530,33 @@ pub struct CarriedState<'w, 's> {
     items: Query<'w, 's, &'static DroppedItem>,
     entities: Query<'w, 's, &'static WorldEntity, Without<BlockModel>>,
     entity_registry: Option<Res<'w, EntityRegistry>>,
+    living: Query<'w, 's, &'static crate::mobs::Mob>,
+    mob_registry: Option<Res<'w, crate::mobs::MobRegistry>>,
     shelf: Res<'w, crate::shelf::Shelf>,
     curing: Option<Res<'w, crate::curing::Curing>>,
 }
 
 impl CarriedState<'_, '_> {
+    /// Every living mob worth keeping (ambient life just comes back).
+    fn mobs(&self) -> Vec<MobSave> {
+        let Some(registry) = &self.mob_registry else { return Vec::new() };
+        self.living
+            .iter()
+            .filter(|m| m.alive())
+            .filter_map(|m| {
+                let def = registry.defs.get(m.kind)?;
+                (def.category() != crate::mobs::def::Category::Ambient).then(|| MobSave {
+                    kind: def.id.clone(),
+                    x: m.body.pos.x,
+                    y: m.body.pos.y,
+                    z: m.body.pos.z,
+                    yaw: m.yaw,
+                    health: m.health,
+                })
+            })
+            .collect()
+    }
+
     fn snapshot(&self) -> (InventorySave, Vec<DroppedItemSave>, Vec<String>, Vec<EntitySave>) {
         let registry = &*self.registry;
         let inventory = inventory_to_save(&self.hotbar, &self.inventory, &self.held, registry);
@@ -2149,6 +2185,7 @@ impl Plugin for WorldPlugin {
             .init_resource::<ContentOk>()
             .init_resource::<MenuNotice>()
             .add_event::<SpawnEntity>()
+            .add_event::<crate::mobs::SpawnMob>()
             .add_event::<BlockSetEvent>()
             .add_event::<ChunkMeshedEvent>()
             .add_systems(Startup, compile_content)

@@ -25,7 +25,7 @@ use bevy::prelude::Resource;
 
 use crate::blocks::BlockRegistry;
 use crate::item_registry::ItemRegistry;
-use crate::save::{BlockEdit, DroppedItemSave, FluidCell, SlotSave, WorldData};
+use crate::save::{BlockEdit, DroppedItemSave, FluidCell, MobSave, SlotSave, WorldData};
 
 /// The entries of a save that don't resolve right now.
 #[derive(Resource, Default, Clone)]
@@ -34,6 +34,8 @@ pub struct Shelf {
     pub fluids: Vec<FluidCell>,
     pub drops: Vec<DroppedItemSave>,
     pub known: Vec<String>,
+    /// Mobs of kinds that don't exist now (kept by `split_mobs`).
+    pub mobs: Vec<MobSave>,
     /// Inventory stacks (hotbar, storage, cursor) of items that don't exist now.
     pub items: Vec<SlotSave>,
 }
@@ -45,6 +47,7 @@ impl Shelf {
             && self.drops.is_empty()
             && self.known.is_empty()
             && self.items.is_empty()
+            && self.mobs.is_empty()
     }
 }
 
@@ -102,6 +105,13 @@ pub fn split_unknown(data: &mut WorldData, blocks: &BlockRegistry, items: &ItemR
     (shelf, returned)
 }
 
+/// The mob half of [`split_unknown`]: mobs of a kind no mod provides wait on the shelf.
+pub fn split_mobs(data: &mut WorldData, mobs: &crate::mobs::MobRegistry, shelf: &mut Shelf) {
+    let (known, unknown): (Vec<_>, Vec<_>) = std::mem::take(&mut data.mobs).into_iter().partition(|m| mobs.by_name(&m.kind).is_some());
+    data.mobs = known;
+    shelf.mobs = unknown;
+}
+
 /// Writes the shelf back into a save about to be written. `data` is the live
 /// world; shelved entries lose to it where they collide (see the module docs).
 pub fn merge_into(data: &mut WorldData, shelf: &Shelf) {
@@ -118,6 +128,7 @@ pub fn merge_into(data: &mut WorldData, shelf: &Shelf) {
         }
     }
     data.shelved_items = shelf.items.clone();
+    data.mobs.extend(shelf.mobs.iter().cloned());
 }
 
 #[cfg(test)]

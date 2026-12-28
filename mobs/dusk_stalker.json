@@ -1,0 +1,205 @@
+{
+  "id": "dusk_stalker",
+  "name": "Dusk Stalker",
+  "health": 20,
+  "speed": 1.4,
+  "run_speed": 3.6,
+  "width": 0.6,
+  "height": 1.85,
+  "jump": 1.2,
+  "swims": true,
+  "sight": 20,
+  "behaviors": [
+    "hunt",
+    "wander",
+    "watch_player"
+  ],
+  "attack": {
+    "damage": 3,
+    "reach": 1.5,
+    "cooldown": 1.2,
+    "knockback": 6
+  },
+  "drops": [
+    {
+      "item": "dusk_shard",
+      "chance": 0.7,
+      "min": 1,
+      "max": 2
+    }
+  ],
+  "spawn": {
+    "category": "monster",
+    "biomes": [
+      "plains",
+      "alpha_plains",
+      "forest",
+      "swamp",
+      "marsh",
+      "fen",
+      "snow",
+      "mountain"
+    ],
+    "time": "night",
+    "light_max": 6,
+    "group": [
+      1,
+      2
+    ],
+    "weight": 10
+  },
+  "model": [
+    {
+      "name": "torso",
+      "size": [
+        8,
+        11,
+        4
+      ],
+      "at": [
+        -4,
+        13,
+        -2
+      ],
+      "color": [
+        52,
+        40,
+        66
+      ]
+    },
+    {
+      "name": "head",
+      "size": [
+        7,
+        7,
+        7
+      ],
+      "at": [
+        -3.5,
+        24,
+        -4
+      ],
+      "color": [
+        52,
+        40,
+        66
+      ],
+      "anim": "head",
+      "pivot": [
+        0,
+        24,
+        0
+      ],
+      "eyes": [
+        196,
+        255,
+        190
+      ]
+    },
+    {
+      "name": "crest",
+      "size": [
+        1,
+        4,
+        4
+      ],
+      "at": [
+        -0.5,
+        30,
+        -1
+      ],
+      "color": [
+        38,
+        30,
+        48
+      ],
+      "with": "head"
+    },
+    {
+      "name": "arm_l",
+      "size": [
+        2,
+        17,
+        3
+      ],
+      "at": [
+        -6.5,
+        7,
+        -1.5
+      ],
+      "color": [
+        38,
+        30,
+        48
+      ],
+      "anim": "leg_other",
+      "pivot": [
+        -5,
+        23,
+        0
+      ]
+    },
+    {
+      "name": "arm_r",
+      "size": [
+        2,
+        17,
+        3
+      ],
+      "at": [
+        4.5,
+        7,
+        -1.5
+      ],
+      "color": [
+        38,
+        30,
+        48
+      ],
+      "anim": "leg",
+      "pivot": [
+        5,
+        23,
+        0
+      ]
+    },
+    {
+      "name": "leg_l",
+      "size": [
+        3,
+        13,
+        3
+      ],
+      "at": [
+        -3.5,
+        0,
+        -1.5
+      ],
+      "color": [
+        38,
+        30,
+        48
+      ],
+      "anim": "leg"
+    },
+    {
+      "name": "leg_r",
+      "size": [
+        3,
+        13,
+        3
+      ],
+      "at": [
+        0.5,
+        0,
+        -1.5
+      ],
+      "color": [
+        38,
+        30,
+        48
+      ],
+      "anim": "leg_other"
+    }
+  ]
+}

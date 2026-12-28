@@ -826,6 +826,45 @@ pub fn default_painters() -> Painters {
         });
     }
 
+    // What mobs leave behind: a mossy plate, a violet shard, curved chitin, glowing dust.
+    p.register("mossback_plate", |t, rng| {
+        for y in 3..13 {
+            for x in 2..14 {
+                if (x as i32 - 8).pow(2) * 2 + (y as i32 - 8).pow(2) * 3 < 90 {
+                    let j = (rng() - 0.5) * 24.0;
+                    let c = if y < 7 { [110.0, 148.0, 66.0] } else { [132.0, 108.0, 80.0] };
+                    t.px(x, y, [c[0] + j, c[1] + j, c[2] + j]);
+                }
+            }
+        }
+    });
+    p.register("dusk_shard", |t, rng| {
+        for i in 0..12 {
+            let w = 1 + (6 - (i as i32 - 6).abs()) / 2;
+            for dx in 0..w {
+                let j = (rng() - 0.5) * 30.0;
+                t.px((3 + i / 2 + dx).min(15), 13 - i, [104.0 + j + dx as f32 * 20.0, 70.0 + j, 148.0 + j + dx as f32 * 18.0]);
+            }
+        }
+    });
+    p.register("skitter_chitin", |t, rng| {
+        for i in 0..11 {
+            let x = 3 + i;
+            let y = 11 - (i * (10 - i)) / 4;
+            for dy in 0..3 {
+                let j = (rng() - 0.5) * 22.0;
+                t.px(x, y + dy, [138.0 + j - dy as f32 * 24.0, 128.0 + j - dy as f32 * 24.0, 120.0 + j - dy as f32 * 22.0]);
+            }
+        }
+    });
+    p.register("glow_dust", |t, rng| {
+        for _ in 0..34 {
+            let (x, y) = (3 + (rng() * 10.0) as i32, 6 + (rng() * 8.0) as i32);
+            let j = rng() * 40.0;
+            t.px(x, y, [196.0 + j, 232.0 + j.min(20.0), 128.0 + j]);
+        }
+    });
+
     // The inside of a kiln's mouth, and the kiln as its icon shows it.
     p.register("soot", |t, rng| t.noisy_fill(rng, [34.0, 28.0, 26.0], 8.0));
     p.register("kiln_front", |t, rng| {
@@ -1354,7 +1393,7 @@ mod tests {
         let a = build_atlas(&default_painters());
         let b = build_atlas(&default_painters());
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.indices.len(), 83 + DESTROY_STAGES);
+        assert_eq!(a.indices.len(), 87 + DESTROY_STAGES);
         // No custom textures are supplied in this test run, so the atlas
         // stays at the base procedural resolution.
         assert_eq!(a.tile_size, BASE_TILE_SIZE);

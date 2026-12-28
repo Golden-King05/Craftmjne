@@ -33,6 +33,7 @@ pub struct ContentPaths {
     pub recipes: Vec<KindDir>,
     pub tiers: Vec<KindDir>,
     pub rarities: Vec<KindDir>,
+    pub mobs: Vec<KindDir>,
     /// The resource-pack layers (the game's, each mod's, the player's), lowest first: where
     /// block textures, models and sounds come from.
     pub stack: PackStack,
@@ -47,6 +48,7 @@ impl ContentPaths {
             recipes: vec![KindDir::core(find_data_dir("recipes"))],
             tiers: vec![KindDir::core(find_data_dir("tiers"))],
             rarities: vec![KindDir::core(find_data_dir("rarities"))],
+            mobs: vec![KindDir::core(find_data_dir("mobs"))],
             stack: PackStack::core(),
         }
     }
@@ -102,6 +104,7 @@ impl ContentPaths {
             self.recipes.push(dir("recipes"));
             self.tiers.push(dir("tiers"));
             self.rarities.push(dir("rarities"));
+            self.mobs.push(dir("mobs"));
             self.stack = std::mem::replace(&mut self.stack, PackStack { layers: Vec::new() }).with_mod(&m.ns, &m.path);
         }
         self
@@ -113,6 +116,7 @@ pub struct Content {
     pub registry: BlockRegistry,
     pub items: ItemRegistry,
     pub recipes: RecipeBook,
+    pub mobs: crate::mobs::MobRegistry,
     pub atlas: AtlasData,
     pub icons: IconAtlasData,
     pub tables: Arc<Tables>,
@@ -173,9 +177,15 @@ pub fn build_content(paths: &ContentPaths) -> Content {
     crate::shaders::apply(&shaders, &registry, Arc::get_mut(&mut tables).expect("the tables aren't shared yet"));
     let mut model_notes = models.notes;
     model_notes.extend(shader_notes);
+    let mobs = crate::mobs::MobRegistry::load_from_dirs(&paths.mobs);
+    for mob in &mobs.defs {
+        for entry in &mob.drops {
+            assert!(items.by_name(&entry.item).is_some(), "mob {:?}: drops unknown item {:?}", mob.id, entry.item);
+        }
+    }
     let groups: Vec<String> = registry.defs.iter().map(|d| d.sound.clone()).collect();
     let sounds = crate::sound::build_sound_set(&paths.sounds(), &groups);
-    Content { registry, items, recipes, atlas, icons, tables, texture_status, missing_textures, model_notes, sounds, shaders }
+    Content { mobs, registry, items, recipes, atlas, icons, tables, texture_status, missing_textures, model_notes, sounds, shaders }
 }
 
 /// [`build_content`], reporting a problem as an `Err` instead of panicking - for

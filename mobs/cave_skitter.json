@@ -1,0 +1,251 @@
+{
+  "id": "cave_skitter",
+  "name": "Cave Skitter",
+  "health": 10,
+  "speed": 1.8,
+  "run_speed": 4.2,
+  "width": 0.8,
+  "height": 0.5,
+  "jump": 1.2,
+  "sight": 14,
+  "max_drop": 6,
+  "behaviors": [
+    "hunt",
+    "wander"
+  ],
+  "attack": {
+    "damage": 2,
+    "reach": 1.2,
+    "cooldown": 0.9,
+    "knockback": 4
+  },
+  "drops": [
+    {
+      "item": "skitter_chitin",
+      "chance": 0.8,
+      "min": 1,
+      "max": 2
+    }
+  ],
+  "spawn": {
+    "category": "monster",
+    "place": "underground",
+    "light_max": 5,
+    "group": [
+      1,
+      3
+    ],
+    "weight": 14
+  },
+  "model": [
+    {
+      "name": "body",
+      "size": [
+        8,
+        4,
+        10
+      ],
+      "at": [
+        -4,
+        2,
+        -3
+      ],
+      "color": [
+        112,
+        104,
+        100
+      ]
+    },
+    {
+      "name": "back",
+      "size": [
+        6,
+        2,
+        7
+      ],
+      "at": [
+        -3,
+        6,
+        -1
+      ],
+      "color": [
+        136,
+        126,
+        118
+      ]
+    },
+    {
+      "name": "head",
+      "size": [
+        6,
+        4,
+        4
+      ],
+      "at": [
+        -3,
+        2,
+        -7
+      ],
+      "color": [
+        70,
+        62,
+        62
+      ],
+      "anim": "head",
+      "pivot": [
+        0,
+        4,
+        -3
+      ],
+      "eyes": [
+        255,
+        96,
+        70
+      ]
+    },
+    {
+      "name": "leg_l0",
+      "size": [
+        6,
+        2,
+        2
+      ],
+      "at": [
+        -9,
+        2,
+        -5
+      ],
+      "color": [
+        70,
+        62,
+        62
+      ],
+      "anim": "leg",
+      "pivot": [
+        -4,
+        3,
+        -4
+      ]
+    },
+    {
+      "name": "leg_r0",
+      "size": [
+        6,
+        2,
+        2
+      ],
+      "at": [
+        3,
+        2,
+        -5
+      ],
+      "color": [
+        70,
+        62,
+        62
+      ],
+      "anim": "leg_other",
+      "pivot": [
+        4,
+        3,
+        -4
+      ]
+    },
+    {
+      "name": "leg_l1",
+      "size": [
+        6,
+        2,
+        2
+      ],
+      "at": [
+        -9,
+        2,
+        -1
+      ],
+      "color": [
+        70,
+        62,
+        62
+      ],
+      "anim": "leg_other",
+      "pivot": [
+        -4,
+        3,
+        0
+      ]
+    },
+    {
+      "name": "leg_r1",
+      "size": [
+        6,
+        2,
+        2
+      ],
+      "at": [
+        3,
+        2,
+        -1
+      ],
+      "color": [
+        70,
+        62,
+        62
+      ],
+      "anim": "leg",
+      "pivot": [
+        4,
+        3,
+        0
+      ]
+    },
+    {
+      "name": "leg_l2",
+      "size": [
+        6,
+        2,
+        2
+      ],
+      "at": [
+        -9,
+        2,
+        3
+      ],
+      "color": [
+        70,
+        62,
+        62
+      ],
+      "anim": "leg",
+      "pivot": [
+        -4,
+        3,
+        4
+      ]
+    },
+    {
+      "name": "leg_r2",
+      "size": [
+        6,
+        2,
+        2
+      ],
+      "at": [
+        3,
+        2,
+        3
+      ],
+      "color": [
+        70,
+        62,
+        62
+      ],
+      "anim": "leg_other",
+      "pivot": [
+        4,
+        3,
+        4
+      ]
+    }
+  ]
+}

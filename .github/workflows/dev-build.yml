@@ -81,6 +81,7 @@ jobs:
           cp -r items "$stage/items"
           cp -r recipes "$stage/recipes"
           cp -r tiers "$stage/tiers"
+          cp -r mobs "$stage/mobs"
           cp -r rarities "$stage/rarities"
           cp -r lang "$stage/lang"
           cp -r entities "$stage/entities"

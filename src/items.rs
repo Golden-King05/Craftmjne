@@ -16,6 +16,7 @@
 
 use bevy::prelude::*;
 
+use crate::mobs::{HurtMob, MobTargets};
 use crate::particles::BurstEvent;
 use crate::keybinds::{Action, Actions};
 use crate::blocks::{BlockTables, ItemStack, Tables, ThrowSpec};
@@ -355,6 +356,8 @@ fn simulate_items(
     mut hits: EventWriter<ProjectileHit>,
     mut block_events: EventWriter<BlockSetEvent>,
     mut bursts: EventWriter<BurstEvent>,
+    targets: Res<MobTargets>,
+    mut hurts: EventWriter<HurtMob>,
     mut items: Query<(Entity, &mut DroppedItem)>,
 ) {
     if paused.open {
@@ -380,11 +383,27 @@ fn simulate_items(
         while left > 0.0 {
             let step = left.min(MAX_STEP);
             if let Some(mass) = item.thrown_mass {
+                let from = item.pos;
                 let hit = {
                     let m = &*map;
                     step_projectile_with(&mut item.pos, &mut item.vel, mass, item.thrown_spec.drag, step, |c| m.is_solid(tables, c))
                 };
-                if let Some(cell) = hit {
+                // Did it go into a mob on the way?
+                let flown = item.pos - from;
+                let length = flown.length();
+                if let Some((mob, _)) = (length > 0.0).then(|| targets.ray(from, flown / length, length)).flatten() {
+                    let amount = impact_damage_scaled(mass, item.vel.length(), item.thrown_spec.damage_scale);
+                    hurts.write(HurtMob { mob, amount, from, knockback: 4.0 });
+                    if let Some(burst) = item.thrown_spec.burst {
+                        bursts.write(BurstEvent { pos: item.pos, burst });
+                        item.thrown_mass = None;
+                        commands.entity(entity).despawn();
+                        break;
+                    }
+                    item.thrown_mass = None;
+                    item.vel *= 0.05;
+                    item.pickup_delay = item.pickup_delay.max(0.5);
+                } else if let Some(cell) = hit {
                     let id = map.get_block(cell);
                     let speed = item.vel.length();
                     if let Some(kept) = shatter_outcome(
@@ -615,6 +634,8 @@ impl Plugin for ItemsPlugin {
             .add_event::<SpawnProjectile>()
             .add_event::<ProjectileHit>()
             .add_event::<BurstEvent>()
+            .init_resource::<MobTargets>()
+            .add_event::<HurtMob>()
             .init_resource::<LoadedItems>()
             .init_resource::<DeathState>()
             .init_resource::<Hotbar>()

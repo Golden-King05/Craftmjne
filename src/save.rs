@@ -40,7 +40,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// the second has to be refused, because "load it anyway" means writing it
 /// back out in the older format and quietly discarding whatever the newer
 /// build had stored.
-pub const SAVE_FORMAT: u32 = 15;
+pub const SAVE_FORMAT: u32 = 16;
 
 /// How a world's stored format relates to what this build can handle.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -404,10 +404,24 @@ pub struct WorldData {
     /// Entities standing in the world (`entities::WorldEntity`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub entities: Vec<EntitySave>,
+    /// Living mobs (`mobs/`), so animals are still there next time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mobs: Vec<MobSave>,
     /// Inventory stacks of items the game couldn't read when this was saved (a
     /// mod that was off), kept so they're not lost. See `shelf.rs`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shelved_items: Vec<SlotSave>,
+}
+
+/// A mob in the world, by its kind's id.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct MobSave {
+    pub kind: String,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub yaw: f32,
+    pub health: f32,
 }
 
 /// An entity in the world, by its definition's id (so a save survives the
@@ -1102,6 +1116,7 @@ mod tests {
         };
         let item = DroppedItemSave { x: 1.5, y: 9.0, z: -2.0, block: "cobblestone".into(), count: 3, quality: 0, age: 12.0 };
         let data = WorldData {
+            mobs: Vec::new(),
             curing: Vec::new(),
             player: Some(PlayerSave {
                 x: 1.0,

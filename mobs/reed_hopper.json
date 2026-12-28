@@ -1,0 +1,185 @@
+{
+  "id": "reed_hopper",
+  "name": "Reed Hopper",
+  "health": 4,
+  "speed": 1.6,
+  "run_speed": 3.6,
+  "width": 0.45,
+  "height": 0.4,
+  "movement": "hop",
+  "jump": 1.2,
+  "swims": true,
+  "sight": 10,
+  "behaviors": [
+    "flee_when_hurt",
+    "avoid_player",
+    "wander",
+    "watch_player"
+  ],
+  "drops": [
+    {
+      "item": "fiber",
+      "chance": 0.3
+    }
+  ],
+  "spawn": {
+    "category": "ambient",
+    "biomes": [
+      "swamp",
+      "marsh",
+      "fen"
+    ],
+    "light_min": 4,
+    "group": [
+      1,
+      3
+    ],
+    "weight": 14
+  },
+  "model": [
+    {
+      "name": "body",
+      "size": [
+        6,
+        3,
+        7
+      ],
+      "at": [
+        -3,
+        1,
+        -3
+      ],
+      "color": [
+        92,
+        148,
+        66
+      ]
+    },
+    {
+      "name": "throat",
+      "size": [
+        5,
+        1,
+        5
+      ],
+      "at": [
+        -2.5,
+        0,
+        -3
+      ],
+      "color": [
+        196,
+        188,
+        128
+      ]
+    },
+    {
+      "name": "head",
+      "size": [
+        6,
+        3,
+        3
+      ],
+      "at": [
+        -3,
+        2,
+        -6
+      ],
+      "color": [
+        92,
+        148,
+        66
+      ],
+      "anim": "head",
+      "eyes": [
+        24,
+        20,
+        12
+      ]
+    },
+    {
+      "name": "thigh_l",
+      "size": [
+        2,
+        3,
+        5
+      ],
+      "at": [
+        -5,
+        0,
+        0
+      ],
+      "color": [
+        70,
+        116,
+        50
+      ],
+      "anim": "leg",
+      "pivot": [
+        -4,
+        3,
+        0
+      ]
+    },
+    {
+      "name": "thigh_r",
+      "size": [
+        2,
+        3,
+        5
+      ],
+      "at": [
+        3,
+        0,
+        0
+      ],
+      "color": [
+        70,
+        116,
+        50
+      ],
+      "anim": "leg",
+      "pivot": [
+        4,
+        3,
+        0
+      ]
+    },
+    {
+      "name": "foot_l",
+      "size": [
+        2,
+        1,
+        3
+      ],
+      "at": [
+        -4,
+        0,
+        -5
+      ],
+      "color": [
+        92,
+        148,
+        66
+      ]
+    },
+    {
+      "name": "foot_r",
+      "size": [
+        2,
+        1,
+        3
+      ],
+      "at": [
+        2,
+        0,
+        -5
+      ],
+      "color": [
+        92,
+        148,
+        66
+      ]
+    }
+  ]
+}

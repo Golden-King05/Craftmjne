@@ -1,0 +1,114 @@
+{
+  "id": "glow_moth",
+  "name": "Glow Moth",
+  "health": 2,
+  "speed": 1.3,
+  "run_speed": 2.6,
+  "width": 0.35,
+  "height": 0.35,
+  "movement": "fly",
+  "sight": 8,
+  "behaviors": [
+    "flee_when_hurt",
+    "wander"
+  ],
+  "drops": [
+    {
+      "item": "glow_dust",
+      "chance": 0.6
+    }
+  ],
+  "spawn": {
+    "category": "ambient",
+    "place": "any",
+    "biomes": [
+      "swamp",
+      "marsh",
+      "fen",
+      "forest"
+    ],
+    "time": "night",
+    "light_max": 9,
+    "group": [
+      1,
+      4
+    ],
+    "weight": 8
+  },
+  "model": [
+    {
+      "name": "body",
+      "size": [
+        2,
+        2,
+        5
+      ],
+      "at": [
+        -1,
+        2,
+        -2.5
+      ],
+      "color": [
+        180,
+        220,
+        120
+      ],
+      "glow": true,
+      "eyes": [
+        40,
+        40,
+        20
+      ]
+    },
+    {
+      "name": "wing_l",
+      "size": [
+        5,
+        1,
+        4
+      ],
+      "at": [
+        -6,
+        3,
+        -2
+      ],
+      "color": [
+        206,
+        226,
+        190
+      ],
+      "anim": "wing",
+      "pivot": [
+        -1,
+        3,
+        0
+      ],
+      "glow": true
+    },
+    {
+      "name": "wing_r",
+      "size": [
+        5,
+        1,
+        4
+      ],
+      "at": [
+        1,
+        3,
+        -2
+      ],
+      "color": [
+        206,
+        226,
+        190
+      ],
+      "anim": "wing_other",
+      "pivot": [
+        1,
+        3,
+        0
+      ],
+      "glow": true
+    }
+  ]
+}

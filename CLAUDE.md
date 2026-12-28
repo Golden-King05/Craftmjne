@@ -4127,3 +4127,12 @@ etc.) instead of inventing a new approach:
   on the projectile. A projectile that is used up on impact must be despawned, not just
   emptied: leaving it with `thrown_mass` set burst it again every frame (the headless test
   caught it). Water plants aside, a lily pad is `floats: true`: `interact::stands_on`.
+- **Mobs (`src/mobs/`): the thinking, path finding and body physics are pure and see only
+  `ground::Ground`**, so they're tested on hand-made worlds; `mod.rs` is the only part that
+  runs them, `render.rs` the only part that needs a screen (headless apps add `MobPlugin`
+  alone). A new behaviour is a `Behavior` variant plus an arm in `Brain::think`; a new mob is
+  a JSON file. `interact` is at the system parameter limit, so aiming at mobs is its own
+  system (`attack_mobs`) and `interact` reads `MobAim`. The registry comes from
+  `content.rs`, so anything that fires `SpawnMob` in a bare app needs the event added. A
+  test where a mob "gets round a wall" passed by jumping it until the wall was 3 high:
+  break the path finder and watch it fail.

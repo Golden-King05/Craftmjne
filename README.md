@@ -861,6 +861,40 @@ item through the `charge_throw` and `burst` tags.
 Right click a **lit campfire** with a cattail stem to cook it, one a second
 (`cooks_into` tag). Neither stem can be eaten yet: there's no food.
 
+## Mobs
+
+`src/mobs/`. A kind of mob is one file in `mobs/*.json`: size, health, speed,
+how it moves (`walk`, `hop`, `fly`), what it does, what it drops, where it
+spawns and its model (coloured boxes, in sixteenths of a block, facing -Z).
+Mods add mobs or patch the game's by id, the same way as blocks.
+
+**Behaviour** is a list in order of importance; each moment a mob does the
+first thing that has a reason to happen: `flee_when_hurt`, `hunt`,
+`retaliate`, `avoid_player`, `graze`, `wander`, `watch_player`. Walkers and
+hoppers find their way with A* (they go round walls, climb single blocks,
+drop a few, and don't cut corners). Hunters need to see you; walls and a
+javelin's seed cloud hide you, and they go to where they last saw you.
+
+**Fighting.** Left click a mob to hit it with whatever you hold; thrown things
+hurt it too. It flashes, is knocked back and drops things when it dies.
+Creative players aren't hunted.
+
+**Spawning.** Around you, by each mob's rules (biome, surface or cave, day or
+night, light, group size). Animals stay and are saved with the world; hunters
+and small life go away when you're far off.
+
+| Mob | Where | What it does | Drops |
+|---|---|---|---|
+| **Mossback** | plains, forest, fen, by day | grazes, flees if hit | fiber, mossback plate |
+| **Reed Hopper** | swamp, marsh, fen | hops about, keeps away | fiber |
+| **Glow Moth** | wet places and forest at night | flits about, glows | glow dust |
+| **Dusk Stalker** | the surface at night, in the dark | hunts you | dusk shard |
+| **Cave Skitter** | dark caves | hunts you | skitter chitin |
+
+Commands: `/summon <mob>`, `/clearmobs`, `/spawning on|off`.
+
+These five and their drops are first drafts; the drops have no use yet.
+
 ## The training dummy, entities and the player model
 
 `src/block_models.rs`, `src/entities.rs`, `src/player_model.rs`.

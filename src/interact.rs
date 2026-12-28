@@ -32,6 +32,8 @@ use crate::render::{bucket_to_mesh, ChunkMaterials};
 use crate::save::GameMode;
 use crate::state::{AppState, DeathState, PauseState};
 use crate::damage::{DamageEvent, DamageSource};
+use crate::entities::Aabb;
+use crate::mobs::{ray_box, HurtMob, MobTargets};
 use crate::tools::{ToolKind, harvests, mining_seconds};
 use crate::world::{Atlas, BlockSetEvent, ChunkMap};
 
@@ -583,6 +585,51 @@ fn charge_throw(
     }
 }
 
+/// The mob under the crosshair, if one is nearer than any block.
+#[derive(Resource, Default)]
+pub struct MobAim(pub Option<Entity>);
+
+/// How far a blow knocks a mob back, blocks a second.
+const HIT_KNOCKBACK: f32 = 6.0;
+
+/// Aims at mobs and hits them: a left click while the crosshair is on one.
+#[allow(clippy::too_many_arguments)]
+fn attack_mobs(
+    time: Res<Time>,
+    act: Actions,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    map: Res<ChunkMap>,
+    registry: Res<BlockRegistry>,
+    items: Res<ItemRegistry>,
+    hotbar: Res<Hotbar>,
+    players: Query<&Player>,
+    targets: Res<MobTargets>,
+    mut aim: ResMut<MobAim>,
+    mut cooldown: Local<f32>,
+    mut hurts: EventWriter<HurtMob>,
+) {
+    *cooldown -= time.delta_secs();
+    aim.0 = None;
+    let Ok(player) = players.single() else { return };
+    let (eye, look) = (player.eye(), player.look_dir());
+    let Some((mob, distance)) = targets.ray(eye, look, REACH) else { return };
+    let block = raycast_voxel(eye, look, REACH, |cell| {
+        let id = map.get_block(cell);
+        id != AIR && registry.def(id).solid
+    });
+    let wall = block.and_then(|hit| ray_box(eye, look, Aabb { min: hit.pos.as_vec3(), max: hit.pos.as_vec3() + Vec3::ONE }));
+    if wall.is_some_and(|wall| wall < distance) {
+        return;
+    }
+    aim.0 = Some(mob);
+    let held = hotbar.slots[hotbar.selected];
+    // A throwable in hand is thrown instead (`throw_on_click`).
+    if act.pressed(Action::Attack) && *cooldown <= 0.0 && !items.throwable(&held) && cursor_grabbed(windows) {
+        *cooldown = items.attack_cooldown(&held);
+        hurts.write(HurtMob { mob, amount: items.attack_damage(&held), from: player.pos, knockback: HIT_KNOCKBACK });
+    }
+}
+
 /// A thrown thing hit a block: it deals its impact energy as damage there
 /// (`damage.rs` decides whether what it hit takes it).
 fn projectile_impacts(mut hits: EventReader<ProjectileHit>, mut damage: EventWriter<DamageEvent>) {
@@ -659,6 +706,10 @@ fn interact(
         None
     };
 
+    // With a mob under the crosshair, clicks are for it, not for what's behind it.
+    if content.mob_aim.0.is_some() {
+        target.0 = None;
+    }
     if let Some(hit) = &target.0 {
         // A thin box around something lying on the ground, a cube otherwise.
         let id = map.get_block(hit.pos);
@@ -1103,6 +1154,7 @@ pub fn unsupported_floor(map: &ChunkMap, blocks: &BlockRegistry, pos: IVec3) -> 
 /// The block, item and recipe lists, as one system parameter.
 #[derive(SystemParam)]
 pub struct Content<'w> {
+    pub mob_aim: Res<'w, MobAim>,
     pub blocks: Res<'w, BlockRegistry>,
     pub items: Res<'w, ItemRegistry>,
     pub book: Res<'w, RecipeBook>,
@@ -1229,6 +1281,9 @@ impl Plugin for InteractPlugin {
             .init_resource::<Mining>()
             .init_resource::<CrackOverlay>()
             .init_resource::<Charge>()
+            .init_resource::<MobAim>()
+            .init_resource::<MobTargets>()
+            .add_event::<HurtMob>()
             .init_resource::<DeathState>()
             .add_event::<SpawnDrop>()
             .add_systems(OnExit(AppState::InGame), reset_mining)
@@ -1238,6 +1293,7 @@ impl Plugin for InteractPlugin {
                     select_slot.run_if(crate::shader_editor::editor_closed),
                     throw_on_click.run_if(crate::shader_editor::editor_closed),
                     charge_throw.run_if(crate::shader_editor::editor_closed),
+                    attack_mobs.run_if(crate::shader_editor::editor_closed),
                     interact.run_if(crate::shader_editor::editor_closed),
                     projectile_impacts,
                     pop_unsupported,

@@ -101,6 +101,7 @@ fn reload_app(temp: &TempSaves) -> App {
 /// systems read that would otherwise come from plugins this app leaves out
 /// (chat, the inventory screen, input).
 fn add_gameplay(app: &mut App) {
+    app.add_plugins(craftmjne::mobs::MobPlugin);
     app.init_asset::<bevy::pbr::StandardMaterial>();
     app.add_plugins((WorldPlugin, LightPlugin, ItemsPlugin, craftmjne::entities::EntitiesPlugin, craftmjne::block_models::BlockModelsPlugin, craftmjne::states::StatesPlugin, craftmjne::curing::CuringPlugin));
     app.init_resource::<ButtonInput<KeyCode>>();
@@ -2171,4 +2172,134 @@ fn bricks_dry_in_the_sun_fire_by_a_campfire_and_remember_how_far_they_got() {
     put(&mut app, fire, "campfire_sticks_lit");
     pass(&mut app, 95.0);
     assert_eq!(name_at(&app, spot), "brick");
+}
+
+/// A flat stone floor high in the air above spawn, out of the terrain's way.
+fn mob_floor(app: &mut App, y: i32) -> IVec3 {
+    let stone = app.world().resource::<craftmjne::blocks::BlockRegistry>().id("stone");
+    let mut map = app.world_mut().resource_mut::<ChunkMap>();
+    for x in -6..=14 {
+        for z in -6..=14 {
+            map.set_block(IVec3::new(x, y - 1, z), stone);
+        }
+    }
+    IVec3::new(4, y, 4)
+}
+
+fn put_player(app: &mut App, at: Vec3) {
+    let mut q = app.world_mut().query::<&mut Player>();
+    let mut p = q.single_mut(app.world_mut()).unwrap();
+    p.pos = at;
+    p.on_ground = true;
+    p.spawned = true;
+}
+
+fn mobs_of(app: &mut App) -> Vec<craftmjne::mobs::Mob> {
+    app.world_mut().query::<&craftmjne::mobs::Mob>().iter(app.world()).cloned().collect()
+}
+
+fn summon(app: &mut App, name: &str, pos: Vec3) {
+    let kind = app.world().resource::<craftmjne::mobs::MobRegistry>().by_name(name).expect(name);
+    app.world_mut().send_event(craftmjne::mobs::SpawnMob { kind, pos, yaw: 0.0, health: None });
+    app.update();
+}
+
+fn quiet_app(temp: &TempSaves) -> App {
+    let mut app = headless_app(temp);
+    app.world_mut().resource_mut::<craftmjne::mobs::spawn::Spawning>().enabled = false;
+    // Real frames are far shorter than a test can wait for; give each a fixed length.
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_millis(50)));
+    assert!(run_until(&mut app, |app| app.world().resource::<ChunkMap>().stats().1 >= 9, 2000));
+    app
+}
+
+#[test]
+fn a_hunter_walks_round_a_wall_to_the_player_and_hurts_them() {
+    let temp = temp_saves();
+    let mut app = quiet_app(&temp);
+    let at = mob_floor(&mut app, 150);
+    let stone = app.world().resource::<craftmjne::blocks::BlockRegistry>().id("stone");
+    {
+        let mut map = app.world_mut().resource_mut::<ChunkMap>();
+        // A wall between them, open at one end.
+        for z in -6..=6 {
+            for y in 0..3 {
+                map.set_block(IVec3::new(at.x + 4, at.y + y, z), stone);
+            }
+        }
+    }
+    let player = at.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
+    put_player(&mut app, player);
+    summon(&mut app, "dusk_stalker", player + Vec3::new(7.0, 0.0, 0.0));
+    // It can't see through the wall, so something has to make it angry.
+    let health = |app: &mut App| app.world_mut().query::<&Player>().single(app.world()).unwrap().vitals.health;
+    for _ in 0..3 {
+        app.update();
+    }
+    let (mob, _) = app.world().resource::<craftmjne::mobs::MobTargets>().0[0];
+    app.world_mut().send_event(craftmjne::mobs::HurtMob { mob, amount: 1.0, from: player, knockback: 0.0 });
+    let full = health(&mut app);
+    let hurt = run_until(&mut app, |app| {
+        put_player(app, player);
+        health(app) < full
+    }, 600);
+    assert!(hurt, "the stalker never reached the player: {:?}", mobs_of(&mut app)[0].body.pos);
+}
+
+#[test]
+fn a_mob_dies_of_its_wounds_and_leaves_what_it_drops() {
+    let temp = temp_saves();
+    let mut app = quiet_app(&temp);
+    let at = mob_floor(&mut app, 150);
+    put_player(&mut app, at.as_vec3() + Vec3::new(12.0, 0.0, 0.5));
+    summon(&mut app, "mossback", at.as_vec3() + Vec3::new(0.5, 0.0, 0.5));
+    app.update();
+    let (mob, _) = app.world().resource::<craftmjne::mobs::MobTargets>().0[0];
+    app.world_mut().send_event(craftmjne::mobs::HurtMob { mob, amount: 99.0, from: Vec3::ZERO, knockback: 2.0 });
+    assert!(run_until(&mut app, |app| mobs_of(app).is_empty(), 100), "it lingered");
+    app.update();
+    let dropped = app.world_mut().query::<&craftmjne::items::DroppedItem>().iter(app.world()).count();
+    assert!(dropped > 0, "nothing dropped");
+}
+
+#[test]
+fn animals_are_still_there_after_a_reload() {
+    let temp = temp_saves();
+    let mut app = quiet_app(&temp);
+    let at = mob_floor(&mut app, 150);
+    let player = at.as_vec3() + Vec3::new(12.0, 0.0, 0.5);
+    put_player(&mut app, player);
+    summon(&mut app, "mossback", at.as_vec3() + Vec3::new(0.5, 0.0, 0.5));
+    summon(&mut app, "glow_moth", at.as_vec3() + Vec3::new(2.5, 1.0, 0.5));
+    let kind = mobs_of(&mut app).iter().map(|m| m.kind).min().unwrap();
+    let _ = kind;
+    app.world_mut().resource_mut::<NextState<AppState>>().set(AppState::MainMenu);
+    app.update();
+    app.update();
+    let mut app = reload_app(&temp);
+    app.update();
+    let reg = app.world().resource::<craftmjne::mobs::MobRegistry>().clone();
+    let names: Vec<_> = mobs_of(&mut app).iter().map(|m| reg.defs[m.kind].id.clone()).collect();
+    assert_eq!(names, ["mossback"], "ambient life isn't saved, animals are");
+}
+
+#[test]
+fn a_thrown_pebble_hurts_a_mob_it_hits() {
+    let temp = temp_saves();
+    let mut app = quiet_app(&temp);
+    let at = mob_floor(&mut app, 150);
+    put_player(&mut app, at.as_vec3() + Vec3::new(12.0, 0.0, 0.5));
+    let target = at.as_vec3() + Vec3::new(3.5, 0.0, 0.5);
+    summon(&mut app, "dusk_stalker", target);
+    app.update();
+    let pebble = app.world().resource::<craftmjne::item_registry::ItemRegistry>().id("pebble");
+    app.world_mut().send_event(craftmjne::items::SpawnProjectile {
+        pos: at.as_vec3() + Vec3::new(0.5, 1.0, 0.5),
+        stack: craftmjne::item_registry::ItemStack::new(pebble, 1),
+        vel: Vec3::X * 17.0,
+        mass: 0.05,
+        spec: Default::default(),
+    });
+    let full = mobs_of(&mut app)[0].health;
+    assert!(run_until(&mut app, |app| mobs_of(app)[0].health < full, 100), "the pebble passed it by");
 }

@@ -24,6 +24,7 @@ use bevy::prelude::{IVec3, Resource, Vec3};
 use crate::biome::Biome;
 use crate::config::SEA_LEVEL;
 use crate::entities::{EntityRegistry, SpawnEntity};
+use crate::mobs::MobRegistry;
 use crate::save::{GameMode, SaveStore};
 use crate::state::ActiveWorld;
 use crate::terrain::{Feature, TerrainGenerator};
@@ -282,6 +283,11 @@ pub struct CommandContext<'a> {
 pub struct WorldRequests {
     pub spawns: Vec<SpawnEntity>,
     pub clear_entities: bool,
+    /// Mobs to summon, by name, and where.
+    pub mobs: Vec<(String, Vec3, f32)>,
+    pub clear_mobs: bool,
+    /// Turn natural spawning on or off.
+    pub spawning: Option<bool>,
     /// Reads/changes of a block's state tags (`states.rs`).
     pub state_edits: Vec<crate::states::StateEditRequest>,
 }
@@ -336,15 +342,25 @@ pub fn summon_position(player_pos: Vec3, yaw: f32) -> (Vec3, f32) {
     (Vec3::new(target.x.floor() + 0.5, feet, target.z.floor() + 0.5), yaw + std::f32::consts::PI)
 }
 
-fn summon_handler(registry: &EntityRegistry, args: &[&str], ctx: &mut CommandContext) -> CommandOutcome {
-    let usage = || CommandOutcome::Usage(usage_of(&format!("/summon <{}>", registry.ids().join("|"))));
-    let Some(name) = args.first() else { return usage() };
-    let Some(kind) = registry.by_name(&name.to_lowercase()) else {
-        return CommandOutcome::Usage(crate::lang::tr_args("Unknown entity \"{name}\". Try: {list}", &[("name", name), ("list", &registry.ids().join(", "))]));
-    };
+fn summon_handler(registry: &EntityRegistry, mobs: &MobRegistry, args: &[&str], ctx: &mut CommandContext) -> CommandOutcome {
+    let all = || registry.ids().into_iter().chain(mobs.ids()).collect::<Vec<_>>();
+    let Some(name) = args.first() else { return CommandOutcome::Usage(usage_of(&format!("/summon <{}>", all().join("|")))) };
+    let name = name.to_lowercase();
     let (pos, yaw) = summon_position(ctx.player_pos, ctx.player_yaw);
-    ctx.requests.spawns.push(SpawnEntity::at(kind, pos, yaw));
-    CommandOutcome::Ok(crate::lang::tr_args("Summoned {name}.", &[("name", &registry.defs[kind].display())]))
+    let shown = if let Some(kind) = registry.by_name(&name) {
+        ctx.requests.spawns.push(SpawnEntity::at(kind, pos, yaw));
+        registry.defs[kind].display()
+    } else if let Some(kind) = mobs.by_name(&name) {
+        ctx.requests.mobs.push((mobs.defs[kind].id.clone(), pos, yaw));
+        mobs.defs[kind].display()
+    } else if name.contains(':') {
+        // A mod's mob: whether it exists is known only where the world is.
+        ctx.requests.mobs.push((name.clone(), pos, yaw));
+        name.clone()
+    } else {
+        return CommandOutcome::Usage(crate::lang::tr_args("Unknown entity \"{name}\". Try: {list}", &[("name", &name), ("list", &all().join(", "))]));
+    };
+    CommandOutcome::Ok(crate::lang::tr_args("Summoned {name}.", &[("name", &shown)]))
 }
 
 /// One registered command: the metadata that drives both dispatch and the
@@ -500,16 +516,41 @@ impl CommandRegistry {
             .alias("emojireport"),
         );
         let entities = EntityRegistry::with_defaults();
-        let for_candidates = entities.ids();
+        let mobs = MobRegistry::with_defaults();
+        let for_candidates: Vec<String> = entities.ids().into_iter().chain(mobs.ids()).collect();
         reg.register(
             CommandSpec::new(
                 "summon",
                 "/summon <entity>",
                 "Summon an entity (like the training dummy) in front of you.",
-                move |args, ctx| summon_handler(&entities, args, ctx),
+                move |args, ctx| summon_handler(&entities, &mobs, args, ctx),
             )
             .with_arg_candidates(move |prior| match prior {
                 [] => for_candidates.iter().map(|id| ArgCandidate::new(id.clone(), "An entity")).collect(),
+                _ => Vec::new(),
+            }),
+        );
+        reg.register(CommandSpec::new(
+            "clearmobs",
+            "/clearmobs",
+            "Remove every mob from the world.",
+            |_args, ctx| {
+                ctx.requests.clear_mobs = true;
+                CommandOutcome::Ok(crate::lang::tr("Removed all mobs."))
+            },
+        ));
+        reg.register(
+            CommandSpec::new("spawning", "/spawning <on|off>", "Whether mobs appear by themselves.", |args, ctx| {
+                let on = match args.first().map(|a| a.to_lowercase()).as_deref() {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => return CommandOutcome::Usage(usage_of("/spawning <on|off>")),
+                };
+                ctx.requests.spawning = Some(on);
+                CommandOutcome::Ok(crate::lang::tr(if on { "Mobs will appear." } else { "Mobs will no longer appear." }))
+            })
+            .with_arg_candidates(|prior| match prior {
+                [] => ["on", "off"].iter().map(|v| ArgCandidate::new(v.to_string(), "Natural spawning")).collect(),
                 _ => Vec::new(),
             }),
         );
@@ -853,7 +894,7 @@ mod tests {
         let names: Vec<String> = registry.suggestions("").into_iter().map(|s| s.text).collect();
         assert_eq!(
             names,
-            vec!["blockstate", "bs", "clearentities", "emoji-report", "emojireport", "gamemode", "locate", "mode", "summon", "texture-report", "texturereport"]
+            vec!["blockstate", "bs", "clearentities", "clearmobs", "emoji-report", "emojireport", "gamemode", "locate", "mode", "spawning", "summon", "texture-report", "texturereport"]
         );
     }
 

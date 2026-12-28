@@ -202,7 +202,7 @@ fn main() {
             ui::UiPlugin,
             menu::MenuPlugin,
         ))
-        .add_plugins((entities::EntitiesPlugin, block_models::BlockModelsPlugin, particles::ParticlesPlugin, damage::DamagePlugin, states::StatesPlugin, craftmjne::curing::CuringPlugin))
+        .add_plugins((entities::EntitiesPlugin, block_models::BlockModelsPlugin, particles::ParticlesPlugin, damage::DamagePlugin, craftmjne::mobs::MobPlugin, craftmjne::mobs::render::MobVisualPlugin, states::StatesPlugin, craftmjne::curing::CuringPlugin))
         .add_plugins((craftmjne::packs::PackPlugin, craftmjne::pack_panel::PackPanelPlugin, craftmjne::fonts::FontPlugin, craftmjne::keybinds::KeybindPlugin, craftmjne::mod_controls::ModControlsPlugin, craftmjne::lang::LanguagePlugin, craftmjne::settings::SettingsPlugin, craftmjne::sound::SoundPlugin, craftmjne::shader_editor::ShaderEditorPlugin, craftmjne::far::FarPlugin))
         .insert_resource(craftmjne::far::FarDistance(graphics.far_distance));
 

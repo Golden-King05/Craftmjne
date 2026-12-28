@@ -33,7 +33,7 @@ pub const DEFAULT_GROUP: &str = "stone";
 /// What a block with no `sound` tag uses.
 pub const ACTIONS: [&str; 3] = ["break", "place", "step"];
 /// The events that aren't per-block-group.
-pub const FIXED_EVENTS: [&str; 4] = ["item.pickup", "entity.hit", "player.hurt", "ui.click"];
+pub const FIXED_EVENTS: [&str; 7] = ["item.pickup", "entity.hit", "player.hurt", "ui.click", "mob.hurt", "mob.die", "mob.attack"];
 const SAMPLE_RATE: u32 = 22_050;
 /// Variants synthesised per event, and the most a pack may supply.
 const DEFAULT_VARIANTS: u32 = 3;
@@ -202,6 +202,9 @@ pub fn synthesize(event: &str, variant: u32) -> Vec<f32> {
         ["block", group, _] => (voice(group), 0.09, 0.4),
         ["item", "pickup"] => (Voice { tone: 880.0, tonal: 1.0, dull: 0.0, decay: 14.0 }, 0.14, 0.45),
         ["entity", "hit"] => (Voice { tone: 140.0, tonal: 0.5, dull: 0.7, decay: 18.0 }, 0.2, 0.9),
+        ["mob", "hurt"] => (Voice { tone: 300.0, tonal: 0.7, dull: 0.4, decay: 16.0 }, 0.18, 0.7),
+        ["mob", "die"] => (Voice { tone: 190.0, tonal: 0.7, dull: 0.6, decay: 7.0 }, 0.45, 0.8),
+        ["mob", "attack"] => (Voice { tone: 120.0, tonal: 0.3, dull: 0.3, decay: 22.0 }, 0.14, 0.8),
         ["player", "hurt"] => (Voice { tone: 100.0, tonal: 0.8, dull: 0.6, decay: 9.0 }, 0.3, 0.9),
         ["ui", "click"] => (Voice { tone: 1200.0, tonal: 0.6, dull: 0.2, decay: 60.0 }, 0.05, 0.5),
         _ => (voice(DEFAULT_GROUP), 0.1, 0.5),
