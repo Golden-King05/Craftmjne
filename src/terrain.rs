@@ -24,6 +24,7 @@
 //! To customize generation, swap the generator constructed in
 //! `world::compile_content` for your own.
 
+use crate::caves::{self, CaveBiome, Carve, Limits, SLATE_LEVEL};
 use crate::wetlands::{Hollow, Hollows, Wet};
 use crate::biome::{self, Biome};
 use crate::blocks::{BlockId, BlockRegistry, Transparency, AIR, AXIS_Y, FLUID_FALLING, FLUID_SOURCE};
@@ -784,6 +785,15 @@ struct TerrainIds {
     mud: BlockId,
     peat: BlockId,
     sedge: BlockId,
+    slate: BlockId,
+    dripstone: BlockId,
+    cave_moss: BlockId,
+    stalagmite: BlockId,
+    stalactite: BlockId,
+    hanging_vine: BlockId,
+    mushroom: BlockId,
+    glowcap: BlockId,
+    crystal_cluster: BlockId,
     /// Cattails as generated: ashore, in one block of water, and in two.
     cattail: [BlockId; 2],
     cattail_wet: [BlockId; 2],
@@ -838,8 +848,7 @@ pub struct TerrainGenerator {
     river_character: SimplexNoise,
     meander: SimplexNoise,
     valleys: SimplexNoise,
-    cave_a: SimplexNoise,
-    cave_b: SimplexNoise,
+    pub caves: crate::caves::Caves,
     /// Which *region* biome a column belongs to before altitude zones - see
     /// `biome.rs`'s module docs and `biome_at`.
     climate: biome::ClimateMaps,
@@ -887,6 +896,15 @@ impl TerrainGenerator {
                 mud: reg.id("mud"),
                 peat: reg.id("peat_moss"),
                 sedge: reg.id("sedge"),
+                slate: reg.id("slate"),
+                dripstone: reg.id("dripstone"),
+                cave_moss: reg.id("cave_moss"),
+                stalagmite: reg.id("stalagmite"),
+                stalactite: reg.id("stalactite"),
+                hanging_vine: reg.id("hanging_vine"),
+                mushroom: reg.id("mushroom"),
+                glowcap: reg.id("glowcap"),
+                crystal_cluster: reg.id("crystal_cluster"),
                 reeds: [reg.id("reeds"), reg.id("reeds_top")],
                 reeds_wet: [reg.id("reeds@water"), reg.id("reeds_top")],
                 marsh_grass: [reg.id("marsh_grass")],
@@ -919,8 +937,7 @@ impl TerrainGenerator {
             river_character: SimplexNoise::new(seed ^ 0xd3a2_646c),
             meander: SimplexNoise::new(seed ^ 0x41c6_4e6d),
             valleys: SimplexNoise::new(seed ^ 0x3c6e_f372),
-            cave_a: SimplexNoise::new(seed ^ 0x85ebca6b),
-            cave_b: SimplexNoise::new(seed ^ 0xc2b2ae35),
+            caves: crate::caves::Caves::new(seed),
             climate: biome::ClimateMaps::for_seed(seed),
             drainage: crate::drainage::Network::new(seed),
             wetlands: Mutex::new(HashMap::new()),
@@ -2075,6 +2092,12 @@ impl TerrainGenerator {
         {
             return None;
         }
+        // Not where a cave has taken the ground.
+        let sides = [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| profile(dx, dz));
+        let limits = self.cave_limits(wx, wz, &col, &sides, &Blend::new(&[]));
+        if limits.top >= h && self.caves.carve(None, wx, h, wz, limits, false, false) == Carve::Air {
+            return None;
+        }
         let biome = self.biome_of(wx, wz, &col);
         if r >= if delta { DELTA_TREE_CHANCE } else { biome.tree_chance() } {
             return None;
@@ -2088,6 +2111,96 @@ impl TerrainGenerator {
         let tall = biome == Biome::Forest && hash2(wx, wz, self.seed ^ 0x7a11) < 0.3;
         let trunk = 4 + ((r * 1000.0) as i32) % 3 + if tall { 2 } else { 0 };
         (h + trunk + 3 < WORLD_HEIGHT).then_some(trunk)
+    }
+
+    /// How high the caves under a column may reach. Water (its own or a neighbour's) keeps
+    /// them three blocks under its bed, so no cave can open onto it.
+    fn cave_limits(&self, wx: i32, wz: i32, col: &ColumnProfile, sides: &[ColumnProfile; 4], blend: &Blend) -> Limits {
+        let surface = col.height;
+        let mut top = surface;
+        for (i, c) in std::iter::once(col).chain(sides).enumerate() {
+            if c.water_top.is_some() {
+                top = top.min(c.height - 3);
+            }
+            // Water an older generator left in a chunk next door.
+            let (dx, dz) = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)][i];
+            if let Some(old) = blend.old_column(wx + dx, wz + dz) {
+                if old.water.is_some() {
+                    top = top.min(old.ground - 3);
+                }
+            }
+        }
+        // Beside rivers and wetlands, on beaches and on special ground, keep a roof.
+        if col.near_river || col.near_wetland || col.surface != Surface::Normal || surface <= SEA_LEVEL + 2 {
+            top = top.min(surface - 6);
+        }
+        Limits { surface, top }
+    }
+
+    /// Whether a cave opens right at this column's ground.
+    pub fn cave_mouth_at(&self, wx: i32, wz: i32) -> bool {
+        // The noise first: working out a column is far dearer.
+        if self.caves.ravine(wx, wz).is_none() && !self.caves.may_open(wx, wz) {
+            return false;
+        }
+        let col = self.column_profile(wx, wz);
+        let sides = [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| self.column_profile(wx + dx, wz + dz));
+        let limits = self.cave_limits(wx, wz, &col, &sides, &Blend::new(&[]));
+        limits.top >= col.height && col.water_top.is_none() && self.caves.carve(None, wx, col.height, wz, limits, false, false) == Carve::Air
+    }
+
+    /// Fills a column's caves with what belongs in that kind of cave.
+    fn decorate_caves(&self, column: &mut [BlockId], wx: i32, wz: i32, surface: i32) {
+        let ids = &self.ids;
+        let rock = |b: BlockId| [ids.stone, ids.slate, ids.dirt, ids.gravel, ids.dripstone, ids.cave_moss].contains(&b);
+        for y in caves::FLOOR..surface - 3 {
+            let i = y as usize;
+            if column[i] != AIR {
+                continue;
+            }
+            let (below, above) = (column[i - 1], column[i + 1]);
+            let (floor, ceiling) = (rock(below), rock(above));
+            if !floor && !ceiling {
+                continue;
+            }
+            let biome = self.caves.biome(wx, y, wz);
+            let roll = hash3(wx, y, wz, self.seed ^ 0xca5e);
+            let other = hash3(wx, y, wz, self.seed ^ 0x1f7b);
+            if floor {
+                // The floor itself first, then what stands on it.
+                match biome {
+                    CaveBiome::Dripstone if other < 0.45 => column[i - 1] = ids.dripstone,
+                    CaveBiome::Mossy if other < 0.7 => column[i - 1] = ids.cave_moss,
+                    _ => {}
+                }
+                let grown = match biome {
+                    CaveBiome::Dripstone if roll < 0.11 => Some(ids.stalagmite),
+                    CaveBiome::Mossy if roll < 0.02 => Some(ids.glowcap),
+                    CaveBiome::Mossy if roll < 0.08 => Some(ids.fern),
+                    CaveBiome::Fungal if roll < 0.05 => Some(ids.glowcap),
+                    CaveBiome::Fungal if roll < 0.17 => Some(ids.mushroom),
+                    CaveBiome::Crystal if roll < 0.07 => Some(ids.crystal_cluster),
+                    CaveBiome::Bare if roll < 0.02 => Some(ids.pebble),
+                    CaveBiome::Bare if roll < 0.023 => Some(ids.mushroom),
+                    _ => None,
+                };
+                if let Some(block) = grown {
+                    column[i] = block;
+                    continue;
+                }
+            }
+            if ceiling {
+                let hung = match biome {
+                    CaveBiome::Dripstone if roll < 0.13 => Some(ids.stalactite),
+                    CaveBiome::Mossy if roll < 0.14 => Some(ids.hanging_vine),
+                    CaveBiome::Bare if roll < 0.008 => Some(ids.stalactite),
+                    _ => None,
+                };
+                if let Some(block) = hung {
+                    column[i] = block;
+                }
+            }
+        }
     }
 
     /// The block on top of a column's ground. Precedence, top to bottom: a
@@ -2285,6 +2398,7 @@ impl TerrainGenerator {
             .map(|i| self.column_profile_in(cx * CHUNK_SIZE + i % G - 1, cz * CHUNK_SIZE + i / G - 1, &blend))
             .collect();
         let at = |x: i32, z: i32| grid[((x + 1) + G * (z + 1)) as usize];
+        let field = self.caves.field(cx, cz, grid.iter().map(|c| c.height).max().unwrap_or(0));
 
         for z in 0..CS {
             for x in 0..CS {
@@ -2417,29 +2531,32 @@ impl TerrainGenerator {
                     }
                 }
 
-                // Carve "spaghetti" caves on dry land columns - kept away
-                // from water, and from river valleys, so a cave never opens
-                // under a sea floor or beside a river and drains it.
-                if !underwater && !col.near_river && !col.near_wetland && h > SEA_LEVEL + 1 {
-                    for y in 4..(h - 2) {
-                        let a = self
-                            .cave_a
-                            .noise3(wx as f64 * 0.045, y as f64 * 0.075, wz as f64 * 0.045);
-                        if a.abs() > 0.09 {
-                            continue;
-                        }
-                        let b = self
-                            .cave_b
-                            .noise3(wx as f64 * 0.045, y as f64 * 0.075, wz as f64 * 0.045);
-                        if b.abs() < 0.09 {
-                            blocks[base + y as usize] = AIR;
-                        }
+                // Deep rock is slate, with a ragged upper edge.
+                let slate = SLATE_LEVEL + (hash2(wx >> 1, wz >> 1, seed ^ 0x51a7) * 3.0) as i32;
+                for y in 1..=slate.min(h) {
+                    if blocks[base + y as usize] == ids.stone {
+                        blocks[base + y as usize] = ids.slate;
                     }
                 }
 
+                // Caves. Where water or an old chunk is near, the limits keep them well
+                // clear of it.
+                let limits = self.cave_limits(wx, wz, &col, &sides, &blend);
+                let flooded = self.caves.flooded(wx, wz);
+                let beside = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| self.caves.flooded(wx + dx, wz + dz));
+                for y in caves::FLOOR..=limits.top {
+                    match self.caves.carve(Some(&field), wx, y, wz, limits, flooded, beside) {
+                        Carve::Rock => {}
+                        Carve::Air => blocks[base + y as usize] = AIR,
+                        Carve::Water => {
+                            blocks[base + y as usize] = ids.water;
+                            fluid[base + y as usize] = FLUID_SOURCE;
+                        }
+                    }
+                }
                 // Ore veins.
                 for y in 2..(h - 3).min(96) {
-                    if blocks[base + y as usize] != ids.stone {
+                    if blocks[base + y as usize] != ids.stone && blocks[base + y as usize] != ids.slate {
                         continue;
                     }
                     let r = hash3(wx, y, wz, seed ^ 0xabcd);
@@ -2449,6 +2566,7 @@ impl TerrainGenerator {
                         blocks[base + y as usize] = ids.coal;
                     }
                 }
+                self.decorate_caves(&mut blocks[base..base + H], wx, wz, h);
             }
         }
 
@@ -2534,6 +2652,9 @@ impl TerrainGenerator {
                 }
                 let base = block_index(x as usize, 0, z as usize);
                 let (ground, above) = (blocks[base + h as usize], base + h as usize + 1);
+                if ground == AIR {
+                    continue; // a cave mouth or a ravine
+                }
                 // Water plants: cattails wherever it's wet, and a marsh is full of them,
                 // reeds, marsh grass and pickerelweed, in clumps.
                 let chance = match col.wet {
@@ -2791,10 +2912,14 @@ pub enum Feature {
     Mountain,
     Marsh,
     SaltSea,
+    /// A crack in the land, open to the sky.
+    Ravine,
+    /// Where a cave can be walked into.
+    CaveMouth,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 9] = [Feature::River, Feature::GreatRiver, Feature::InlandDelta, Feature::OutlandDelta, Feature::Oxbow, Feature::Ocean, Feature::Mountain, Feature::Marsh, Feature::SaltSea];
+    pub const ALL: [Feature; 11] = [Feature::River, Feature::GreatRiver, Feature::InlandDelta, Feature::OutlandDelta, Feature::Oxbow, Feature::Ocean, Feature::Mountain, Feature::Marsh, Feature::SaltSea, Feature::Ravine, Feature::CaveMouth];
 
     /// The lowercase name a player types to refer to this feature in chat
     /// commands - the inverse of `Feature::parse`.
@@ -2809,6 +2934,8 @@ impl Feature {
             Feature::Mountain => "mountain",
             Feature::Marsh => "marsh",
             Feature::SaltSea => "salt_sea",
+            Feature::Ravine => "ravine",
+            Feature::CaveMouth => "cave",
         }
     }
 
@@ -2849,6 +2976,8 @@ impl Feature {
                 let col = gen.column_profile(wx, wz);
                 col.surface == Surface::Salt && col.water_top.is_some()
             }
+            Feature::Ravine => gen.caves.ravine(wx, wz).is_some_and(|r| r.0 < 0.3) && gen.cave_mouth_at(wx, wz),
+            Feature::CaveMouth => gen.caves.ravine(wx, wz).is_none() && gen.cave_mouth_at(wx, wz),
         }
     }
 }
@@ -4931,5 +5060,164 @@ mod wetland_tests {
             chunks.truncate(40);
             assert!(count(&chunks, reg.id(block)) > 0, "no {block} in {} {wet:?} chunks", chunks.len());
         }
+    }
+}
+
+#[cfg(test)]
+mod cave_tests {
+    use super::*;
+    use crate::blocks::{BlockRegistry, AIR};
+    use std::collections::{HashMap, HashSet};
+
+    /// Generated blocks over a square of chunks, addressed by world position.
+    struct Land {
+        chunks: HashMap<(i32, i32), GeneratedChunk>,
+    }
+
+    impl Land {
+        fn around(gen: &TerrainGenerator, centres: &[(i32, i32)], r: i32) -> Self {
+            let mut chunks = HashMap::new();
+            for &(cx, cz) in centres {
+                for x in cx - r..=cx + r {
+                    for z in cz - r..=cz + r {
+                        chunks.entry((x, z)).or_insert_with(|| gen.generate(x, z));
+                    }
+                }
+            }
+            Self { chunks }
+        }
+
+        fn get(&self, x: i32, y: i32, z: i32) -> Option<BlockId> {
+            let c = self.chunks.get(&(x.div_euclid(16), z.div_euclid(16)))?;
+            Some(c.blocks[block_index(x.rem_euclid(16) as usize, y as usize, z.rem_euclid(16) as usize)])
+        }
+
+        /// Every column of every chunk: `(x, z, ground height)`.
+        fn columns(&self) -> impl Iterator<Item = (i32, i32, i32)> + '_ {
+            self.chunks.iter().flat_map(|(&(cx, cz), c)| {
+                (0..16 * 16).map(move |i| (cx * 16 + i % 16, cz * 16 + i / 16, c.columns[(i % 16 + 16 * (i / 16)) as usize].ground))
+            })
+        }
+    }
+
+    /// Chunks worth looking at: some near water, some over flooded regions, some anywhere.
+    fn places(gen: &TerrainGenerator) -> Vec<(i32, i32)> {
+        let mut out = Vec::new();
+        let (mut wet, mut flooded) = (0, 0);
+        for i in 0..4000i32 {
+            let (cx, cz) = ((i * 37) % 211 - 105, (i * 59) % 197 - 98);
+            let (x, z) = (cx * 16 + 8, cz * 16 + 8);
+            if wet < 14 && gen.column_profile(x, z).water_top.is_some() {
+                out.push((cx, cz));
+                wet += 1;
+            } else if flooded < 10 && gen.caves.flooded(x, z) {
+                out.push((cx, cz));
+                flooded += 1;
+            }
+        }
+        out.extend([(0, 0), (3, -7), (-20, 11)]);
+        out
+    }
+
+    #[test]
+    fn no_cave_opens_onto_water() {
+        let reg = BlockRegistry::with_defaults();
+        let water = reg.id("water");
+        for seed in [7u32, 99] {
+            let gen = TerrainGenerator::new(seed, &reg);
+            let land = Land::around(&gen, &places(&gen), 1);
+            let (mut caves, mut cave_water) = (0, 0);
+            for (x, z, ground) in land.columns() {
+                for y in 5..ground {
+                    let id = land.get(x, y, z).unwrap();
+                    if reg.dry(id) == water {
+                        cave_water += 1;
+                        continue;
+                    }
+                    if id != AIR {
+                        continue;
+                    }
+                    caves += 1;
+                    for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0)] {
+                        let beside = land.get(x + dx, y + dy, z + dz);
+                        assert!(beside != Some(water), "seed {seed}: air at ({x},{y},{z}) has water beside it at {:?}", (dx, dy, dz));
+                    }
+                }
+            }
+            assert!(caves > 20_000 && cave_water > 100, "seed {seed}: {caves} cave cells, {cave_water} of water");
+        }
+    }
+
+    #[test]
+    fn what_grows_in_caves_has_something_to_grow_from() {
+        let reg = BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(7, &reg);
+        let centres: Vec<(i32, i32)> = (0..60).map(|i| ((i * 41) % 97 - 48, (i * 29) % 83 - 41)).collect();
+        let land = Land::around(&gen, &centres, 0);
+        let standing = ["stalagmite", "mushroom", "glowcap", "crystal_cluster"].map(|n| reg.id(n));
+        let hanging = ["stalactite", "hanging_vine"].map(|n| reg.id(n));
+        let mut seen = HashSet::new();
+        for (x, z, ground) in land.columns() {
+            for y in 5..ground {
+                let id = land.get(x, y, z).unwrap();
+                if standing.contains(&id) {
+                    assert!(reg.holds_up(land.get(x, y - 1, z).unwrap()), "{} floats at ({x},{y},{z})", reg.def(id).id);
+                } else if hanging.contains(&id) {
+                    assert!(reg.holds_up(land.get(x, y + 1, z).unwrap()), "{} hangs from nothing at ({x},{y},{z})", reg.def(id).id);
+                }
+                seen.insert(id);
+            }
+        }
+        for name in ["slate", "dripstone", "cave_moss", "stalagmite", "stalactite", "hanging_vine", "mushroom", "glowcap", "crystal_cluster"] {
+            assert!(seen.contains(&reg.id(name)), "no {name} in {} chunks", land.chunks.len());
+        }
+    }
+
+    #[test]
+    fn trees_never_float_over_a_cave_mouth_and_mouths_exist() {
+        let reg = BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(7, &reg);
+        let log = reg.id("log");
+        // Chunks on land with a mouth or a ravine in them.
+        let mut centres = Vec::new();
+        for i in 0..20000i32 {
+            let (cx, cz) = ((i * 37) % 401 - 200, (i * 59) % 389 - 194);
+            let (x, z) = (cx * 16 + 8, cz * 16 + 8);
+            if gen.caves.ravine(x, z).is_some() && gen.column_profile(x, z).water_top.is_none() {
+                centres.push((cx, cz));
+                if centres.len() == 12 {
+                    break;
+                }
+            }
+        }
+        assert!(!centres.is_empty(), "no ravine found");
+        let land = Land::around(&gen, &centres, 1);
+        let mut openings = 0;
+        for (x, z, ground) in land.columns() {
+            let top = land.get(x, ground, z).unwrap();
+            openings += (top == AIR) as i32;
+            for y in 1..WORLD_HEIGHT - 1 {
+                if land.get(x, y, z) == Some(log) && land.get(x, y - 1, z) == Some(AIR) {
+                    panic!("a trunk at ({x},{y},{z}) stands on air");
+                }
+            }
+        }
+        assert!(openings > 20, "only {openings} columns open to the sky");
+    }
+
+    /// Caves must not make chunks much slower to make. Run with `--nocapture` for the figure.
+    #[test]
+    fn a_chunk_still_generates_quickly() {
+        let reg = BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(7, &reg);
+        gen.generate(40, 40);
+        let start = std::time::Instant::now();
+        for i in 0..24 {
+            gen.generate(41 + i % 6, 40 + i / 6);
+        }
+        let each = start.elapsed().as_secs_f64() * 1000.0 / 24.0;
+        println!("{each:.1} ms a chunk");
+        // Loose: this is an unoptimised build sharing the machine with other tests.
+        assert!(each < 400.0, "{each} ms");
     }
 }

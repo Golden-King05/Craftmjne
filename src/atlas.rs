@@ -865,6 +865,96 @@ pub fn default_painters() -> Painters {
         }
     });
 
+    // Cave rock and growths.
+    p.register("slate", |t, rng| {
+        for y in 0..16 {
+            for x in 0..16 {
+                let band = ((y + x / 5) % 5 == 0) as i32 as f32 * -12.0;
+                let j = (rng() - 0.5) * 12.0 + band;
+                t.px(x, y, [72.0 + j, 74.0 + j, 84.0 + j]);
+            }
+        }
+    });
+    p.register("dripstone", |t, rng| {
+        for y in 0..16 {
+            for x in 0..16 {
+                let streak = ((x * 7 + 3) % 5 == 0) as i32 as f32 * -14.0;
+                let j = (rng() - 0.5) * 16.0 + streak;
+                t.px(x, y, [168.0 + j, 140.0 + j, 112.0 + j]);
+            }
+        }
+    });
+    p.register("cave_moss", |t, rng| {
+        for y in 0..16 {
+            for x in 0..16 {
+                let j = (rng() - 0.5) * 30.0;
+                let c = if rng() < 0.12 { [112.0, 148.0, 58.0] } else { [74.0, 112.0, 48.0] };
+                t.px(x, y, [c[0] + j, c[1] + j, c[2] + j]);
+            }
+        }
+    });
+    for (name, down) in [("stalagmite", false), ("stalactite", true)] {
+        p.register(name, move |t, rng| {
+            for (cx, tall, half) in [(7i32, 12i32, 3i32), (3, 6, 1), (12, 8, 2)] {
+                for k in 0..tall {
+                    let w = (half * (tall - k) + tall - 1) / tall;
+                    let y = if down { k } else { 15 - k };
+                    for dx in -w..=w {
+                        let j = (rng() - 0.5) * 14.0 - dx as f32 * 8.0;
+                        t.px((cx + dx).clamp(0, 15), y, [164.0 + j, 138.0 + j, 112.0 + j]);
+                    }
+                }
+            }
+        });
+    }
+    p.register("hanging_vine", |t, rng| {
+        for (x, long) in [(2, 9), (5, 15), (8, 12), (11, 15), (14, 7)] {
+            for y in 0..long {
+                let x = x + ((y / 3) % 2);
+                let j = (rng() - 0.5) * 20.0;
+                t.px(x.clamp(0, 15), y, [66.0 + j, 108.0 + j, 46.0 + j]);
+                if y % 3 == 1 {
+                    t.px((x - 1).clamp(0, 15), y, [92.0 + j, 138.0 + j, 58.0 + j]);
+                }
+            }
+        }
+    });
+    for (name, cap, stem, spots) in [
+        ("mushroom", [150.0, 100.0, 70.0], [214.0, 200.0, 176.0], [190.0, 150.0, 116.0]),
+        ("glowcap", [62.0, 186.0, 170.0], [170.0, 214.0, 206.0], [214.0, 255.0, 236.0]),
+    ] {
+        p.register(name, move |t, rng| {
+            for (cx, top, half) in [(6i32, 8i32, 4i32), (12, 11, 2)] {
+                for y in top + 2..16 {
+                    t.px(cx, y, stem);
+                    t.px(cx + 1, y, [stem[0] - 30.0, stem[1] - 30.0, stem[2] - 30.0]);
+                }
+                for (row, w) in [(0, half - 2), (1, half - 1), (2, half)] {
+                    for dx in -w.max(0)..=w.max(0) + 1 {
+                        let j = (rng() - 0.5) * 14.0 - row as f32 * 8.0;
+                        let c = if rng() < 0.14 { spots } else { cap };
+                        t.px((cx + dx).clamp(0, 15), top + row, [c[0] + j, c[1] + j, c[2] + j]);
+                    }
+                }
+            }
+        });
+    }
+    p.register("crystal_cluster", |t, rng| {
+        for (cx, tall, lean) in [(7i32, 12i32, 0i32), (3, 7, -3), (11, 9, 3), (13, 4, 2)] {
+            for k in 0..tall {
+                let x = cx + lean * k / tall;
+                let y = 15 - k;
+                for (dx, c) in [(0, [206.0, 170.0, 255.0]), (1, [134.0, 92.0, 208.0])] {
+                    if k == tall - 1 && dx == 1 {
+                        continue;
+                    }
+                    let j = (rng() - 0.5) * 18.0 + if k == tall - 1 { 40.0 } else { 0.0 };
+                    t.px((x + dx).clamp(0, 15), y, [c[0] + j, c[1] + j, c[2] + j]);
+                }
+            }
+        }
+    });
+
     // The inside of a kiln's mouth, and the kiln as its icon shows it.
     p.register("soot", |t, rng| t.noisy_fill(rng, [34.0, 28.0, 26.0], 8.0));
     p.register("kiln_front", |t, rng| {
@@ -1393,7 +1483,7 @@ mod tests {
         let a = build_atlas(&default_painters());
         let b = build_atlas(&default_painters());
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.indices.len(), 87 + DESTROY_STAGES);
+        assert_eq!(a.indices.len(), 96 + DESTROY_STAGES);
         // No custom textures are supplied in this test run, so the atlas
         // stays at the base procedural resolution.
         assert_eq!(a.tile_size, BASE_TILE_SIZE);

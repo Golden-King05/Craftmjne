@@ -861,6 +861,31 @@ item through the `charge_throw` and `burst` tags.
 Right click a **lit campfire** with a cattail stem to cook it, one a second
 (`cooks_into` tag). Neither stem can be eaten yet: there's no food.
 
+## Caves
+
+`src/caves.rs` decides what is hollow; `terrain.rs` carves and furnishes it.
+
+- **Caverns**, larger and more common the deeper you go, some with pillars.
+- **Tunnels** between them, and tight **crawlways** in some regions.
+- **Ravines** open to the sky, narrowing to a floor around height 14.
+- **Mouths** where a tunnel climbs out to the surface.
+- **Flooded regions**, where caves at height 11 and below are full of water.
+
+Caves never open onto water: they stay under the bed of nearby rivers, lakes
+and seas, and a wall of rock separates a flooded region from a dry one. Rock
+below about height 15 is **slate**, which holds the same ores as stone.
+
+| Kind of cave | What's in it |
+|---|---|
+| Bare | pebbles, the odd mushroom or stalactite |
+| Dripstone | dripstone floors, stalagmites, stalactites |
+| Mossy | cave moss, ferns, hanging vines, a few glowcaps |
+| Fungal | mushrooms and glowcaps |
+| Crystal (deep) | glowing violet crystal clusters |
+
+`/locate feature cave` and `/locate feature ravine` find a way in. Only newly
+explored land gets the new caves. These blocks are first drafts.
+
 ## Mobs
 
 `src/mobs/`. A kind of mob is one file in `mobs/*.json`: size, health, speed,

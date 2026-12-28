@@ -7,6 +7,7 @@ pub mod bench_ui;
 pub mod biome;
 pub mod block_models;
 pub mod blocks;
+pub mod caves;
 pub mod chat;
 pub mod cjk;
 pub mod conjuncts;

@@ -436,6 +436,9 @@ fn push_plant(
 ) {
     let (block_rgb, sky_rgb) = vertex_light(padded, tables, [cell; 4]);
     let height = tables.plant_height[id as usize];
+    // A hanging plant is drawn down from the top of its cell, showing the top of its tile.
+    let hangs = tables.hangs[id as usize];
+    let (base, tile_top) = if hangs { (1.0 - height, 0.0) } else { (0.0, 1.0 - height) };
     let tile = tables.tiles[id as usize * 6 + 2] as usize;
     let tu = (tile % ATLAS_TILES) as f32 * UV_TILE;
     let tv = (tile / ATLAS_TILES) as f32 * UV_TILE;
@@ -447,8 +450,8 @@ fn push_plant(
         // Corner order: bottom-left, bottom-right, top-left, top-right.
         for (u, top) in [(0.0f32, false), (1.0, false), (0.0, true), (1.0, true)] {
             let (x, z) = ends[u as usize];
-            bucket.positions.push([at[0] + x, at[1] + if top { height } else { 0.0 }, at[2] + z]);
-            let v = if top { 1.0 - height } else { 1.0 };
+            bucket.positions.push([at[0] + x, at[1] + base + if top { height } else { 0.0 }, at[2] + z]);
+            let v = if top { tile_top } else { tile_top + height };
             bucket.uvs.push([tu + tables.uv_pad + u * tables.uv_span, tv + tables.uv_pad + v * tables.uv_span]);
             bucket.colors.push([
                 block_rgb[0].max(tables.look.ambient) * m,

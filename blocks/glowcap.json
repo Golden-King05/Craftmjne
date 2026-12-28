@@ -1,0 +1,16 @@
+{
+  "id": "glowcap",
+  "name": "Glowcap",
+  "shape": "plant",
+  "height": 0.6,
+  "hardness": 0.0,
+  "sound": "grass",
+  "light": {
+    "level": 9,
+    "color": [
+      90,
+      230,
+      200
+    ]
+  }
+}

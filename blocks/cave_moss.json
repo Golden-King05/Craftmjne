@@ -1,0 +1,8 @@
+{
+  "id": "cave_moss",
+  "name": "Cave Moss",
+  "hardness": 0.6,
+  "tool": "shovel",
+  "sound": "grass",
+  "water_reach": 2
+}

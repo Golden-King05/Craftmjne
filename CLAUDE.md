@@ -4140,3 +4140,10 @@ etc.) instead of inventing a new approach:
   (the shipped-files test fails otherwise); a new per-mob runtime value is a row in
   `mobs::tags::MOB_STATE_TAGS`, which saves, restores, `/mobtag` and a file's `state`
   all read. Don't add fields to `MobSave` for new values.
+- **Caves (`caves.rs`) are pure, and water safety is a rule, not a hope.** A column's caves
+  stop three blocks under the bed of its own and its four neighbours' water (old chunks'
+  too), and a flooded region is walled from a dry one. `no_cave_opens_onto_water` goes red
+  without either. The 3D noises are sampled every `STEP` blocks and blended; `Field` and
+  the direct path must give the same numbers, since trees over a chunk border ask directly.
+  Anything that puts things on the ground must skip columns whose top block a cave took.
+  `hangs: true` is the ceiling counterpart of a plant (`interact::unsupported_floor`).

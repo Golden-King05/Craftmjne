@@ -972,7 +972,11 @@ fn interact(
                 && (player.intersects_block(place_pos) || player.solids.iter().any(|b| b.overlaps_cell(place_pos)));
             // Something that lies on the ground needs ground under it.
             let unsupported = matches!(registry.def(id).shape, Shape::Floor | Shape::Plant)
-                && !stands_on(registry, id, map.get_block(place_pos - IVec3::Y));
+                && !if registry.def(id).hangs {
+                    registry.holds_up(map.get_block(place_pos + IVec3::Y))
+                } else {
+                    stands_on(registry, id, map.get_block(place_pos - IVec3::Y))
+                };
             // A block two cells tall needs the cell above free too.
             let upper = registry.upper_half(id);
             let upper_pos = place_pos + IVec3::Y;
@@ -1110,6 +1114,15 @@ fn pop_unsupported(
 ) {
     let changed: Vec<IVec3> = events.p0().read().map(|e| e.pos).collect();
     for pos in changed {
+        // Something hanging under a block that just went falls too.
+        let under = pos - IVec3::Y;
+        let held = content.blocks.def(map.get_block(under)).hangs;
+        if let Some(prev) = held.then(|| unsupported_floor(&map, &content.blocks, under)).flatten().and_then(|_| map.set_block(under, AIR)) {
+            events.p1().write(BlockSetEvent { pos: under, id: AIR, prev });
+            for stack in content.items.drops_of(&content.blocks, prev, 0.0) {
+                drops.write(mined_drop(under, stack));
+            }
+        }
         let above = pos + IVec3::Y;
         let after = content.blocks.left_behind(map.get_block(above));
         if let Some(prev) = unsupported_floor(&map, &content.blocks, above).and_then(|_| map.set_block(above, after)) {
@@ -1140,6 +1153,9 @@ pub fn unsupported_floor(map: &ChunkMap, blocks: &BlockRegistry, pos: IVec3) -> 
     let id = map.get_block(pos);
     if !matches!(blocks.def(id).shape, Shape::Floor | Shape::Plant) {
         return None;
+    }
+    if blocks.def(id).hangs {
+        return (!blocks.holds_up(map.get_block(pos + IVec3::Y))).then_some(id);
     }
     let below = map.get_block(pos - IVec3::Y);
     // The upper half of a tall plant stands on its lower half; anything
@@ -1576,6 +1592,18 @@ mod tests {
         assert_eq!(draw_power(DRAW_MIN * 0.5), None);
         let (short, full) = (draw_power(DRAW_MIN).unwrap(), draw_power(DRAW_FULL).unwrap());
         assert!(short < full && full == 1.0 && draw_power(9.0) == Some(1.0));
+    }
+
+    #[test]
+    fn a_hanging_plant_needs_the_block_above_it() {
+        let (mut map, reg) = dummy_world();
+        let at = IVec3::new(4, 10, 4);
+        map.set_block(at + IVec3::Y, reg.id("stone"));
+        map.set_block(at, reg.id("stalactite"));
+        assert_eq!(unsupported_floor(&map, &reg, at), None, "nothing under it, and it doesn't care");
+        map.set_block(at + IVec3::Y, AIR);
+        map.set_block(at - IVec3::Y, reg.id("stone"));
+        assert_eq!(unsupported_floor(&map, &reg, at), Some(reg.id("stalactite")));
     }
 
     #[test]

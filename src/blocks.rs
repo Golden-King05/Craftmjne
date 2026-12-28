@@ -859,6 +859,8 @@ pub struct BlockDef {
     pub needs_water: bool,
     /// Lies on top of water (a lily pad) rather than needing solid ground.
     pub floats: bool,
+    /// A plant that hangs from the block above instead of standing on the one below.
+    pub hangs: bool,
     /// The taller block a water plant is in two blocks of water.
     pub deep_form: Option<String>,
     /// How far from water a water plant may stand on this ground (255: anywhere).
@@ -1070,6 +1072,7 @@ impl Default for BlockDef {
             cut_drops: Vec::new(),
             needs_water: false,
             floats: false,
+            hangs: false,
             deep_form: None,
             water_reach: 0,
             lights_into: None,
@@ -1169,6 +1172,8 @@ pub(crate) struct BlockFile {
     needs_water: bool,
     #[serde(default)]
     floats: bool,
+    #[serde(default)]
+    hangs: bool,
     deep_form: Option<String>,
     #[serde(default)]
     water_reach: u8,
@@ -1306,6 +1311,7 @@ impl BlockFile {
             cut_drops: self.cut_drops,
             needs_water: self.needs_water,
             floats: self.floats,
+            hangs: self.hangs,
             deep_form: self.deep_form,
             water_reach: self.water_reach,
             lights_into: self.lights_into,
@@ -1408,6 +1414,7 @@ pub struct Tables {
     pub model: Vec<bool>,
     /// Two crossed pictures (`Shape::Plant`).
     pub plant: Vec<bool>,
+    pub hangs: Vec<bool>,
     /// How tall each plant stands in its cell (1.0 for anything else).
     pub plant_height: Vec<f32>,
     /// A resource pack's model for this block, if one changes its look (see `models.rs`).
@@ -2065,6 +2072,7 @@ impl BlockRegistry {
             floor: vec![false; n],
             model: vec![false; n],
             plant: vec![false; n],
+            hangs: vec![false; n],
             plant_height: vec![1.0; n],
             pack_models: vec![None; n],
             occludes: vec![false; n],
@@ -2105,6 +2113,7 @@ impl BlockRegistry {
             tables.floor[id] = def.shape == Shape::Floor;
             tables.model[id] = def.shape == Shape::Model;
             tables.plant[id] = def.shape == Shape::Plant;
+            tables.hangs[id] = def.hangs;
             tables.plant_height[id] = def.height;
             tables.requires_crouch[id] = def.requires_crouch;
             tables.shatter_speed[id] = def.shatters_at.unwrap_or(f32::INFINITY);

@@ -1,0 +1,8 @@
+{
+  "id": "dripstone",
+  "name": "Dripstone",
+  "hardness": 1.2,
+  "tool": "pickaxe",
+  "requires_tool": true,
+  "sound": "stone"
+}

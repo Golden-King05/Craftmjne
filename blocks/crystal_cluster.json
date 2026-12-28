@@ -1,0 +1,16 @@
+{
+  "id": "crystal_cluster",
+  "name": "Crystal Cluster",
+  "shape": "plant",
+  "height": 0.7,
+  "hardness": 0.0,
+  "sound": "stone",
+  "light": {
+    "level": 10,
+    "color": [
+      180,
+      130,
+      255
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "stalactite",
+  "name": "Stalactite",
+  "shape": "plant",
+  "height": 0.8,
+  "hardness": 0.0,
+  "sound": "stone",
+  "hangs": true
+}

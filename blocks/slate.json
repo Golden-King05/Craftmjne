@@ -1,0 +1,9 @@
+{
+  "id": "slate",
+  "name": "Slate",
+  "hardness": 2.0,
+  "tool": "pickaxe",
+  "requires_tool": true,
+  "water_reach": 2,
+  "sound": "stone"
+}
