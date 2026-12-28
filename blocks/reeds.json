@@ -1,0 +1,11 @@
+{
+  "id": "reeds",
+  "name": "Reeds",
+  "shape": "plant",
+  "height": 1.0,
+  "hardness": 0.0,
+  "sound": "grass",
+  "waterloggable": true,
+  "upper": "reeds_top",
+  "needs_water": true
+}

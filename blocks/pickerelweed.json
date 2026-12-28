@@ -1,0 +1,10 @@
+{
+  "id": "pickerelweed",
+  "name": "Pickerelweed",
+  "shape": "plant",
+  "height": 1.0,
+  "hardness": 0.0,
+  "sound": "grass",
+  "waterloggable": true,
+  "needs_water": true
+}

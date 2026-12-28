@@ -75,7 +75,10 @@ const SEDGE_CHANCE: f32 = 0.3;
 const FERN_CHANCE: f32 = 0.18;
 /// Chance a column that could hold cattails does: in a marsh, in another wetland, and
 /// along a river's or lake's edge.
-const CATTAIL_MARSH: f32 = 0.3;
+const MARSH_COVER: f32 = 0.7;
+/// Chance of a lily pad on open water in a marsh and in a swamp.
+const LILY_MARSH: f32 = 0.3;
+const LILY_SWAMP: f32 = 0.12;
 const CATTAIL_WETLAND: f32 = 0.07;
 const CATTAIL_SHORE: f32 = 0.05;
 /// Chance any other dry, open column has a pebble on it.
@@ -785,6 +788,13 @@ struct TerrainIds {
     cattail: [BlockId; 2],
     cattail_wet: [BlockId; 2],
     cattail_deep: [BlockId; 3],
+    /// The marsh's other plants, ashore and standing in water.
+    reeds: [BlockId; 2],
+    reeds_wet: [BlockId; 2],
+    marsh_grass: [BlockId; 1],
+    marsh_grass_wet: [BlockId; 1],
+    pickerelweed_wet: [BlockId; 1],
+    lily_pad: BlockId,
     fern: BlockId,
     clay: BlockId,
     salt: BlockId,
@@ -877,6 +887,12 @@ impl TerrainGenerator {
                 mud: reg.id("mud"),
                 peat: reg.id("peat_moss"),
                 sedge: reg.id("sedge"),
+                reeds: [reg.id("reeds"), reg.id("reeds_top")],
+                reeds_wet: [reg.id("reeds@water"), reg.id("reeds_top")],
+                marsh_grass: [reg.id("marsh_grass")],
+                marsh_grass_wet: [reg.id("marsh_grass@water")],
+                pickerelweed_wet: [reg.id("pickerelweed@water")],
+                lily_pad: reg.id("lily_pad"),
                 cattail: [reg.id("cattail"), reg.id("cattail_top")],
                 cattail_wet: [reg.id("cattail@water"), reg.id("cattail_top")],
                 cattail_deep: [reg.id("cattail_deep@water"), reg.id("cattail_deep_middle@water"), reg.id("cattail_deep_top")],
@@ -2518,39 +2534,65 @@ impl TerrainGenerator {
                 }
                 let base = block_index(x as usize, 0, z as usize);
                 let (ground, above) = (blocks[base + h as usize], base + h as usize + 1);
-                // Cattails: standing in one or two blocks of water, or on wet ground.
+                // Water plants: cattails wherever it's wet, and a marsh is full of them,
+                // reeds, marsh grass and pickerelweed, in clumps.
                 let chance = match col.wet {
-                    Some(Wet::Marsh) => CATTAIL_MARSH,
+                    Some(Wet::Marsh) => MARSH_COVER,
                     Some(Wet::Swamp) => CATTAIL_WETLAND,
                     Some(Wet::Fen) => 0.0,
                     None => CATTAIL_SHORE,
                 };
-                if hash2(wx, wz, seed ^ 0x7c31) < chance && self.climate.temperature(wx, wz) > biome::COLD && !self.is_open_sea(wx, wz, &col) {
-                    let depth = col.water_top.map_or(0, |w| w - h);
+                let warm = self.climate.temperature(wx, wz) > biome::COLD && !self.is_open_sea(wx, wz, &col);
+                let depth = col.water_top.map_or(0, |w| w - h);
+                // Still water below, air above the water.
+                let fits = |blocks: &[BlockId], fluid: &[u8], len: usize| {
+                    (0..len).all(|i| {
+                        let cell = blocks[above + i];
+                        if (i as i32) < depth { cell == ids.water && fluid[above + i] == FLUID_SOURCE } else { cell == AIR }
+                    })
+                };
+                if warm && hash2(wx, wz, seed ^ 0x7c31) < chance {
                     // On dry ground only right beside water, unless the ground is always wet.
                     let beside = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
                         at(x + dx, z + dz).water_top.is_some_and(|w| (h - 1..=h + 1).contains(&w))
                     });
+                    let ashore = depth == 0 && (beside || ground == ids.mud);
+                    // Which plant: mostly the same as its neighbours, now and then not.
+                    let kind = if col.wet != Some(Wet::Marsh) {
+                        1.0
+                    } else if hash2(wx, wz, seed ^ 0x2b90) < 0.25 {
+                        hash2(wx, wz, seed ^ 0x5a5a)
+                    } else {
+                        hash2(wx.div_euclid(5), wz.div_euclid(5), seed ^ 0x11d3)
+                    };
                     let parts: Option<&[BlockId]> = match depth {
-                        0 if beside || ground == ids.mud => Some(&ids.cattail),
+                        0 if !ashore => None,
+                        0 if kind < 0.45 => Some(&ids.marsh_grass),
+                        0 if kind < 0.7 => Some(&ids.reeds),
+                        0 => Some(&ids.cattail),
+                        1 if kind < 0.3 => Some(&ids.marsh_grass_wet),
+                        1 if kind < 0.55 => Some(&ids.reeds_wet),
+                        1 if kind < 0.75 => Some(&ids.pickerelweed_wet),
                         1 => Some(&ids.cattail_wet),
                         2 => Some(&ids.cattail_deep),
                         _ => None,
                     };
                     let rooted = [ids.grass, ids.dirt, ids.sand, ids.gravel, ids.mud, ids.clay].contains(&ground);
-                    if let Some(parts) = parts.filter(|_| rooted) {
-                        // Still water below, air above the water.
-                        let fits = (0..parts.len()).all(|i| {
-                            let cell = blocks[above + i];
-                            if (i as i32) < depth { cell == ids.water && fluid[above + i] == FLUID_SOURCE } else { cell == AIR }
-                        });
-                        if fits {
-                            for (i, &part) in parts.iter().enumerate() {
-                                blocks[above + i] = part;
-                            }
-                            continue;
+                    if let Some(parts) = parts.filter(|p| rooted && fits(&blocks, &fluid, p.len())) {
+                        for (i, &part) in parts.iter().enumerate() {
+                            blocks[above + i] = part;
                         }
+                        continue;
                     }
+                }
+                // Lily pads on whatever water is still open.
+                let lily = match col.wet {
+                    Some(Wet::Marsh) => LILY_MARSH,
+                    Some(Wet::Swamp) => LILY_SWAMP,
+                    _ => 0.0,
+                };
+                if warm && depth >= 1 && hash2(wx, wz, seed ^ 0x3e77) < lily && fits(&blocks, &fluid, depth as usize + 1) {
+                    blocks[above + depth as usize] = ids.lily_pad;
                 }
                 // On a river, lake or sea bed: the pebble waterlogs its cell
                 // (`pebble@water`, a pebble that also holds the water that
@@ -4818,6 +4860,7 @@ mod wetland_tests {
         chunks.dedup();
         chunks.truncate(120);
         let (mut ashore, mut wading, mut deep) = (0, 0, 0);
+        let mut kinds = std::collections::BTreeMap::new();
         for (cx, cz) in chunks {
             let chunk = gen.generate(cx, cz);
             for x in 2..14 {
@@ -4825,18 +4868,20 @@ mod wetland_tests {
                     for y in 2..(H - 4) {
                         let id = chunk.blocks[block_index(x, y, z)];
                         let dry = reg.dry(id);
-                        if dry != reg.id("cattail") && dry != reg.id("cattail_deep") {
+                        let plant = if dry == reg.id("cattail_deep") { reg.id("cattail") } else { dry };
+                        if !reg.def(plant).needs_water {
                             continue;
                         }
+                        *kinds.entry(reg.def(plant).id.clone()).or_insert(0) += 1;
                         // The world as it was before the plant: water where it stood in water.
                         let get = |p: bevy::math::IVec3| {
                             let inside = (0..16).contains(&p.x) && (0..16).contains(&p.z);
                             let id = if inside { chunk.blocks[block_index(p.x as usize, p.y as usize, p.z as usize)] } else { AIR };
-                            if reg.def(id).needs_water || reg.def(id).id.starts_with("cattail") { reg.left_behind(id) } else { id }
+                            if reg.def(id).shape == crate::blocks::Shape::Plant { reg.left_behind(id) } else { id }
                         };
                         let at = bevy::math::IVec3::new(x as i32, y as i32, z as i32);
-                        let cells = crate::waterside::site(&reg, get, reg.id("cattail"), at)
-                            .unwrap_or_else(|| panic!("a cattail at {at} in chunk ({cx}, {cz}) stands where none could be put"));
+                        let cells = crate::waterside::site(&reg, get, plant, at)
+                            .unwrap_or_else(|| panic!("a water plant at {at} in chunk ({cx}, {cz}) stands where none could be put"));
                         assert_eq!(cells[0].1, id);
                         if dry == reg.id("cattail_deep") { deep += 1 } else if reg.def(id).layered.is_some() { wading += 1 } else { ashore += 1 }
                     }
@@ -4844,6 +4889,31 @@ mod wetland_tests {
             }
         }
         assert!(ashore > 0 && wading > 0 && deep + wading > 5, "{ashore} ashore, {wading} wading, {deep} deep");
+        for name in ["cattail", "reeds", "marsh_grass", "pickerelweed"] {
+            assert!(kinds.contains_key(name), "no {name}: {kinds:?}");
+        }
+    }
+
+    /// A marsh is thick with plants and lily pads, not a bare mud flat.
+    #[test]
+    fn a_marsh_is_full_of_plants() {
+        let reg = crate::blocks::BlockRegistry::with_defaults();
+        let gen = TerrainGenerator::new(99, &reg);
+        let (_, found) = wet_columns(99);
+        let (mut columns, mut grown, mut pads) = (0, 0, 0);
+        let mut chunks = std::collections::HashMap::new();
+        for f in found.iter().filter(|f| f.2 == Wet::Marsh).take(1500) {
+            let (wx, wz) = (f.0, f.1);
+            let chunk = chunks.entry((wx.div_euclid(16), wz.div_euclid(16))).or_insert_with(|| gen.generate(wx.div_euclid(16), wz.div_euclid(16)));
+            let (x, z) = (wx.rem_euclid(16) as usize, wz.rem_euclid(16) as usize);
+            let here = |y: usize| reg.def(chunk.blocks[block_index(x, y, z)]);
+            columns += 1;
+            grown += (1..H).any(|y| here(y).shape == crate::blocks::Shape::Plant) as i32;
+            pads += (1..H).any(|y| here(y).floats) as i32;
+        }
+        assert!(columns > 200, "only {columns} marsh columns");
+        assert!(grown * 2 > columns, "{grown} of {columns} marsh columns have a plant");
+        assert!(pads > 0, "no lily pads");
     }
 
     #[test]

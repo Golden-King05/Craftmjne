@@ -95,6 +95,7 @@ pub const DEFINITION_TAGS: &[DefinitionTag] = &[
     tag("upper", Block, World, "A two-cell-tall block: the block placed above it."),
     tag("drop_any", Block, Mining, "Several possible drops, each with its own chance and count; at least one always comes."),
     tag("cut_drops", Block, Mining, "What cutting it with a sword or dagger drops instead."),
+    tag("floats", Block, World, "Lies on top of water, like a lily pad."),
     tag("needs_water", Block, World, "A water plant: only placed by water, in it, or on ground that stays wet."),
     tag("deep_form", Block, World, "The taller block a water plant is in two blocks of water."),
     tag("water_reach", Block, World, "How far from water a water plant may stand on this ground (255: anywhere)."),

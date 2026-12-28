@@ -1,0 +1,8 @@
+{
+  "id": "lily_pad",
+  "name": "Lily Pad",
+  "shape": "floor",
+  "hardness": 0.0,
+  "sound": "grass",
+  "floats": true
+}

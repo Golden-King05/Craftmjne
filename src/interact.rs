@@ -751,11 +751,17 @@ fn interact(
     // hold shift to place a block against one.
     let on_station = content.book.is_station(registry.family(aimed)) && !shift;
     if act.pressed(Action::UseItem) && timers.place_t <= 0.0 && !on_station {
-        let place_pos = hit.pos + hit.normal;
+        let mut place_pos = hit.pos + hit.normal;
         // An empty hand, or an item that isn't a block (a stick), places
         // nothing.
         let held = hotbar.slots[hotbar.selected];
         let block = (!held.is_empty()).then(|| content.items.block_of(held.id)).flatten();
+        // A lily pad aimed under water comes to lie on top of it.
+        if block.is_some_and(|b| registry.def(b).floats) {
+            while place_pos.y < WORLD_HEIGHT - 1 && map.get_block(place_pos) == registry.id("water") {
+                place_pos.y += 1;
+            }
+        }
         // Slabs and stairs choose their own orientation (and may fill the cell aimed at).
         let shaped = block.filter(|&b| matches!(registry.def(b).shape, Shape::Slab | Shape::Stairs));
         let big = block.filter(|&b| registry.def(b).size.is_some());
@@ -823,7 +829,7 @@ fn interact(
                 && (player.intersects_block(place_pos) || player.solids.iter().any(|b| b.overlaps_cell(place_pos)));
             // Something that lies on the ground needs ground under it.
             let unsupported = matches!(registry.def(id).shape, Shape::Floor | Shape::Plant)
-                && !registry.holds_up(map.get_block(place_pos - IVec3::Y));
+                && !stands_on(registry, id, map.get_block(place_pos - IVec3::Y));
             // A block two cells tall needs the cell above free too.
             let upper = registry.upper_half(id);
             let upper_pos = place_pos + IVec3::Y;
@@ -967,6 +973,15 @@ fn pop_unsupported(
     }
 }
 
+/// Whether something that lies on what's under it may lie on `below`.
+fn stands_on(blocks: &BlockRegistry, id: BlockId, below: BlockId) -> bool {
+    if !blocks.def(id).floats {
+        return blocks.holds_up(below);
+    }
+    let water = blocks.id("water");
+    below == water || blocks.def(below).layered.is_some_and(|l| l.layer == water) || blocks.holds_up(below)
+}
+
 /// `Some` if the block at `pos` lies on the ground (or is a plant's upper half)
 /// and nothing solid (or its lower half) is under it any more.
 pub fn unsupported_floor(map: &ChunkMap, blocks: &BlockRegistry, pos: IVec3) -> Option<BlockId> {
@@ -979,7 +994,7 @@ pub fn unsupported_floor(map: &ChunkMap, blocks: &BlockRegistry, pos: IVec3) -> 
     // else on solid ground.
     let held = match blocks.lower_half(blocks.dry(id)) {
         Some(lower) => blocks.dry(below) == lower,
-        None => blocks.holds_up(below),
+        None => stands_on(blocks, id, below),
     };
     (!held).then_some(id)
 }
@@ -1357,6 +1372,20 @@ mod tests {
         assert!(seeds > 300 && (100..220).contains(&javelins), "{seeds} seeds, {javelins} javelins");
         let cut = items.roll_table(&reg.def(reg.id("cattail")).cut_drops, 0.3);
         assert!(cut.len() == 1 && cut[0].id == items.id("cattail_stem") && (1..=3).contains(&cut[0].count), "{cut:?}");
+    }
+
+    #[test]
+    fn a_lily_pad_lies_on_water_and_a_pebble_does_not() {
+        let (mut map, reg) = dummy_world();
+        let at = IVec3::new(4, 10, 4);
+        map.set_block(at - IVec3::Y, reg.id("water"));
+        map.set_block(at, reg.id("lily_pad"));
+        assert_eq!(unsupported_floor(&map, &reg, at), None);
+        map.set_block(at, reg.id("pebble"));
+        assert_eq!(unsupported_floor(&map, &reg, at), Some(reg.id("pebble")));
+        map.set_block(at, reg.id("lily_pad"));
+        map.set_block(at - IVec3::Y, AIR);
+        assert_eq!(unsupported_floor(&map, &reg, at), Some(reg.id("lily_pad")), "the water's gone");
     }
 
     #[test]

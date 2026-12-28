@@ -669,6 +669,78 @@ pub fn default_painters() -> Painters {
             t.px((x + lean * (15 - top) / 6).clamp(0, 15), top, [168.0, 122.0, 70.0]); // seed head
         }
     });
+    // Marsh plants: thin tall reeds with pale plumes, arching tussock grass, the purple
+    // spikes of pickerelweed, and lily pads.
+    for (name, plume) in [("reeds", false), ("reeds_top", true)] {
+        p.register(name, move |t, rng| {
+            for (x, top) in [(2, 5), (5, 2), (7, 7), (9, 1), (12, 4), (14, 8)] {
+                let top = if plume { top + 1 } else { 0 };
+                for y in top..16 {
+                    let j = (rng() - 0.5) * 18.0;
+                    t.px(x, y, [158.0 + j, 160.0 + j, 92.0 + j]);
+                }
+                if plume {
+                    for y in top..top + 4 {
+                        let j = (rng() - 0.5) * 22.0;
+                        t.px(x, y, [170.0 + j, 138.0 + j, 100.0 + j]);
+                        t.px((x + 1).min(15), y + 1, [150.0 + j, 118.0 + j, 88.0 + j]);
+                    }
+                }
+            }
+        });
+    }
+    p.register("marsh_grass", |t, rng| {
+        for (x, top, lean) in [(2, 6, -2), (4, 3, -1), (6, 8, -3), (7, 1, 0), (9, 5, 2), (10, 2, 1), (12, 7, 3), (13, 4, 1), (8, 9, 2)] {
+            for y in top..16 {
+                let j = (rng() - 0.5) * 22.0;
+                let k = 15 - y;
+                t.px((x + lean * k * k / 90).clamp(0, 15), y, [108.0 + j, 140.0 + j, 52.0 + j]);
+            }
+        }
+    });
+    p.register("pickerelweed", |t, rng| {
+        for (x, top) in [(4, 4), (8, 1), (12, 6)] {
+            for y in top..16 {
+                t.px(x, y, [72.0, 120.0, 56.0]);
+            }
+            for y in top..top + 5 {
+                for dx in -1..=1 {
+                    if rng() < 0.75 {
+                        let j = (rng() - 0.5) * 30.0;
+                        t.px(x + dx, y, [128.0 + j, 92.0 + j, 190.0 + j]);
+                    }
+                }
+            }
+        }
+        // Broad spear-shaped leaves round the foot.
+        for (x, y) in [(2, 10), (6, 11), (10, 9), (13, 11)] {
+            for dy in 0..4 {
+                for dx in 0..(3 - (dy - 1i32).abs()).max(1) {
+                    t.px((x + dx).min(15), y + dy, [58.0, 118.0, 60.0]);
+                }
+            }
+        }
+    });
+    p.register("lily_pad", |t, rng| {
+        for (cx, cy, r, flower) in [(5.0f32, 6.0f32, 4.6f32, true), (11.5, 11.0, 3.6, false)] {
+            for y in 0..16 {
+                for x in 0..16 {
+                    let (dx, dy) = (x as f32 - cx, y as f32 - cy);
+                    // A round leaf with a wedge cut out of it.
+                    if dx * dx + dy * dy <= r * r && !(dx > 0.0 && dy.abs() < dx * 0.45) {
+                        let j = (rng() - 0.5) * 16.0;
+                        t.px(x, y, [62.0 + j, 122.0 + j, 52.0 + j]);
+                    }
+                }
+            }
+            if flower {
+                for (x, y) in [(4, 5), (6, 5), (5, 4), (5, 6)] {
+                    t.px(x, y, [238.0, 226.0, 232.0]);
+                }
+                t.px(5, 5, [236.0, 196.0, 70.0]);
+            }
+        }
+    });
     p.register("swamp_fern", |t, rng| {
         for (dx, top) in [(-7, 8), (-4, 4), (0, 3), (4, 5), (7, 9)] {
             for step in 0..=(15 - top) {
@@ -1267,7 +1339,7 @@ mod tests {
         let a = build_atlas(&default_painters());
         let b = build_atlas(&default_painters());
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.indices.len(), 77 + DESTROY_STAGES);
+        assert_eq!(a.indices.len(), 82 + DESTROY_STAGES);
         // No custom textures are supplied in this test run, so the atlas
         // stays at the base procedural resolution.
         assert_eq!(a.tile_size, BASE_TILE_SIZE);

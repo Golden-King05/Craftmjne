@@ -833,6 +833,8 @@ pub struct BlockDef {
     pub cut_drops: Vec<DropEntry>,
     /// A water plant: it may only be put where `waterside.rs` allows.
     pub needs_water: bool,
+    /// Lies on top of water (a lily pad) rather than needing solid ground.
+    pub floats: bool,
     /// The taller block a water plant is in two blocks of water.
     pub deep_form: Option<String>,
     /// How far from water a water plant may stand on this ground (255: anywhere).
@@ -1043,6 +1045,7 @@ impl Default for BlockDef {
             drop_any: Vec::new(),
             cut_drops: Vec::new(),
             needs_water: false,
+            floats: false,
             deep_form: None,
             water_reach: 0,
             lights_into: None,
@@ -1140,6 +1143,8 @@ pub(crate) struct BlockFile {
     cut_drops: Vec<DropEntry>,
     #[serde(default)]
     needs_water: bool,
+    #[serde(default)]
+    floats: bool,
     deep_form: Option<String>,
     #[serde(default)]
     water_reach: u8,
@@ -1276,6 +1281,7 @@ impl BlockFile {
             drop_any: self.drop_any,
             cut_drops: self.cut_drops,
             needs_water: self.needs_water,
+            floats: self.floats,
             deep_form: self.deep_form,
             water_reach: self.water_reach,
             lights_into: self.lights_into,

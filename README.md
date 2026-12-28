@@ -821,7 +821,7 @@ low ground beside rivers. Snow country has none. Together they are the
 | | Ground | Water | Growth |
 |---|---|---|---|
 | **Swamp** (humid places) | mud, grassy hummocks | most of it | trees, swamp ferns |
-| **Marsh** | mud | about half | open |
+| **Marsh** | mud | about half | thick with water plants |
 | **Fen** | peat moss | small pools | sedge |
 
 River banks also have clumps of mud. Sedge and swamp fern are placeholder
@@ -837,6 +837,17 @@ tag: 2 blocks on natural ground, 5 on clay, any distance on mud and peat moss.
 Pulling one by hand gives cattail seeds (70%) and/or a cattail javelin (40%),
 always at least one; cutting it with a sword or dagger gives 1-3 stems
 (`drop_any` / `cut_drops` tags). Breaking any part takes the whole plant.
+
+### Marsh plants
+
+| | Grows | Pulling it gives |
+|---|---|---|
+| **Reeds** | 2 tall, ashore or in one block of water | reeds |
+| **Marsh grass** | tussocks, ashore or in one block of water | fiber |
+| **Pickerelweed** | purple spikes, in shallow water | pickerelweed |
+| **Lily pad** | on top of water (swamps too) | lily pad |
+
+The first three follow the cattail placing rules. These are first-draft plants.
 
 ## The training dummy, entities and the player model
 
