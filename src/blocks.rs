@@ -939,6 +939,9 @@ pub struct BlockDef {
     /// May hold a fluid (or the ice it freezes into) in the same cell as
     /// itself. See the module docs' `waterloggable` section.
     pub waterloggable: bool,
+    /// Whether flowing water gets into a dry one by itself (a pebble) or only when it
+    /// is placed in water (a slab, a stair, which can hold water back).
+    pub floods: bool,
     /// The state tags (`states.rs`) a placed one of these has, so can be
     /// read and edited per cell. Declared with the `states` definition tag,
     /// plus whatever its behaviour tags imply (`rotation: log` -> `axis`,
@@ -968,7 +971,7 @@ impl BlockDef {
     /// The name to show: the active language's `block.<id>`, or the English one from the file.
     pub fn display(&self) -> String {
         // An orientation (`brick_slab#top`) is called what its block is.
-        crate::lang::name_of("block", self.id.split(['#', '+']).next().unwrap_or(&self.id), &self.name)
+        crate::lang::name_of("block", self.id.split(['#', '+', '@']).next().unwrap_or(&self.id), &self.name)
     }
 
     /// The texture name this block's `face` (0..6, see the face-order doc
@@ -1051,6 +1054,7 @@ impl Default for BlockDef {
             variant: None,
             height: 1.0,
             waterloggable: false,
+            floods: true,
             states: Vec::new(),
             state_defs: Vec::new(),
             state_fields: Vec::new(),
@@ -1138,6 +1142,7 @@ pub(crate) struct BlockFile {
     overlay: FaceTextures,
     #[serde(default)]
     waterloggable: bool,
+    floods: Option<bool>,
     /// Which state tags a placed one has (`states.rs`).
     #[serde(default)]
     states: Vec<String>,
@@ -1268,6 +1273,7 @@ impl BlockFile {
             variant: None,
             height: self.height.filter(|h| h.is_finite()).unwrap_or(1.0).clamp(0.05, 1.0),
             waterloggable,
+            floods: self.floods.unwrap_or(!matches!(self.shape, Shape::Slab | Shape::Stairs)),
             states,
             state_defs: self
                 .state_defs
@@ -1311,6 +1317,8 @@ pub struct Tables {
     /// `BlockDef::replaceable`) — the fluid spread sim (`world.rs`) uses this
     /// to know which cells it's allowed to flow into.
     pub replaceable: Vec<bool>,
+    /// Mirrors `BlockDef::floods`.
+    pub floods: Vec<bool>,
     /// How many blocks a fluid flows from its source before drying up,
     /// clamped to `u8`. Drives both the spread sim and the mesher's per-level
     /// surface height.
@@ -1444,6 +1452,12 @@ impl Tables {
         for (id, boxes) in collision {
             if let Some(slot) = self.collision_boxes.get_mut(id as usize) {
                 *slot = Some(Arc::new(boxes));
+            }
+        }
+        // A block in a fluid is shaped as it is dry (one frozen in ice is a full cube).
+        for i in 0..self.collision_boxes.len() {
+            if self.layer_of[i] != AIR && self.fluid[i] {
+                self.collision_boxes[i] = self.collision_boxes[self.base_of[i] as usize].clone();
             }
         }
     }
@@ -1589,6 +1603,8 @@ impl BlockRegistry {
     /// holds two things. Idempotent; runs at the end of `load_from_dir`, and
     /// again from `compile` for a registry assembled by hand.
     pub fn add_layered_variants(&mut self) {
+        // Orientations first, so that each of them gets its own wet and frozen forms.
+        self.add_shape_variants();
         let layers = self.layers();
         let bases: Vec<BlockId> = (1..self.defs.len() as BlockId)
             .filter(|&id| self.defs[id as usize].waterloggable && self.defs[id as usize].layered.is_none())
@@ -1636,7 +1652,6 @@ impl BlockRegistry {
             }
         }
         self.add_pile_variants();
-        self.add_shape_variants();
         self.finalize_states();
     }
 
@@ -1726,6 +1741,8 @@ impl BlockRegistry {
                         id,
                         item: false,
                         transparency: Transparency::No,
+                        // Two halves fill the cell: nowhere for water to go.
+                        waterloggable: false,
                         drops: Drops::Nothing,
                         variant: Some(Variant { of: a, form, boxes }),
                         textures,
@@ -1736,6 +1753,12 @@ impl BlockRegistry {
         }
     }
 
+    /// `new` holding whatever layer `old` holds, so turning a waterlogged stair keeps
+    /// its water.
+    pub fn relayered(&self, new: BlockId, old: BlockId) -> BlockId {
+        self.def(old).layered.and_then(|l| self.variant(new, l.layer)).unwrap_or(new)
+    }
+
     /// The block this is an orientation of (itself for anything else).
     pub fn family(&self, id: BlockId) -> BlockId {
         self.def(id).variant.as_ref().map_or(id, |v| v.of)
@@ -1744,6 +1767,10 @@ impl BlockRegistry {
     /// Whether something can stand on top of this block: solid, and filling the top of its cell.
     pub fn holds_up(&self, id: BlockId) -> bool {
         let d = self.def(id);
+        // Ice fills whatever the block leaves of its cell.
+        if d.layered.is_some_and(|l| !self.def(l.layer).fluid) {
+            return true;
+        }
         d.solid
             && d.variant.as_ref().is_none_or(|v| {
                 v.boxes.is_empty() || v.boxes.iter().filter(|b| b.max[1] == 16).map(|b| (b.max[0] - b.min[0]) as u32 * (b.max[2] - b.min[2]) as u32).sum::<u32>() >= 256
@@ -1821,9 +1848,16 @@ impl BlockRegistry {
         for i in 1..self.defs.len() {
             if let Some(l) = self.defs[i].layered {
                 let base = &self.defs[l.block as usize];
+                let mut states = base.states.clone();
+                for s in ["waterlogged", "level"] {
+                    if !states.iter().any(|x| x == s) {
+                        states.push(s.to_string());
+                    }
+                }
                 let (defs, fields, storage, ext, bytes) =
                     (base.state_defs.clone(), base.state_fields.clone(), base.state_storage, base.ext_fields.clone(), base.ext_bytes);
                 let variant = &mut self.defs[i];
+                variant.states = states;
                 variant.state_defs = defs;
                 variant.state_fields = fields;
                 variant.state_storage = storage;
@@ -1947,6 +1981,7 @@ impl BlockRegistry {
             translucent: vec![false; n],
             fluid: vec![false; n],
             replaceable: vec![false; n],
+            floods: vec![true; n],
             flow_distance: vec![0; n],
             rotates: vec![false; n],
             floor: vec![false; n],
@@ -1986,6 +2021,7 @@ impl BlockRegistry {
             tables.translucent[id] = def.transparency == Transparency::Full;
             tables.fluid[id] = def.fluid;
             tables.replaceable[id] = def.replaceable;
+            tables.floods[id] = def.floods;
             tables.flow_distance[id] = def.flow_distance.min(u8::MAX as u32) as u8;
             tables.rotates[id] = def.rotation != Rotation::None;
             tables.floor[id] = def.shape == Shape::Floor;

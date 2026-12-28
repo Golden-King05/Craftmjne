@@ -581,6 +581,13 @@ block** is what you build with.
   kiln doesn't do anything yet. Benches placed before this stay as one block
   and still work.
 
+**Water.** A slab or stair put down in water holds it (`brick_slab@water`):
+the water covers the empty part, its surface and flow carry on through the
+cell, and it can freeze. Mining one leaves the water. Flowing water doesn't
+get into a dry slab or stair by itself (`"floods": false`, their default), so
+a wall or floor of them holds water back; a waterlogged one lets water out on
+every side. Two slabs together fill the cell and push the water out.
+
 All of it is tags in `blocks/*.json`: `"shape": "slab"` or `"stairs"` with
 `textures`, and `"size": [across, up]` for a big block, drawn by
 `models/blocks/<id>.multi.json` (boxes in sixteenths across the whole

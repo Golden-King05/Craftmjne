@@ -628,6 +628,24 @@ mod tests {
     }
 
     #[test]
+    fn wet_shapes_keep_their_shape_and_water_does_not_seep_into_dry_ones() {
+        let c = build_content(&ContentPaths::vanilla());
+        let id = |n: &str| c.registry.id(n);
+        for name in ["brick_slab", "brick_stairs#e", "plank_slab#n"] {
+            let (dry, wet) = (id(name) as usize, id(&format!("{name}@water")) as usize);
+            assert!(c.tables.fluid[wet] && !c.tables.occludes[wet], "{name}");
+            assert_eq!(c.tables.collision_boxes[wet], c.tables.collision_boxes[dry], "{name}");
+            let frozen = id(&format!("{name}@ice")) as usize;
+            assert!(c.tables.collision_boxes[frozen].is_none(), "ice fills the rest of {name}'s cell");
+            assert_eq!(c.tables.frozen[wet], frozen as crate::blocks::BlockId);
+            // A pebble soaks up water that reaches it; a slab or stair stays dry.
+            assert_eq!(crate::world::fluid_host(&c.tables, dry as crate::blocks::BlockId, id("water")), None, "{name}");
+        }
+        assert_eq!(crate::world::fluid_host(&c.tables, id("pebble"), id("water")), Some(id("pebble@water")));
+        assert!(c.registry.by_name("brick_slab+plank_slab#bottom@water").is_err());
+    }
+
+    #[test]
     fn shapes_collide_as_they_look_and_only_a_filled_cell_hides_its_neighbours() {
         let c = build_content(&ContentPaths::vanilla());
         let id = |n: &str| c.registry.id(n) as usize;

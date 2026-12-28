@@ -748,7 +748,10 @@ pub fn mesh_chunk_styled(
                     // would otherwise be the exact same plane, so nudge
                     // this one inward to avoid z-fighting (see
                     // `COINCIDENT_FACE_BIAS`).
-                    let bias = if nid != 0 && nid != id { COINCIDENT_FACE_BIAS } else { 0.0 };
+                    // Likewise the water or ice around a slab or stair, whose faces lie on
+                    // the same planes as the cell's.
+                    let around_a_model = is_layer && tables.pack_models[tables.base_of[raw as usize] as usize].is_some();
+                    let bias = if (nid != 0 && nid != id) || around_a_model { COINCIDENT_FACE_BIAS } else { 0.0 };
 
                     let tile = rotated_tile(tables, id, axis, f) as usize;
 

@@ -7,5 +7,6 @@
   },
   "hardness": 2.0,
   "tool": "pickaxe",
-  "requires_tool": true
+  "requires_tool": true,
+  "waterloggable": true
 }

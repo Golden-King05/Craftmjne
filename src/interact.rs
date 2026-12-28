@@ -383,6 +383,14 @@ fn other_parts(map: &ChunkMap, registry: &BlockRegistry, pos: IVec3, broken: Blo
     parts.into_iter().filter(|&(cell, id)| cell != pos && map.get_block(cell) == id).map(|(cell, _)| cell).collect()
 }
 
+/// What `id` becomes when put into a cell holding `there`: in a fluid, the form that
+/// holds it too (and whether it did, so the fluid's level is kept).
+fn in_the_water(registry: &BlockRegistry, there: BlockId, id: BlockId) -> (BlockId, bool) {
+    let def = registry.def(there);
+    let fluid = def.fluid.then(|| def.layered.map_or(there, |l| l.layer));
+    fluid.and_then(|f| registry.variant(id, f)).map_or((id, false), |wet| (wet, true))
+}
+
 /// Whether something standing in these cells would run into the player or an entity.
 fn in_the_way(player: &Player, registry: &BlockRegistry, cell: IVec3, id: BlockId) -> bool {
     let def = registry.def(id);
@@ -745,7 +753,10 @@ fn interact(
             };
             if let Some((cell, id)) = shapes::placement(registry, |p| map.get_block(p), held, aim) {
                 if cell.y >= 0 && cell.y < WORLD_HEIGHT && !in_the_way(player, registry, cell, id) {
-                    if let Some(prev) = map.set_block(cell, id) {
+                    // Put down in water, it takes the water in with it.
+                    let (id, wet) = in_the_water(registry, map.get_block(cell), id);
+                    let placed = if wet { map.set_block_keep_level(cell, id) } else { map.set_block(cell, id) };
+                    if let Some(prev) = placed {
                         block_events.write(BlockSetEvent { pos: cell, id, prev });
                         placed_one(&mut content, &mut hotbar, *mode, id, cell);
                     }
@@ -776,9 +787,7 @@ fn interact(
             let replaceable = existing == AIR || registry.def(existing).replaceable;
             // A waterloggable block set down in a fluid takes the fluid in
             // with it, as a `block@fluid` variant, instead of displacing it.
-            let held_fluid = registry.def(existing).fluid.then(|| registry.def(existing).layered.map_or(existing, |l| l.layer));
-            let waterlogged = held_fluid.and_then(|fluid| registry.variant(id, fluid));
-            let id = waterlogged.unwrap_or(id);
+            let (id, wet) = in_the_water(registry, existing, id);
             let blocked = registry.def(id).solid
                 && (player.intersects_block(place_pos) || player.solids.iter().any(|b| b.overlaps_cell(place_pos)));
             // Something that lies on the ground needs ground under it.
@@ -794,7 +803,7 @@ fn interact(
                 // A waterlogged block takes the cell's fluid level with it;
                 // anything else starts from a cleared state (`set_block`), so
                 // a stale flowing level can't make a placed ice block slope.
-                let placed = if waterlogged.is_some() {
+                let placed = if wet {
                     map.set_block_keep_level(place_pos, id)
                 } else {
                     map.set_block(place_pos, id)
@@ -1275,6 +1284,23 @@ mod tests {
             crate::world::Chunk { blocks: Some(vec![0; crate::config::CS * crate::config::CS * crate::config::H]), ..Default::default() },
         );
         (map, reg)
+    }
+
+    #[test]
+    fn a_slab_or_stair_put_in_water_holds_it_and_leaves_it_when_taken_out() {
+        let (_, reg) = dummy_world();
+        let water = reg.id("water");
+        for name in ["brick_slab", "brick_slab#top", "plank_slab#w", "plank_stairs#e_top", "brick_stairs#wall_nl"] {
+            let (wet, held) = in_the_water(&reg, water, reg.id(name));
+            assert!(held && reg.def(wet).id == format!("{name}@water"), "{name}");
+            assert_eq!(reg.left_behind(wet), water, "{name}");
+            assert!(reg.def(wet).states.iter().any(|s| s == "waterlogged"), "{name}");
+            assert_eq!(in_the_water(&reg, AIR, reg.id(name)), (reg.id(name), false));
+        }
+        // Two slabs fill the cell, so the water goes.
+        let (wet, _) = in_the_water(&reg, water, reg.id("brick_slab"));
+        let both = shapes::pair(&reg, wet, shapes::Side::Bottom, reg.id("plank_slab")).unwrap();
+        assert_eq!(in_the_water(&reg, wet, both), (both, false));
     }
 
     #[test]

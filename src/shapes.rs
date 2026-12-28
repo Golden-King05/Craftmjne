@@ -240,7 +240,8 @@ pub fn bend_at(registry: &BlockRegistry, get: impl Fn(IVec3) -> BlockId, pos: IV
         return None;
     }
     let base = registry.def(here).variant.as_ref()?.of;
-    registry.by_name(&name(&registry.def(base).id, Form::Stairs { facing, top, bend: want })).ok()
+    let turned = registry.by_name(&name(&registry.def(base).id, Form::Stairs { facing, top, bend: want })).ok()?;
+    Some(registry.relayered(turned, here))
 }
 
 /// Where the player is aiming and how.
@@ -413,6 +414,16 @@ mod tests {
         world.remove(&dir(NORTH));
         world.insert(dir(SOUTH), r.id("brick_stairs#e"));
         assert_eq!(bend(&world).as_deref(), Some("brick_stairs#n_ir"));
+    }
+
+    #[test]
+    fn a_wet_stair_keeps_its_water_when_it_bends() {
+        let r = BlockRegistry::with_defaults();
+        let water = r.id("water");
+        let wet = r.variant(r.id("brick_stairs"), water).unwrap();
+        let world = HashMap::from([(IVec3::ZERO, wet), (dir(NORTH), r.id("brick_stairs#w"))]);
+        let bent = bend_at(&r, |p| world.get(&p).copied().unwrap_or(AIR), IVec3::ZERO).unwrap();
+        assert_eq!(r.def(bent).id, "brick_stairs#n_ol@water");
     }
 
     #[test]

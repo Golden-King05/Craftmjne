@@ -590,7 +590,7 @@ fn layer_set(map: &mut ChunkMap, registry: &BlockRegistry, _: &Tables, pos: IVec
     if new == old {
         return Vec::new();
     }
-    map.set_block(pos, new);
+    reshape(map, pos, new);
     // Starts as a permanent source, like a player-placed fluid.
     map.set_fluid_level_raw(pos, FLUID_SOURCE);
     vec![BlockSetEvent { pos, id: new, prev: old }]
@@ -680,6 +680,7 @@ fn form_set(map: &mut ChunkMap, registry: &BlockRegistry, pos: IVec3, tag: &str,
         _ => registry.def(variant.of).id.clone(),
     };
     let Ok(new) = registry.by_name(&shapes::name(&base, form)) else { return Vec::new() };
+    let new = registry.relayered(new, old);
     reshape(map, pos, new).map(|prev| BlockSetEvent { pos, id: new, prev }).into_iter().collect()
 }
 
@@ -1007,11 +1008,11 @@ mod shape_tag_tests {
     fn a_placed_slab_stair_or_big_block_says_how_it_sits() {
         let (reg, tables, mut map) = setup();
         for (block, tags) in [
-            ("brick_slab", "position=bottom"),
-            ("plank_slab#w", "position=west"),
+            ("brick_slab", "waterlogged=none position=bottom"),
+            ("plank_slab#w", "waterlogged=none position=west"),
             ("brick_slab+plank_slab#n", "position=north"),
-            ("brick_stairs#e_top_ol", "facing=east half=top corner=outer_left"),
-            ("plank_stairs#wall_sr", "facing=south half=right corner=straight"),
+            ("brick_stairs#e_top_ol", "waterlogged=none facing=east half=top corner=outer_left"),
+            ("plank_stairs#wall_sr", "waterlogged=none facing=south half=right corner=straight"),
             ("kiln#w3", "facing=west part=3"),
             ("crafting_bench#n1", "facing=north part=1"),
             ("bricks", ""),

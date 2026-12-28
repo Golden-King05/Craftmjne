@@ -832,7 +832,7 @@ pub fn fluid_host(tables: &Tables, id: BlockId, kind: BlockId) -> Option<BlockId
     if tables.fluid_kind[id as usize] == kind {
         return Some(id);
     }
-    if let Some(&variant) = tables.variants.get(&(id, kind)) {
+    if let Some(&variant) = tables.variants.get(&(id, kind)).filter(|_| tables.floods[id as usize]) {
         return Some(variant);
     }
     (id == AIR || tables.replaceable[id as usize]).then_some(kind)

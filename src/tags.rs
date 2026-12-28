@@ -93,6 +93,7 @@ pub const DEFINITION_TAGS: &[DefinitionTag] = &[
     tag("freezes_to", Block, World, "What this fluid becomes when it freezes."),
     tag("height", Block, Appearance, "How tall a plant shape stands, in blocks (up to 1 per cell; taller plants use `upper`)."),
     tag("upper", Block, World, "A two-cell-tall block: the block placed above it."),
+    tag("floods", Block, World, "Whether flowing water gets into a dry one by itself (default), or only placing it in water waterlogs it (slabs and stairs)."),
     tag("size", Block, World, "A block bigger than one cell: [across, up]. Drawn by models/blocks/<id>.multi.json."),
     tag("max_stack", Both, Mining, "How many fit in one slot."),
     tag("item", Block, Mining, "Whether the block has an inventory item at all."),

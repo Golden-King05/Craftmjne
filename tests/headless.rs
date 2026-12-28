@@ -1484,8 +1484,8 @@ fn shapes_and_their_state_tags_survive_a_reload() {
     let temp = temp_saves();
     let mut app = headless_app(&temp);
     assert!(run_until(&mut app, |app| app.world().resource::<ChunkMap>().stats().0 >= 25, 2000));
-    let at = open_air_run(&app, 8);
-    let blocks = ["brick_slab#top", "plank_slab#w", "brick_slab+plank_slab#n", "brick_stairs#e_top_ol", "plank_stairs#wall_sr", "kiln#w3", "crafting_bench#n1"];
+    let at = open_air_run(&app, 10);
+    let blocks = ["brick_slab#top", "plank_slab#w", "brick_slab+plank_slab#n", "brick_stairs#e_top_ol", "plank_stairs#wall_sr", "kiln#w3", "crafting_bench#n1", "brick_slab@water", "plank_stairs#e_top@water"];
     let placed: Vec<(IVec3, &str)> = blocks.iter().enumerate().map(|(i, b)| (at + IVec3::X * i as i32, *b)).collect();
     for &(pos, name) in &placed {
         let id = app.world().resource::<craftmjne::blocks::BlockRegistry>().id(name);

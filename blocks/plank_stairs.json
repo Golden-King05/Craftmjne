@@ -8,5 +8,6 @@
   "hardness": 1.125,
   "tool": "axe",
   "requires_tool": true,
-  "sound": "wood"
+  "sound": "wood",
+  "waterloggable": true
 }
