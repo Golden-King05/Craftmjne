@@ -67,4 +67,36 @@ def inset():
     return frame(Tile("iron:inset"), fill)
 
 
-OPTIONS = [("rolled bands", bands), ("polished sheen", sheen), ("riveted plates", plates), ("brushed", brushed), ("inset panel", inset)]
+def shade(tile, amount):
+    """Light falls from the top left: inside the bevel the face darkens towards the bottom
+    right, by up to `amount` levels, on top of whatever is already drawn."""
+    for y in range(1, N - 1):
+        for x in range(1, N - 1):
+            d = (x + y - 2) / 26
+            level = TONES.index(tile.get(x, y)) + (0.5 - d) * 2 * amount
+            tile.set(x, y, TONES[max(0, min(5, int(level + 0.5)))])
+    return tile
+
+
+def edge(tile):
+    """A second, shadowed step inside the right and bottom of the bevel."""
+    for k in range(2, N - 1):
+        for x, y in ((14, k), (k, 14)):
+            tile.set(x, y, TONES[max(1, TONES.index(tile.get(x, y)) - 1)])
+    return tile
+
+
+OPTIONS = [("brushed, more shading", lambda: edge(shade(brushed(), 0.8))),
+           ("brushed, strong shading", lambda: edge(shade(brushed(), 1.4))),
+           ("inset, more shading", lambda: shade(inset(), 0.8)),
+           ("inset, strong shading", lambda: edge(shade(inset(), 1.3))),
+           ("brushed panel inset", lambda: edge(shade(framed(), 1.0)))]
+
+
+def framed():
+    """4 and 5 together: the inset frame with a brushed face in it."""
+    t, face = inset(), brushed()
+    for y in range(4, 12):
+        for x in range(4, 12):
+            t.set(x, y, face.get(x, y))
+    return t
