@@ -94,21 +94,12 @@ def mossy_stone_bricks(t):
 
 @texture("sandstone")
 def sandstone(t):
-    # Smooth, quiet stone: a pale ragged cap, faint streaks, two darker beds at the foot.
-    c = pal("#a99a6e", "#baab7d", "#c8ba8b", "#d2c596", "#dacea1", "#e3d8ae")
-    v = field(t.rng, [(0.5, 8, 2), (1.0, 4, 1), (0.35, 1, 1)])
-    quantize(t, v, c[2:5], [18, 62, 20])
-    cap = [3, 3, 4, 3, 2, 3, 3, 4, 3, 3, 2, 2, 3, 4, 3, 3]
-    for x in range(N):
-        for y in range(cap[x]):
-            t.set(x, y, c[5] if y < cap[x] - 1 else c[4])
-        t.set(x, cap[x], c[2])
-    for x, y in enumerate([11, 11, 11, 10, 10, 11, 11, 11, 12, 12, 11, 11, 10, 11, 11, 11]):
-        t.set(x, y, c[1])
-    for x in range(N):
-        t.set(x, 14, c[1] if x % 7 else c[2])
-        t.set(x, 15, c[0])
-    return t
+    return sculpt(t, [
+        "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "...aa......a....",
+        "bbbbbbb.ccccccc.", "bbbbbbbbcccccccc", "bbbbbbb.ccccccc.", "bbbbbbb..ccccccc",
+        ".bbbbb...cccccc.", "....b..........c", "dddd.eeeeeee.ddd", "ddddeeeeeeeeeddd",
+        "dddd.eeeeeee.ddd", "ddd..eeeeeeee.dd", "dddd.eeeeee..ddd", "................",
+    ], ("#a8925c", "#b9a46b", "#c9b67c", "#d6c58c", "#e2d39d", "#eee2b2"), depth=2.2, grain=0.14)
 
 @texture("iron_block")
 def iron_block(t):
@@ -156,12 +147,12 @@ SPOTS = [(2, 1, 0), (10, 2, 3), (5, 6, 1), (12, 7, 2), (1, 11, 4), (8, 11, 0), (
 
 @texture("gold_ore")
 def gold_ore(t):
-    return gems(t, SPOTS, "#9a7426", "#c99a2e", "#e8c653", "#f9e89a")
+    return gems(t, SPOTS, "#a8741a", "#d9a32a", "#f7d448", "#fff3a8")
 
 @texture("aqua_ore")
 def aqua_ore(t):
     return gems(t, [(3, 2, 1), (10, 1, 0), (7, 6, 4), (1, 8, 2), (12, 9, 3), (5, 12, 0), (11, 13, 5)],
-                "#2b6e73", "#3f9a9c", "#6cc4c1", "#b5e8e2")
+                "#1c7f86", "#2fb6b8", "#6fe2dc", "#d6fffa")
 
 @texture("red_rock")
 def red_rock(t):
@@ -182,7 +173,7 @@ def red_rock(t):
 def glass_rock(t):
     # Nearly black, with a few soft violet blooms rather than a pattern.
     v = field(t.rng, [(0.9, 4, 4), (0.8, 2, 2), (0.3, 1, 1)])
-    c = pal("#0f0c17", "#17121f", "#1f192b", "#2a2139", "#3b2e52", "#584678")
+    c = pal("#0e0a18", "#161022", "#1f1632", "#2b1d46", "#40296a", "#634396")
     return quantize(t, v, c, [26, 34, 20, 11, 6, 3])
 
 @texture("bookshelf")
@@ -196,7 +187,7 @@ def bookshelf(t):
         for x in range(N):
             t.set(x, y, wood[max(1, min(3, level + (1 if grain[y * N + x] > 1.2 else -1 if grain[y * N + x] < 0.5 else 0)))])
     # (width, rows of empty space above, colour), left to right; -1 is a gap on the shelf.
-    spines = [("#6e332d", "#8c4a40"), ("#3c5540", "#537056"), ("#36486a", "#4c618a"), ("#7a6430", "#98813f"), ("#56405a", "#705674")]
+    spines = [("#8a2f2a", "#b54a40"), ("#2f5a3c", "#478257"), ("#2d4478", "#456aa8"), ("#8a6a24", "#bd9638"), ("#5e3766", "#85528f")]
     shelves = [(1, [(2, 0, 0), (1, 1, 3), (2, 0, 2), (1, -1, 0), (2, 1, 1), (1, 0, 4), (2, 0, 3), (1, 2, 0), (2, 0, 2), (2, 1, 1)]),
                (9, [(1, 1, 2), (2, 0, 1), (2, 0, 4), (1, 2, 3), (2, 0, 0), (1, -1, 0), (1, 1, 1), (2, 0, 2), (2, 0, 3), (2, 1, 0)])]
     for top, books in shelves:

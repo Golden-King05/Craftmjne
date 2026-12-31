@@ -31,6 +31,7 @@ and add to it after every review.** It overrides the general rules below.
 | Hand-placed Classic cobblestone and mossy set: "way closer, we're almost there" | the right direction for Classic: keep placing stone-like blocks by hand |
 | A batch of flat fills, ruled lines and plain noise looked "way worse" than the mossy cobblestone | build Classic blocks as irregular pieces each shaded from lit corner to dark (`sculpt` in `classic_more.py`); compare every new block against the cobblestone before sending |
 | Grey piece-built stones approved; sandstone, iron, ores, red rock, dark rock, wool, bookshelf, hay "a little off" | the piece method is only for things made of pieces. Elsewhere use low contrast and muted colour, fit the method to the material, set ores flush into ordinary stone, and give blocks their own tops |
+| Muting the circled blocks: "too desaturated" and not why they looked rough; hay best, red rock worst, iron and wool bad, sandstone worse, obsidian "getting there" | keep saturation up; don't assume the reason a block fails - offer distinct options and let the pick show it |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
