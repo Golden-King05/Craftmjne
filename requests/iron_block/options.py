@@ -1,7 +1,8 @@
 """Five ideas for a block of iron, each built a different way."""
 from canvas import N, Tile, field, rgb
 
-TONES = [rgb(h) for h in ("#7d7d7d", "#a5a5a5", "#c3c3c3", "#d8d8d8", "#eaeaea", "#ffffff")]
+# The darkest and lightest are pulled in, so the bevel and the shading stay gentle.
+TONES = [rgb(h) for h in ("#a2a2a2", "#bababa", "#cccccc", "#d9d9d9", "#e5e5e5", "#f3f3f3")]
 
 
 def frame(t, fill):
@@ -86,11 +87,11 @@ def edge(tile):
     return tile
 
 
-OPTIONS = [("brushed, more shading", lambda: edge(shade(brushed(), 0.8))),
-           ("brushed, strong shading", lambda: edge(shade(brushed(), 1.4))),
-           ("inset, more shading", lambda: shade(inset(), 0.8)),
-           ("inset, strong shading", lambda: edge(shade(inset(), 1.3))),
-           ("brushed panel inset", lambda: edge(shade(framed(), 1.0)))]
+OPTIONS = [("brushed, soft", lambda: shade(brushed(), 0.5)),
+           ("brushed, soft with inner edge", lambda: edge(shade(brushed(), 0.7))),
+           ("inset, soft", lambda: shade(inset(), 0.5)),
+           ("inset, soft with inner edge", lambda: edge(shade(inset(), 0.7))),
+           ("brushed panel inset, soft", lambda: shade(framed(), 0.6))]
 
 
 def framed():

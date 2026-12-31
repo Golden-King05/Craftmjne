@@ -33,6 +33,8 @@ and add to it after every review.** It overrides the general rules below.
 | Grey piece-built stones approved; sandstone, iron, ores, red rock, dark rock, wool, bookshelf, hay "a little off" | the piece method is only for things made of pieces. Elsewhere use low contrast and muted colour, fit the method to the material, set ores flush into ordinary stone, and give blocks their own tops |
 | Muting the circled blocks: "too desaturated" and not why they looked rough; hay best, red rock worst, iron and wool bad, sandstone worse, obsidian "getting there" | keep saturation up; don't assume the reason a block fails - offer distinct options and let the pick show it |
 | Red rock: fine grain best "just cause shading but far too noisy"; iron: brushed and inset panel "great just needs a bit more shading" | shading comes from shape lit from the top left, not from pixel noise; keep grain low and light falling across the face |
+| Embossed red rock looked "from the original doom and not minecraft styled" | **no directional relief on rough Classic surfaces**: a few flat tones in small square clumps, depth only as local pits and flecks |
+| Iron "so close", shading "just a bit harsh" | pull in the darkest and lightest tones; gentle bevels |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
