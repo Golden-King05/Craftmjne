@@ -26,6 +26,7 @@ and add to it after every review.** It overrides the general rules below.
 | Hearth stone "slightly better but needs more detail" | structure on top of grain: ledges, cracks, pits |
 | Classic dirt and bricks look better than Hearth's | grain in flat dashes for dirt; even courses and pale mortar for brick |
 | Hearth dirt still needs work | compare candidates side by side and tiled; few, quiet stones |
+| Mossy cobblestone options: "saturation looks fine on those" | the muted moss greens (`#34462a` to `#7c9a58`) are a good level to aim for |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
