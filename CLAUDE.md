@@ -488,7 +488,9 @@ etc.) instead of inventing a new approach:
 
 - **Shipped resource packs are generated** (`tools/texture_studio/`, rules and past mistakes in
   `docs/TEXTURE_GUIDE.md`): edit the painters, never the PNGs, and look at the `--preview`
-  sheets before calling a texture done. The user found the Hearth pack oversaturated; keep it
+  sheets before calling a texture done. Every
+  review the user gives goes in the guide's "Style choices" table, and that table wins over the
+  general rules. The user found the Hearth pack oversaturated; keep it
   muted (`MUTE` in `build.py`). `textures/blocks/` still holds the user's own art - leave it.
 
 ## Environment gotchas (this remote session, not Bevy)

@@ -24,9 +24,29 @@ Never edit the PNGs by hand: the next build overwrites them.
    (seams and repeats), the cube (how light and dark faces read), and items at 2x-4x.
 3. Fix what reads wrong and repeat. Nearly every texture here took several rounds.
 
+## Style choices (from review)
+
+What the owner of this project has said, oldest first. **Read this before painting anything,
+and add to it after every review.** It overrides the general rules below.
+
+| Feedback | What it means in practice |
+|---|---|
+| Hearth looked oversaturated | the pack is muted as a whole (`MUTE`); fire is exempt |
+| The wood log got oversaturated | brown bark without red, tan rings without orange. Grey is too far the other way |
+| A four-colour log "leaves a lot to be desired" | many close shades and visible structure; flat pieces are not enough |
+| The Classic leaves "are the right path to chase" | short broken dashes of several greens, real gaps |
+| Likes the wood and the planks | **settled: leave `log_side`, `log_top` and `planks` alone** unless asked |
+| Hearth leaves only "slightly better, may just be colouring" | a change must be in shape, not only in colour |
+| Hearth stone "slightly better but needs more detail" | structure on top of grain: ledges, cracks, pits |
+| Classic dirt and bricks look better than Hearth's | grain in flat dashes for dirt; even courses and pale mortar for brick |
+| Hearth dirt still needs work | compare candidates side by side and tiled; few, quiet stones |
+
+In short: detail comes from structure and many close shades, saturation stays low, and a wall
+of the block is judged as much as the single tile.
+
 ## Rules for both styles
 
-- **One ramp per material**, 4 to 6 shades from `canvas.ramp`. Don't pick shades by eye.
+- **One ramp per material**, 5 to 7 shades from `canvas.ramp`. Don't pick shades by eye.
 - **Detail is many close shades in short broken runs**, not more contrast. The user picked
   the Classic leaves as the model, and called a four-colour log too plain. Logs and planks
   use a seven-shade ramp (`shared.py`), and other surfaces get `mottle`.
@@ -43,13 +63,13 @@ Never edit the PNGs by hand: the next build overwrites them.
 
 - Close values, little contrast; a wall of it should be calm.
 - Grain in 2-3 pixel dashes (`noise` with a wider x than y), never single-pixel salt alone.
-- Stone: long flat dashes. Dirt: clumps plus a few grey pebbles. Sand: fine and pale.
+- Stone: long flat dashes. Dirt: flat dashes of grain plus a few grey pebbles. Sand: fine and pale.
 - No outlines on blocks. Items get a one-pixel outline, a darker copy of their own colour.
 
 ## Hearth
 
-- A material is **made of pieces** (`piece`, `flags`, `cobbles`): slabs, pebbles, pads.
-- Each piece has a lit top-left edge and a shaded foot.
+- Shapes are lit from the top left with a shaded foot (`piece`, `rock`, `cobbles`): slabs,
+  stones, leaves. Fine surfaces (dirt, sand) are grain first, with small crumbs on top.
 - Shadows lean violet and lights lean warm (`tones`). Keep `hue` low on browns and sand,
   or seams turn red and ripples turn orange.
 - The whole pack is pulled 24% towards grey (`MUTE` in `build.py`), because the raw ramps

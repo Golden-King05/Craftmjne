@@ -159,19 +159,22 @@ def stone(t):
 
 @texture("dirt")
 def dirt(t):
-    c = ramp(EARTH, 7, 0.34, hue=0.02)
-    v = field(t.rng, [(0.6, 4, 4), (1.0, 2, 1), (0.45, 1, 1)])
-    quantize(t, v, c[1:6], [10, 22, 36, 22, 10])
-    # Clods that stand proud, over their own shadow.
-    for x, y in scatter(t.rng, 5, gap=4.5):
-        for dx, dy, level in [(0, 0, 5), (1, 0, 4), (2, 0, 3), (0, 1, 4), (1, 1, 3), (0, 2, 0), (1, 2, 0), (2, 1, 0)]:
-            t.set(x + dx, y + dy, c[level])
-    # And a few pale stones caught in it.
-    pale = ramp("#a39080", 7, 0.36, hue=0.02)
-    for x, y in scatter(t.rng, 4, gap=5):
-        t.set(x, y, pale[5])
-        t.set(x + 1, y, pale[3])
-        t.set(x, y + 1, c[0])
+    # Flat dashes of grain at a good contrast, then crumbs: a lit pixel over its shadow. The
+    # stones are few and muted, because bright ones repeat visibly across a wall.
+    c = ramp("#8f5c3d", 7, 0.38, hue=0.0)
+    v = field(t.rng, [(0.25, 4, 4), (1.0, 2, 1), (0.55, 1, 1)])
+    quantize(t, v, c[1:6], [10, 23, 36, 22, 9])
+    for i, (x, y) in enumerate(scatter(t.rng, 11, gap=3.6)):
+        t.set(x, y, c[5])
+        t.set(x, y + 1, c[1])
+        if i % 2:
+            t.set(x + 1, y, c[4])
+            t.set(x + 1, y + 1, c[0])
+    stone_ = ramp("#97867a", 7, 0.28, hue=0.02)
+    for x, y in scatter(t.rng, 3, gap=6):
+        t.set(x, y, stone_[4])
+        t.set(x + 1, y, stone_[3])
+        t.set(x, y + 1, c[1])
         t.set(x + 1, y + 1, c[0])
     return t
 
