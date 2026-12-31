@@ -14,9 +14,18 @@ from classic_more import placed
 BARK_SHARES = (6, 17, 45, 20, 12)  # darkest to lightest
 
 
-# Short scars lying across pale skin: (x, y, length).
-BIRCH_SCARS = [(1, 1, 3), (10, 2, 4), (5, 4, 2), (13, 6, 4), (3, 7, 4), (9, 9, 3), (0, 11, 2),
-               (12, 12, 3), (6, 13, 4), (1, 15, 2)]
+# Birch lies across instead: near-white with short pale dashes, and a few thick dark knots.
+BIRCH_PALE = ("#f4f3ef", "#e9e8e2", "#d9d8ce", "#c3c2b5")  # skin, lightest first
+BIRCH_DARK = ("#38362e", "#5f5d52")  # core and edge of a knot
+# (x, y, length, shade) of the pale dashes
+BIRCH_DASHES = [(2, 0, 4, 2), (10, 0, 3, 1), (6, 1, 3, 1), (13, 2, 4, 2), (0, 3, 3, 1), (7, 4, 4, 2),
+                (3, 5, 3, 3), (12, 6, 3, 1), (8, 7, 3, 2), (15, 8, 4, 1), (5, 9, 4, 2), (11, 9, 2, 3),
+                (1, 10, 2, 1), (9, 11, 4, 1), (14, 12, 3, 2), (2, 13, 4, 2), (7, 14, 3, 1), (12, 15, 4, 2)]
+# Knots, one string a row: D core, e edge. Placed by their top left corner.
+# Each its own shape: a long bar, a stepped one that wraps the edge, and two small ticks.
+BIRCH_KNOTS = [(3, 2, [".eDDDDe", "....ee"]), (13, 7, ["..eDD", "eDDDDe", "ee"]),
+               (7, 11, ["eDe"]), (4, 14, ["DDe", ".e"])]
+
 
 # Planks: four boards, each three rows of grain over a seam. 0 the joint, 5 the lightest.
 BOARDS = [
@@ -79,14 +88,18 @@ def side(t, name):
     bark = WOODS[name][0]
     if name != "birch":
         return placed(t, _bark_rows(), *bark)
-    # Birch lies the other way: pale, faintly banded across, with its scars.
-    rows = ["3333333333333333" if y % 4 == 1 else "3444444333344443" if y % 4 == 3 else "4444333344444444"
-            for y in range(N)]
-    placed(t, rows, *bark)
-    tones = pal(*bark)
-    for x, y, length in BIRCH_SCARS:
+    skin, dark = pal(*BIRCH_PALE), pal(*BIRCH_DARK)
+    for y in range(N):
+        for x in range(N):
+            t.set(x, y, skin[0 if y % 3 else 1])
+    for x, y, length, shade in BIRCH_DASHES:
         for k in range(length):
-            t.set(x + k, y, tones[0 if 0 < k < length - 1 else 1])
+            t.set(x + k, y, skin[shade])
+    for x, y, rows in BIRCH_KNOTS:
+        for j, row in enumerate(rows):
+            for i, mark in enumerate(row):
+                if mark != ".":
+                    t.set(x + i, y + j, dark[0 if mark == "D" else 1])
     return t
 
 
@@ -99,9 +112,12 @@ def cut(t, name):
         for x in range(N):
             d = max(int(abs(x - 7.5)), int(abs(y - 7.5)))
             if d == 7:
-                t.set(x, y, bark[t.rng.choice([0, 1, 1, 1, 2])])
+                if name == "birch":  # pale skin with a few dark breaks
+                    t.set(x, y, pal(*BIRCH_PALE, *BIRCH_DARK)[t.rng.choices([0, 1, 2, 3, 5], [20, 35, 25, 12, 8])[0]])
+                else:
+                    t.set(x, y, bark[t.rng.choice([0, 1, 1, 1, 2])])
             elif dark[d]:
-                t.set(x, y, wood[t.rng.choices([2, 1, 3], [84, 4, 12])[0]])
+                t.set(x, y, wood[t.rng.choices([2, 3], [86, 14])[0]])
             else:
                 t.set(x, y, wood[t.rng.choices([4, 3, 5], [74, 18, 8])[0]])
     return t

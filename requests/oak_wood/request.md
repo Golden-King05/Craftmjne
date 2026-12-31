@@ -13,3 +13,4 @@ Classic oak: bark, cut end, planks and leaves. Five takes, mixable by number and
 - Logs, planks and leaves are formulaic. Textures flow one way or all ways; bark 2 is out
   (slanting grain shows the block borders).
 - Template bark in straight columns too uniform; cut end to follow the usual ring layout.
+- Logs look really good. Remove four dark dots on the cut end; birch bark needs more work.

@@ -42,6 +42,7 @@ and add to it after every review.** It overrides the general rules below.
 | Bark 2 (slanting) disqualified: block borders too easy to see | **a Classic texture flows one way (straight up or straight across) or every way, never diagonally**, and a wall of it must not show where blocks meet |
 | Bark in full-height columns "too uniform and too straight" for a tree | Classic bark is 1px columns cut into pieces 2 to 6 long, mostly the middle shade, no full-height line |
 | Cut ends are "almost all identical" across woods: look at them | one layout for every wood: thin bark rim, then 1px square rings pale and darker by turns, light speckle. Studying a reference is fine; keep the copy check under its limit and never commit it |
+| Log theory "looks really good"; four much darker dots on the cut ends | **Classic log template approved.** No speckle that stands out from its ring. Woods are mostly recolours for now; per-wood differences can come later |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
