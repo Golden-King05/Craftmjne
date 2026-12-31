@@ -20,8 +20,8 @@ and add to it after every review.** It overrides the general rules below.
 | Hearth looked oversaturated | the pack is muted as a whole (`MUTE` in `studio/hearth.py`); fire is exempt |
 | The wood log got oversaturated | brown bark without red, tan rings without orange. Grey is too far the other way |
 | A four-colour log "leaves a lot to be desired" | many close shades and visible structure; flat pieces are not enough |
-| The Classic leaves "are the right path to chase" | short broken dashes of several greens, real gaps |
-| Likes the wood and the planks | **settled: leave `log_side`, `log_top` and `planks` alone** unless asked |
+| Leaves "are the right path to chase" | said of the **game's own style**, not Classic: short broken dashes of several greens, real gaps. Classic leaves are **not** approved |
+| Likes the wood and the planks | **settled for Hearth, the game's own style only**: leave Hearth's `log_side`, `log_top` and `planks` alone unless asked. Classic oak is **not** approved |
 | Hearth leaves only "slightly better, may just be colouring" | a change must be in shape, not only in colour |
 | Hearth stone "slightly better but needs more detail" | structure on top of grain: ledges, cracks, pits |
 | Classic dirt and bricks look better than Hearth's | grain in flat dashes for dirt; even courses and pale mortar for brick |

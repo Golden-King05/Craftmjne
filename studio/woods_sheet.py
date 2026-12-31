@@ -21,11 +21,11 @@ def wall(s, tile, x0, y0, scale=3, n=3):
             s.blit(tile, x0 + i * 16 * scale, y0 + j * 16 * scale, scale, checker=False)
 
 
-def main():
+def render(rows, out):
+    """`rows` is (side, top, planks, leaves) for each numbered row."""
     row = 204
-    s = preview.Sheet(50 + 160 * 4 + 180, row * len(woods.ORDER) + 16)
-    for k, name in enumerate(woods.ORDER):
-        side, top, planks, leaves = woods.tiles(name)
+    s = preview.Sheet(50 + 160 * 4 + 180, row * len(rows) + 16)
+    for k, (side, top, planks, leaves) in enumerate(rows):
         y = 16 + k * row
         for j, line in enumerate(DIGITS[k + 1].split("/")):
             for i, ch in enumerate(line):
@@ -41,9 +41,13 @@ def main():
             for i, ch in enumerate(line):
                 if ch != ".":
                     s.blit(side if ch == "T" else leaves, 690 + i * 32, y + j * 32 - 2, 2, checker=False)
-    out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "classic-woods.png")
     s.save(out)
     print(out)
+
+
+def main():
+    out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "classic-woods.png")
+    render([woods.tiles(name) for name in woods.ORDER], out)
 
 
 if __name__ == "__main__":
