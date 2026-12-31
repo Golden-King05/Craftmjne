@@ -40,6 +40,8 @@ and add to it after every review.** It overrides the general rules below.
 | Clumped red rock 1 (quiet) and 2 (more contrast) | **both approved, for different reasons.** Rough Classic rock starts from `rough_rock` in `studio/recipes.py`: `CALM` or `BOLD` |
 | Minecraft's logs, planks and leaves are "cookie cutter" | one template each for bark, cut end, planks and leaves; a wood is mostly its colours (`studio/woods.py`) |
 | Bark 2 (slanting) disqualified: block borders too easy to see | **a Classic texture flows one way (straight up or straight across) or every way, never diagonally**, and a wall of it must not show where blocks meet |
+| Bark in full-height columns "too uniform and too straight" for a tree | Classic bark is 1px columns cut into pieces 2 to 6 long, mostly the middle shade, no full-height line |
+| Cut ends are "almost all identical" across woods: look at them | one layout for every wood: thin bark rim, then 1px square rings pale and darker by turns, light speckle. Studying a reference is fine; keep the copy check under its limit and never commit it |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

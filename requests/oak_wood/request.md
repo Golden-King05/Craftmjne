@@ -12,3 +12,4 @@ Classic oak: bark, cut end, planks and leaves. Five takes, mixable by number and
 - The earlier oak and leaf approvals were for the game's own style, not this one.
 - Logs, planks and leaves are formulaic. Textures flow one way or all ways; bark 2 is out
   (slanting grain shows the block borders).
+- Template bark in straight columns too uniform; cut end to follow the usual ring layout.

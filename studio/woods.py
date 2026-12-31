@@ -3,18 +3,17 @@ and leaves. A wood is mostly just colours.
 
 The rule from review: a texture flows one way (bark up and down, planks across) or every way
 (leaves), never diagonally, and the edge of a block mustn't show in a wall of it."""
+import random
+
 from canvas import CLEAR, N, field, quantize, scatter
 from classic import pal, texture, T
 from classic_more import placed
 
-# Bark written column by column, so it can only run up and down. Each string is one column read
-# top to bottom: 0 the furrow, 4 the lit edge. A column wraps onto itself.
-BARK_COLUMNS = [
-    "3333334443333333", "1112222111111222", "4443333344444433", "3333322233333333",
-    "2222111122222211", "0001111000111100", "4444443344444444", "3332333333223333",
-    "3333333222333334", "1111100011111111", "4433344444433344", "3333333333322233",
-    "2221122222112222", "0111100000111000", "4444444433344444", "2233333333333222",
-]
+# Bark is one-pixel columns cut into short pieces, each one shade, mostly the middle one. No
+# piece runs the height of the block, so it grows upwards without ruling lines down a trunk.
+BARK_SHARES = (6, 17, 45, 20, 12)  # darkest to lightest
+
+
 # Short scars lying across pale skin: (x, y, length).
 BIRCH_SCARS = [(1, 1, 3), (10, 2, 4), (5, 4, 2), (13, 6, 4), (3, 7, 4), (9, 9, 3), (0, 11, 2),
                (12, 12, 3), (6, 13, 4), (1, 15, 2)]
@@ -53,7 +52,27 @@ ORDER = list(WOODS)
 
 
 def _bark_rows():
-    return ["".join(column[y] for column in BARK_COLUMNS) for y in range(N)]
+    """The same pieces for every wood."""
+    rng = random.Random("craftmjne:classic:bark")
+    columns, before = [], [None] * N
+    for x in range(N):
+        column = [None] * N
+        y = start = rng.randrange(N)
+        last = None
+        while y < start + N:
+            length = min(rng.choice([2, 2, 3, 3, 4, 5, 6]), start + N - y)
+            while True:
+                tone = rng.choices(range(5), BARK_SHARES)[0]
+                beside = before[y % N]
+                # not the same shade twice running, and no two dark pieces side by side
+                if tone != last and not (tone < 2 and beside is not None and beside < 2):
+                    break
+            for k in range(length):
+                column[(y + k) % N] = tone
+            y, last = y + length, tone
+        columns.append(column)
+        before = column
+    return ["".join(str(columns[x][y]) for x in range(N)) for y in range(N)]
 
 
 def side(t, name):
@@ -72,25 +91,19 @@ def side(t, name):
 
 
 def cut(t, name):
-    """A rim of bark, then square rings, broken up a little so they don't look ruled."""
+    """A thin rim of bark, then one-pixel square rings, pale and darker by turns."""
     bark, wood = pal(*WOODS[name][0]), pal(*WOODS[name][1])
-    rings = [1, 4, 2, 4, 4, 2, 4]  # wood tone by distance from the middle
     t.rng.seed("craftmjne:classic:cut")
+    dark = (False, True, False, True, False, True, False)  # by distance from the middle
     for y in range(N):
         for x in range(N):
-            dx, dy = int(abs(x - 7.5)), int(abs(y - 7.5))
-            d = max(dx, dy)
+            d = max(int(abs(x - 7.5)), int(abs(y - 7.5)))
             if d == 7:
-                t.set(x, y, bark[t.rng.choice([1, 1, 2])])
-                continue
-            level = rings[d]
-            if dx == dy and d > 1:
-                level = rings[d - 1]  # knock the corners off each ring
-            t.set(x, y, wood[level])
-    for x, y in scatter(t.rng, 16, gap=2.5, margin=1):
-        if max(abs(x - 7.5), abs(y - 7.5)) < 6:
-            c = wood.index(t.get(x, y))
-            t.set(x, y, wood[min(5, c + 1) if t.rng.random() < 0.6 else max(1, c - 1)])
+                t.set(x, y, bark[t.rng.choice([0, 1, 1, 1, 2])])
+            elif dark[d]:
+                t.set(x, y, wood[t.rng.choices([2, 1, 3], [84, 4, 12])[0]])
+            else:
+                t.set(x, y, wood[t.rng.choices([4, 3, 5], [74, 18, 8])[0]])
     return t
 
 
