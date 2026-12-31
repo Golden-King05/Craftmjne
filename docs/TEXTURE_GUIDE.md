@@ -1,16 +1,15 @@
 # Making textures
 
-Two resource packs ship in `resourcepacks/`, both painted by code in `tools/texture_studio/`.
-Turn one on under Settings > Packs. All the art is original.
+Two styles, both painted by code in `tools/texture_studio/`. All the art is original.
 
-| Pack | Style | Source |
-|---|---|---|
-| Classic Look (`classic-look`) | the genre's quiet, flat 16x16 look | `classic.py`, `classic_items.py` |
-| Hearth (`hearth`) | Craftmjne's own: chunky, hand-shaped, warm | `hearth.py`, `hearth_items.py` |
+| Style | What it is | Painted into | Source |
+|---|---|---|---|
+| **Hearth** | Craftmjne's own, and the game's default look (approved in review) | `textures/blocks/` | `hearth.py`, `hearth_items.py` |
+| Classic Look | the genre's quiet, flat 16x16 look, an optional pack | `resourcepacks/classic-look/` | `classic.py`, `classic_items.py` |
 
 ```bash
 cd tools/texture_studio
-python3 build.py                            # repaint both packs
+python3 build.py                            # repaint both styles
 python3 build.py --preview /tmp/sheets      # and write contact sheets
 python3 build.py --preview /tmp/sheets stone dirt   # sheets for these only
 ```
@@ -91,5 +90,5 @@ of the block is judged as much as the single tile.
 ## Adding a texture
 
 Name a painter after the texture (`@texture("name")`) in both styles and build. The test
-`shipped_packs_name_only_real_textures_and_cover_every_one` fails if a block or item has no
-art in a pack, or a file is misnamed.
+`shipped_textures_name_only_real_tiles_and_cover_every_one` fails if a block or item has no
+art in either style, or a file is misnamed.

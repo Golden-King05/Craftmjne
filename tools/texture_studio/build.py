@@ -1,4 +1,4 @@
-"""Paints every texture of both styles into its resource pack, and contact sheets to look at.
+"""Paints every texture of both styles (Hearth into the game, Classic into its pack), and contact sheets to look at.
 
     python3 build.py [--preview DIR] [name ...]
 """
@@ -11,9 +11,11 @@ import png
 from canvas import lum, mix
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Hearth is the game's own look, so it is painted into the game's texture folder. Classic is
+# an optional resource pack. (name -> (folder under the repo, pack title, pack description))
 PACKS = {
-    "classic": ("classic-look", "Classic Look", "Quiet 16x16 textures in the genre's classic style."),
-    "hearth": ("hearth", "Hearth", "Warm, chunky, hand-shaped textures."),
+    "hearth": (("textures",), None, None),
+    "classic": (("resourcepacks", "classic-look", "textures"), "Classic Look", "Quiet 16x16 textures in the genre's classic style."),
 }
 # Grey masks the biome colours; shown green in previews.
 TINTED = {"grass_top", "grass_side", "grass_short", "grass_plain", "grass_medium", "grass_medium_top", "grass_large", "grass_large_top"}
@@ -34,11 +36,12 @@ def build(style, names=None, preview_dir=None):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), style + "_items.py")):
         __import__(style + "_items")
     folder, title, blurb = PACKS[style]
-    out = os.path.join(ROOT, "resourcepacks", folder, "textures", "blocks")
+    out = os.path.join(ROOT, *folder, "blocks")
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(ROOT, "resourcepacks", folder, "pack.json"), "w") as f:
-        json.dump({"name": title, "description": blurb}, f, indent=2)
-        f.write("\n")
+    if title:
+        with open(os.path.join(ROOT, *folder[:-1], "pack.json"), "w") as f:
+            json.dump({"name": title, "description": blurb}, f, indent=2)
+            f.write("\n")
     shown = []
     for name, paint in module.T.items():
         if name.endswith("_unused"):

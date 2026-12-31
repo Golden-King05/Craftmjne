@@ -486,12 +486,12 @@ etc.) instead of inventing a new approach:
   matched through `RecipeBook::station_at`, so every bench part opens the bench screen.
   Not done: dropped items and thrown things still treat a slab's cell as a full cube.
 
-- **Shipped resource packs are generated** (`tools/texture_studio/`, rules and past mistakes in
-  `docs/TEXTURE_GUIDE.md`): edit the painters, never the PNGs, and look at the `--preview`
-  sheets before calling a texture done. Every
-  review the user gives goes in the guide's "Style choices" table, and that table wins over the
-  general rules. The user found the Hearth pack oversaturated; keep it
-  muted (`MUTE` in `build.py`). `textures/blocks/` still holds the user's own art - leave it.
+- **The game's textures are generated** (`tools/texture_studio/`, rules and past mistakes in
+  `docs/TEXTURE_GUIDE.md`): Hearth, the user's approved house style, paints
+  `textures/blocks/`; the Classic Look pack is optional. Edit the painters, never the PNGs, and
+  look at the `--preview` sheets before calling a texture done. Every review the user gives
+  goes in the guide's "Style choices" table, which wins over the general rules. The user's
+  earlier hand-made art is kept in `textures/originals/`.
 
 ## Environment gotchas (this remote session, not Bevy)
 

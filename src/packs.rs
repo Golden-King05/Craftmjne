@@ -366,19 +366,22 @@ impl Plugin for PackPlugin {
 mod tests {
     use super::*;
 
-    /// A misnamed file in a pack is silently ignored by the game, so the packs that ship are
-    /// checked against the names the game really asks for.
+    /// A misnamed texture is silently ignored by the game, so the game's own art and the pack
+    /// that ships are checked against the names the game really asks for.
     #[test]
-    fn shipped_packs_name_only_real_textures_and_cover_every_one() {
+    fn shipped_textures_name_only_real_tiles_and_cover_every_one() {
         use std::collections::BTreeSet;
         let registry = crate::blocks::BlockRegistry::with_defaults();
         let items = crate::item_registry::ItemRegistry::with_defaults(&registry);
         let wanted: BTreeSet<String> = registry.texture_names().chain(items.texture_names().map(str::to_string)).collect();
-        for folder in ["classic-look", "hearth"] {
-            let dir = Path::new("resourcepacks").join(folder).join("textures/blocks");
+        for folder in ["textures", "resourcepacks/classic-look/textures"] {
+            let dir = Path::new(folder).join("blocks");
             let mut have = BTreeSet::new();
             for file in std::fs::read_dir(&dir).unwrap().flatten() {
                 let path = file.path();
+                if path.extension().is_none_or(|e| e != "png") {
+                    continue;
+                }
                 let name = path.file_stem().unwrap().to_string_lossy().into_owned();
                 let bytes = std::fs::read(&path).unwrap();
                 // The PNG header's width and height.
