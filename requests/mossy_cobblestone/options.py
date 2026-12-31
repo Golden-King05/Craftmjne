@@ -1,24 +1,30 @@
-"""Five mossy cobblestones: Classic cobblestone with moss grown over it five ways."""
-import classic as style
-from canvas import rgb
+"""Five mossy cobblestones: the style's cobblestone with moss grown over it five ways."""
+from canvas import lum, rgb
 
 MOSS = [rgb(h) for h in ("#34462a", "#445a34", "#55703e", "#67854a", "#7c9a58")]
 
 
 # Moss takes over the stones rather than sitting on them: a pixel under moss swaps its grey
 # for the green of the same depth, so every stone keeps its shape and shading.
-GREENS = [rgb(h) for h in ("#2f3d27", "#3b4d2e", "#4b6338", "#5c7a43", "#6f9150", "#86a862")]
+# Darkest to lightest. Hearth's lean cool in shadow and warm in light, like the rest of it.
+GREENS = [rgb(h) for h in {
+    "classic": ("#2f3d27", "#3b4d2e", "#4b6338", "#5c7a43", "#6f9150", "#86a862"),
+    "hearth": ("#26382f", "#34492f", "#476033", "#5c7a39", "#769343", "#9aab55"),
+}[style.__name__]]
 
 
 def moss(patches, edge=0.35):
     """`patches` are (x, y, radius). The rim of each is ragged: `edge` of its pixels drop out."""
     t = style.T["cobblestone"]()
+    # A pixel's depth is where its brightness ranks among the stone's own, 0 to 5.
+    shades = sorted({lum(c) for c in t.p})
+    depth = [round(shades.index(lum(c)) * 5 / (len(shades) - 1)) for c in t.p]
     for x in range(16):
         for y in range(16):
             for cx, cy, r in patches:
                 d = (((x - cx + 8) % 16 - 8) ** 2 + ((y - cy + 8) % 16 - 8) ** 2) ** 0.5
                 if d < r - 1 or (d < r and t.rng.random() > edge):
-                    level = int(style.COBBLE[y][x])
+                    level = depth[y * 16 + x]
                     # A few brighter and darker leaves inside the moss.
                     roll = t.rng.random()
                     level += 1 if roll < 0.14 else (-1 if roll > 0.88 else 0)

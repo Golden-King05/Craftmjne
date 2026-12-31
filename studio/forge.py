@@ -1,14 +1,18 @@
-"""One request, from description to texture.
+"""One request, from description to texture, in either style.
 
     python3 studio/forge.py new <request> [--options 1|5] [--style classic|hearth]
     python3 studio/forge.py look <image.png>          # study a reference
-    python3 studio/forge.py sheet <request>           # paint the options, numbered
-    python3 studio/forge.py pick <request> <number> [--as <texture name>]
+    python3 studio/forge.py sheet <request> [--style classic|hearth|both]
+    python3 studio/forge.py pick <request> <number> [--style classic|hearth] [--as <name>]
 
 A request is a folder in requests/ holding request.md (what was asked), options.py (one
 painter per option) and, if the person sent one, reference.png (never committed).
+
+options.py doesn't choose a style: `style` is handed to it (the classic or the hearth module),
+so --style flips a whole request. Without --style, request.md's "Style:" line decides.
 """
 import argparse
+import importlib
 import importlib.util
 import os
 import sys
@@ -24,12 +28,15 @@ from canvas import N, Tile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # A result this alike a reference (share of pixels nearly the same, in any turn or mirroring)
 # is a copy, not a texture in its style.
+STYLES = ("classic", "hearth")
 COPY_LIMIT = 0.6
 NEAR = 8
 
 TEMPLATE = '''"""Options for "{name}". Each is (title, painter); a painter returns a 16x16 Tile."""
 from canvas import Tile
-import {style} as style  # its textures are in style.T, e.g. style.T["stone"]()
+
+# `style` is provided: its textures are in style.T, e.g. style.T["stone"](). Build on those so
+# the request works in both styles; style.__name__ says which one it is.
 
 
 def plain():
@@ -51,17 +58,29 @@ def new(request, options=5, style="classic", root=None):
     with open(os.path.join(path, "request.md"), "w") as f:
         f.write(f"# {request}\n\nStyle: {style}\nOptions: {options}\n\n## Asked for\n\n## Feedback\n")
     with open(os.path.join(path, "options.py"), "w") as f:
-        f.write(TEMPLATE.format(name=request, style=style))
+        f.write(TEMPLATE.format(name=request))
     return path
 
 
-def load(request, root=None):
+def style_of(request, root=None):
+    with open(os.path.join(folder(request, root), "request.md")) as f:
+        for line in f:
+            if line.startswith("Style:"):
+                return line.split(":", 1)[1].strip()
+    return STYLES[0]
+
+
+def load(request, style=None, root=None):
+    style = style or style_of(request, root)
+    if style not in STYLES:
+        raise SystemExit(f"no style {style!r}: use one of {', '.join(STYLES)}")
     # Items and plants register into their style's T when imported.
     import classic_items  # noqa: F401
     import hearth_items  # noqa: F401
     path = os.path.join(folder(request, root), "options.py")
     spec = importlib.util.spec_from_file_location("request_options", path)
     module = importlib.util.module_from_spec(spec)
+    module.style = importlib.import_module(style)
     spec.loader.exec_module(module)
     if len(module.OPTIONS) not in (1, 5):
         raise SystemExit(f"a request has 1 option or 5, not {len(module.OPTIONS)}")
@@ -115,8 +134,9 @@ def copies(request, tile, root=None):
 DIGITS = {1: ".#./##./.#./.#./###", 2: "##./..#/.#./#../###", 3: "##./..#/.#./..#/##.", 4: "#.#/#.#/###/..#/..#", 5: "###/#../##./..#/##."}
 
 
-def sheet(request, root=None):
-    painted = load(request, root)
+def sheet(request, style=None, root=None):
+    style = style or style_of(request, root)
+    painted = load(request, style, root)
     for number, (title, tile) in enumerate(painted, 1):
         found = copies(request, tile, root)
         if found:
@@ -137,20 +157,21 @@ def sheet(request, root=None):
             for i in range(3):
                 s.blit(tile, ox + i * N * 3, y + j * N * 3, 3, checker=False)
         s.cube(tile, tile, ox + 3 * N * 3 + 6, y + 30)
-    out = os.path.join(folder(request, root), "sheet.png")
+    out = os.path.join(folder(request, root), f"sheet-{style}.png")
     s.save(out)
     return out, [title for title, _ in painted]
 
 
-def pick(request, number, name=None, root=None):
-    painted = load(request, root)
+def pick(request, number, name=None, style=None, root=None):
+    style = style or style_of(request, root)
+    painted = load(request, style, root)
     if not 1 <= number <= len(painted):
         raise SystemExit(f"pick a number from 1 to {len(painted)}")
     tile = painted[number - 1][1]
     found = copies(request, tile, root)
     if found:
         raise SystemExit(f"that option is {found[1]:.0%} the same as {found[0]}: not exporting it")
-    out = os.path.join(root or ROOT, "textures", (name or request) + ".png")
+    out = os.path.join(root or ROOT, "textures", style, (name or request) + ".png")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     png.write(out, N, N, tile.p)
     return out
@@ -174,25 +195,29 @@ def main(argv=None):
     c = sub.add_parser("new")
     c.add_argument("request")
     c.add_argument("--options", type=int, choices=(1, 5), default=5)
-    c.add_argument("--style", choices=("classic", "hearth"), default="classic")
+    c.add_argument("--style", choices=STYLES, default=STYLES[0])
     sub.add_parser("look").add_argument("image")
-    sub.add_parser("sheet").add_argument("request")
+    c = sub.add_parser("sheet")
+    c.add_argument("request")
+    c.add_argument("--style", choices=STYLES + ("both",))
     c = sub.add_parser("pick")
     c.add_argument("request")
     c.add_argument("number", type=int)
     c.add_argument("--as", dest="name")
+    c.add_argument("--style", choices=STYLES)
     a = p.parse_args(argv)
     if a.command == "new":
         print(new(a.request, a.options, a.style))
     elif a.command == "look":
         look(a.image)
     elif a.command == "sheet":
-        out, titles = sheet(a.request)
-        print(out)
+        for style in STYLES if a.style == "both" else (a.style,):
+            out, titles = sheet(a.request, style)
+            print(out)
         for number, title in enumerate(titles, 1):
             print(f"  {number}. {title}")
     else:
-        print(pick(a.request, a.number, a.name))
+        print(pick(a.request, a.number, a.name, a.style))
 
 
 if __name__ == "__main__":

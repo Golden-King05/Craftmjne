@@ -13,6 +13,9 @@ In a Claude Code session on this branch, say what you want, and optionally send 
 - "a mossy cobblestone, give me five options"
 - "one texture: rusty iron block, in the Hearth style"
 
+Any request can be flipped between the two styles ("show me those in Hearth"): **classic** is
+the Minecraft-like one, **hearth** the owner's own.
+
 You get a numbered sheet (each option big, tiled and on a cube). Say which number, or what to
 change. The pick lands in `textures/`.
 
@@ -21,8 +24,8 @@ change. The pick lands in `textures/`.
 ```bash
 python3 studio/forge.py new <request> [--options 1|5] [--style classic|hearth]
 python3 studio/forge.py look <reference.png>
-python3 studio/forge.py sheet <request>
-python3 studio/forge.py pick <request> <number> [--as <name>]
+python3 studio/forge.py sheet <request> [--style classic|hearth|both]
+python3 studio/forge.py pick <request> <number> [--style classic|hearth] [--as <name>]
 python3 -m unittest discover -s tests
 ```
 
@@ -34,7 +37,7 @@ Needs Python 3 and nothing else.
 |---|---|
 | `studio/` | the painting toolkit, the two styles and `forge.py` |
 | `requests/<name>/` | what was asked, the painters for each option, the sheet |
-| `textures/` | the picked results |
+| `textures/<style>/` | the picked results |
 | `docs/STYLE_GUIDE.md` | how each style is built, and every piece of feedback |
 
 ## Limits

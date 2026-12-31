@@ -28,6 +28,7 @@ and add to it after every review.** It overrides the general rules below.
 | Hearth dirt still needs work | compare candidates side by side and tiled; few, quiet stones |
 | Mossy cobblestone options: "saturation looks fine on those" | the muted moss greens (`#34462a` to `#7c9a58`) are a good level to aim for |
 | Classic mossy cobblestone "not very minecrafty" | place Classic stone blocks by hand, pixel by pixel, not from noise; growth recolours the surface under it and keeps its shading, instead of sitting on top in clumps |
+| Hand-placed Classic cobblestone and mossy set: "way closer, we're almost there" | the right direction for Classic: keep placing stone-like blocks by hand |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

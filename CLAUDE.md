@@ -14,7 +14,8 @@ push texturing work only here.
 4. A reference: save it as `requests/<name>/reference.png` and run `forge.py look` on it. Take
    its palette family, grain size and structure. **Paint from scratch**: never load its pixels
    into a painter. Never commit it (`.gitignore` covers it); this repository is public.
-5. Write one painter per option in `options.py`. Five options differ in *idea* (shape,
+5. Write one painter per option in `options.py`. Don't import a style there: `style` is handed
+   in. Build on `style.T[...]` so `--style` can flip the request between the two. Five options differ in *idea* (shape,
    coverage, structure), not only in colour.
 6. `forge.py sheet`, then **look at the sheet yourself** and fix what reads wrong before
    sending it. Judge the tiled view as much as the single tile.
