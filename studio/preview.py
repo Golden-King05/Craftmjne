@@ -49,7 +49,7 @@ def tinted(tile, tint):
     return t
 
 
-def sheet(tiles, path, columns=4, label=None):
+def sheet(tiles, path, columns=4, label=None, tops=None):
     """tiles: list of (name, Tile, kind) with kind 'block' (tiled + cube) or 'flat'."""
     cw, ch = 8 * N + 6 + 3 * N * 3 + 6 + 64 + 18, 8 * N + 14
     rows = (len(tiles) + columns - 1) // columns
@@ -62,7 +62,7 @@ def sheet(tiles, path, columns=4, label=None):
             for j in range(3):
                 for i in range(3):
                     s.blit(tile, ox + i * N * 3, y + j * N * 3, 3, checker=False)
-            s.cube(tile, tile, ox + 3 * N * 3 + 6, y + 30)
+            s.cube((tops or {}).get(name, tile), tile, ox + 3 * N * 3 + 6, y + 30)
         else:
             # Flat art at game sizes, on two grounds.
             for i, sc in enumerate((2, 3, 4)):
