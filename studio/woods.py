@@ -1,211 +1,134 @@
-"""Classic woods beyond oak. Bark is placed by hand (one digit a pixel, 0 darkest) so each tree
-differs in shape and not only in colour; cut ends and planks share oak's approved painters."""
-from canvas import CLEAR, N, field, quantize, ramp, scatter
-from classic import T, pal, texture
+"""Classic woods, cut from one template each so they read as a family: bark, cut end, planks
+and leaves. A wood is mostly just colours.
+
+The rule from review: a texture flows one way (bark up and down, planks across) or every way
+(leaves), never diagonally, and the edge of a block mustn't show in a wall of it."""
+from canvas import CLEAR, N, field, quantize, scatter
+from classic import pal, texture, T
 from classic_more import placed
-from shared import boards, rings
 
-# Pale skin with short dark scars lying across it.
-BIRCH = [
-    "4455444554444554",
-    "4455421005444554",
-    "4445444444455444",
-    "4444444455444444",
-    "2445554444544100",
-    "4445544444544454",
-    "4445544444444454",
-    "4455444432123444",
-    "4455443100000134",
-    "4455443254445234",
-    "4454444455445544",
-    "4100245455445544",
-    "4532445444445544",
-    "4454445444444454",
-    "4454444421005454",
-    "4454444554444554",
+# Bark written column by column, so it can only run up and down. Each string is one column read
+# top to bottom: 0 the furrow, 4 the lit edge. A column wraps onto itself.
+BARK_COLUMNS = [
+    "3333334443333333", "1112222111111222", "4443333344444433", "3333322233333333",
+    "2222111122222211", "0001111000111100", "4444443344444444", "3332333333223333",
+    "3333333222333334", "1111100011111111", "4433344444433344", "3333333333322233",
+    "2221122222112222", "0111100000111000", "4444444433344444", "2233333333333222",
 ]
-# Narrow scaly plates, broken often.
-SPRUCE = [
-    "3420342103420342",
-    "4420443104420442",
-    "4320442104310432",
-    "1100442103420432",
-    "3420331004420321",
-    "4420000034420010",
-    "4320342044310342",
-    "4310442033100442",
-    "3310432000342432",
-    "0000432034442331",
-    "3420321044331000",
-    "4420010043320342",
-    "4320342033210442",
-    "3210442000000432",
-    "2100432034203321",
-    "3420321044203210",
-]
-# Two or three thick ridges with deep furrows between them.
-DARK_OAK = [
-    "0145554321013431",
-    "0145554321013431",
-    "0145554321013431",
-    "1000005432101343",
-    "1055555432101343",
-    "1014555432101343",
-    "1014555432101343",
-    "0145554321000001",
-    "0145554321055551",
-    "0145554321013431",
-    "1455543210134310",
-    "1455000210134310",
-    "1455555210134310",
-    "1455543210134310",
-    "0145554321010001",
-    "0145554321015551",
-]
-# Stacked segments, each with a ragged collar, and a little moss caught in them.
-JUNGLE = [
-    "1344342134434213",
-    "1344432134443213",
-    "2344432144443213",
-    "0123210012321001",
-    "5454100544541054",
-    "4344213434431443",
-    "4344213443431443",
-    "3443213443432443",
-    "3443213444332433",
-    "3443213443321332",
-    "1232100123210012",
-    "4105445410054454",
-    "4214344321343443",
-    "4214434321344343",
-    "3214434321344343",
-    "2213443213344342",
-]
-JUNGLE_MOSS = [(2, 4), (3, 4), (3, 5), (9, 11), (10, 11), (14, 3), (7, 0)]
-# Grey skin split by slanting cracks.
-ACACIA = [
-    "3315333344443333",
-    "3305433344443333",
-    "3330544333315333",
-    "4430544115054433",
-    "4433154443053443",
-    "3333334440533344",
-    "3344433340533315",
-    "5444433334153330",
-    "0533315334444333",
-    "1533440533444433",
-    "3333440533333443",
-    "4433305433331544",
-    "4443305444433053",
-    "3443153315443053",
-    "3154443305443315",
-    "3315443331543344",
-]
+# Short scars lying across pale skin: (x, y, length).
+BIRCH_SCARS = [(1, 1, 3), (10, 2, 4), (5, 4, 2), (13, 6, 4), (3, 7, 4), (9, 9, 3), (0, 11, 2),
+               (12, 12, 3), (6, 13, 4), (1, 15, 2)]
 
-# name: bark tones, plank/cut-end base colour, plank joints and knots
+# Planks: four boards, each three rows of grain over a seam. 0 the joint, 5 the lightest.
+BOARDS = [
+    "4444444555544444", "3333333333344433", "3333222233333333", "1111111111111111",
+    "5554444444444455", "3344443333333333", "3333333333222233", "1111111111111111",
+    "4444444444455554", "3333333444333333", "2223333333333322", "1111111111111111",
+    "4455555444444444", "3333333333333444", "3333332222333333", "1111111111111111",
+]
+JOINTS = (12, 4, 9, 1)  # the column each board ends at
+
+# name: bark tones, wood tones, leaf tones (all dark to light)
 WOODS = {
-    "birch": (("#3c3a35", "#6e6a60", "#a9a597", "#c6c2b4", "#d7d3c6", "#e6e3d8", "#efede4"),
-              "#bfab79", (5, 13, 2, 9), ((9, 5), (3, 13))),
-    "spruce": (("#21150b", "#2f1f10", "#3d2a16", "#4a341d", "#584025", "#674d2e", "#765a38"),
-               "#72522f", (6, 2, 12, 8), ((3, 5),)),
-    "dark_oak": (("#19100a", "#24180c", "#312111", "#3d2a16", "#4a341d", "#584025", "#68502f"),
-                 "#48301a", (8, 14, 4, 11), ((12, 9), (6, 1))),
-    "jungle": (("#2e230f", "#3f3015", "#514020", "#624f2a", "#736036", "#857244", "#968454"),
-               "#9c7050", (12, 5, 9, 3), ((4, 5), (13, 13))),
-    "acacia": (("#3b3732", "#4a4640", "#59544d", "#68635b", "#77726a", "#878279", "#999489"),
-               "#a75f36", (7, 13, 3, 10), ((2, 1), (10, 13))),
+    "oak": (("#3a2c17", "#4b3a1f", "#5b4827", "#6c5630", "#7d653a"),
+            ("#5c4827", "#73592f", "#9a7b43", "#ab8a4d", "#b99757", "#c4a461"),
+            ("#285019", "#356422", "#43782c", "#528c37", "#62a044")),
+    "birch": (("#3b3a34", "#6f6d64", "#c9c7bc", "#dbd9cf", "#e9e7de"),
+              ("#8a7a52", "#a3915f", "#c0ae7a", "#ccbb86", "#d6c692", "#dfd09e"),
+              ("#3f5a2a", "#507033", "#63863e", "#789b4a", "#8fb059")),
+    "spruce": (("#1f1409", "#2b1d0e", "#372614", "#43301a", "#503a20"),
+               ("#35250f", "#47321a", "#634826", "#70522d", "#7c5c34", "#88663c"),
+               ("#1c3522", "#25452c", "#2f5537", "#3a6643", "#477850")),
+    "dark_oak": (("#140d05", "#1f1509", "#2b1e0e", "#372713", "#443119"),
+                 ("#1f1408", "#2d1e0d", "#3f2b14", "#4a3319", "#553b1e", "#604424"),
+                 ("#1a3a10", "#234a16", "#2d5b1d", "#386c25", "#457e2f")),
+    "jungle": (("#342a10", "#453817", "#56471f", "#675628", "#796732"),
+               ("#6e4c35", "#85593f", "#a07154", "#ac7d5e", "#b78868", "#c19473"),
+               ("#235414", "#2f6a1a", "#3c8021", "#4b972a", "#5cae35")),
+    "acacia": (("#43403a", "#525049", "#615e57", "#706d65", "#807c73"),
+               ("#6e3a1d", "#8a4a24", "#a85d30", "#b56938", "#c17440", "#cc8049"),
+               ("#3d4c1a", "#4e6021", "#60742a", "#738834", "#889d40")),
 }
-MOSS = ("#3f5a20", "#56752a")
+ORDER = list(WOODS)
 
 
-def _bark(name, rows, moss=()):
-    @texture(name + "_log_side")
-    def paint(t):
-        placed(t, rows, *WOODS[name][0])
-        for i, (x, y) in enumerate(moss):
-            t.set(x, y, pal(MOSS[i % 2])[0])
-        return t
+def _bark_rows():
+    return ["".join(column[y] for column in BARK_COLUMNS) for y in range(N)]
 
 
-def _cut_and_boards(name):
-    skin, wood, joints, knots = WOODS[name]
-
-    @texture(name + "_log_top")
-    def top(t):
-        return rings(t, ramp(wood, 7, 0.32, hue=0.02), pal(*skin))
-
-    @texture(name + "_planks")
-    def planks(t):
-        return boards(t, ramp(wood, 7, 0.30, hue=0.02), joints=joints, knots=knots)
-
-
-for _name, _rows in (("birch", BIRCH), ("spruce", SPRUCE), ("dark_oak", DARK_OAK),
-                     ("jungle", JUNGLE), ("acacia", ACACIA)):
-    _bark(_name, _rows, JUNGLE_MOSS if _name == "jungle" else ())
-    _cut_and_boards(_name)
-
-
-def _foliage(t, greens, shares, layers, gaps):
-    """Broken dashes of several greens with real holes: `gaps` of the pixels are clear."""
-    v = field(t.rng, layers)
-    return quantize(t, v, [CLEAR, *greens[:4]], [gaps, *shares])
-
-
-def _motif(t, greens, shape, count, gap):
-    """Stamps one little leaf shape over and over. `shape` is (dx, dy, level) triples."""
-    for x, y in scatter(t.rng, count, gap=gap):
-        for dx, dy, level in shape:
-            if level < 0:
-                t.set(x + dx, y + dy, CLEAR)
-            else:
-                t.set(x + dx, y + dy, greens[level])
+def side(t, name):
+    bark = WOODS[name][0]
+    if name != "birch":
+        return placed(t, _bark_rows(), *bark)
+    # Birch lies the other way: pale, faintly banded across, with its scars.
+    rows = ["3333333333333333" if y % 4 == 1 else "3444444333344443" if y % 4 == 3 else "4444333344444444"
+            for y in range(N)]
+    placed(t, rows, *bark)
+    tones = pal(*bark)
+    for x, y, length in BIRCH_SCARS:
+        for k in range(length):
+            t.set(x + k, y, tones[0 if 0 < k < length - 1 else 1])
     return t
 
 
-@texture("birch_leaves")
-def birch_leaves(t):
-    # Small round leaves, airy.
-    greens = pal("#3d5725", "#4f6c2e", "#648438", "#7b9c46", "#93b357")
-    _foliage(t, greens, [18, 28, 28, 10], [(0.3, 4, 4), (0.8, 2, 2), (1.0, 1, 1)], 16)
-    return _motif(t, greens, [(0, 0, 4), (1, 0, 3), (0, 1, 3), (1, 1, 1)], 10, 3.0)
+def cut(t, name):
+    """A rim of bark, then square rings, broken up a little so they don't look ruled."""
+    bark, wood = pal(*WOODS[name][0]), pal(*WOODS[name][1])
+    rings = [1, 4, 2, 4, 4, 2, 4]  # wood tone by distance from the middle
+    t.rng.seed("craftmjne:classic:cut")
+    for y in range(N):
+        for x in range(N):
+            dx, dy = int(abs(x - 7.5)), int(abs(y - 7.5))
+            d = max(dx, dy)
+            if d == 7:
+                t.set(x, y, bark[t.rng.choice([1, 1, 2])])
+                continue
+            level = rings[d]
+            if dx == dy and d > 1:
+                level = rings[d - 1]  # knock the corners off each ring
+            t.set(x, y, wood[level])
+    for x, y in scatter(t.rng, 16, gap=2.5, margin=1):
+        if max(abs(x - 7.5), abs(y - 7.5)) < 6:
+            c = wood.index(t.get(x, y))
+            t.set(x, y, wood[min(5, c + 1) if t.rng.random() < 0.6 else max(1, c - 1)])
+    return t
 
 
-@texture("spruce_leaves")
-def spruce_leaves(t):
-    # Drooping needle sprays.
-    greens = pal("#142a1f", "#1d3a2b", "#284b37", "#355e45", "#457254")
-    _foliage(t, greens, [34, 32, 20, 4], [(0.6, 2, 2), (1.0, 1, 1)], 10)
-    return _motif(t, greens, [(0, 0, 4), (1, 1, 3), (2, 2, 2), (-1, 1, 3), (-2, 2, 2), (0, 1, 1), (0, 2, 0)], 8, 4.0)
+def planks(t, name):
+    rows = list(BOARDS)
+    for board, joint in enumerate(JOINTS):
+        for y in range(board * 4, board * 4 + 3):
+            rows[y] = rows[y][:joint] + "1" + rows[y][joint + 1:]
+    return placed(t, rows, *WOODS[name][1])
 
 
-@texture("dark_oak_leaves")
-def dark_oak_leaves(t):
-    # Heavy clumps, few holes.
-    greens = pal("#173312", "#20461a", "#2c5a21", "#39702a", "#498634")
-    _foliage(t, greens, [27, 31, 27, 8], [(0.8, 4, 4), (1.0, 2, 2), (0.5, 1, 1)], 7)
-    return _motif(t, greens, [(0, 0, 4), (1, 0, 4), (-1, 1, 3), (0, 1, 3), (1, 1, 2), (2, 1, 2), (0, 2, 1), (1, 2, 0), (2, 2, 0)], 5, 4.5)
+def leaves(t, name):
+    """Small clumps the same in every direction: nothing big enough to repeat visibly."""
+    greens = pal(*WOODS[name][2])
+    # One seed for every wood, so they share a shape as well as a method.
+    t.rng.seed("craftmjne:classic:leaves")
+    v = field(t.rng, [(0.8, 2, 2), (1.0, 1, 1)])
+    quantize(t, v, [CLEAR, *greens[:4]], [22, 22, 24, 20, 12])
+    for x, y in scatter(t.rng, 12, gap=3.0):
+        t.set(x, y, greens[4])
+    return t
 
 
-@texture("jungle_leaves")
-def jungle_leaves(t):
-    # Big pointed leaves with a dark gap under each.
-    greens = pal("#1b4410", "#256016", "#32791c", "#439326", "#5cae34")
-    _foliage(t, greens, [22, 34, 26, 6], [(0.6, 4, 4), (1.0, 2, 2), (0.6, 1, 1)], 12)
-    return _motif(t, greens, [(0, 0, 4), (1, 0, 4), (2, 1, 3), (0, 1, 3), (1, 1, 2), (3, 2, 2), (1, 2, -1), (2, 2, 0)], 6, 4.5)
+PARTS = (("log_side", side), ("log_top", cut), ("planks", planks), ("leaves", leaves))
 
 
-@texture("acacia_leaves")
-def acacia_leaves(t):
-    # Flat sprays of thin leaflets.
-    greens = pal("#3f4a1c", "#525f24", "#67752d", "#7d8b39", "#95a149")
-    _foliage(t, greens, [20, 30, 26, 8], [(0.4, 4, 2), (1.0, 4, 1), (0.5, 1, 1)], 16)
-    return _motif(t, greens, [(0, 0, 4), (1, 0, 4), (2, 0, 3), (1, 1, 1), (2, 1, 1), (3, 1, 0)], 8, 3.5)
+def _register(name, part, paint):
+    # Oak keeps the short names the rest of the studio uses.
+    key = part if name == "oak" else f"{name}_{part}"
+    texture(key)(lambda t: paint(t, name))
 
 
-ORDER = ["oak", "birch", "spruce", "dark_oak", "jungle", "acacia"]
+for _name in ORDER:
+    for _part, _paint in PARTS:
+        _register(_name, _part, _paint)
 
 
 def tiles(name):
-    """(log side, log top, planks, leaves) for a wood; oak keeps its short names."""
+    """(log side, log top, planks, leaves) for a wood."""
     p = "" if name == "oak" else name + "_"
-    return tuple(T[p + part]() for part in ("log_side", "log_top", "planks", "leaves"))
+    return tuple(T[p + part]() for part, _ in PARTS)

@@ -38,6 +38,8 @@ and add to it after every review.** It overrides the general rules below.
 | Soft iron: "right on the money now, that's amazing" | **approved.** Smooth Classic blocks: pale close tones, a gentle bevel, light easing from top left (`requests/iron_block`) |
 | Flat red rock close but "a bit too noisy" | no single-pixel grain on rough blocks; clumps of two pixels and up |
 | Clumped red rock 1 (quiet) and 2 (more contrast) | **both approved, for different reasons.** Rough Classic rock starts from `rough_rock` in `studio/recipes.py`: `CALM` or `BOLD` |
+| Minecraft's logs, planks and leaves are "cookie cutter" | one template each for bark, cut end, planks and leaves; a wood is mostly its colours (`studio/woods.py`) |
+| Bark 2 (slanting) disqualified: block borders too easy to see | **a Classic texture flows one way (straight up or straight across) or every way, never diagonally**, and a wall of it must not show where blocks meet |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
