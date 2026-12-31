@@ -76,6 +76,7 @@ def load(request, style=None, root=None):
         raise SystemExit(f"no style {style!r}: use one of {', '.join(STYLES)}")
     # Items and plants register into their style's T when imported.
     import classic_items  # noqa: F401
+    import classic_more  # noqa: F401
     import hearth_items  # noqa: F401
     path = os.path.join(folder(request, root), "options.py")
     spec = importlib.util.spec_from_file_location("request_options", path)
