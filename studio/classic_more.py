@@ -1,7 +1,46 @@
 """More Classic blocks. Structured ones are placed by hand, one digit a pixel (0 darkest);
 grainy ones come from noise. All layouts are our own."""
-from canvas import N, field, quantize, ramp, rgb
+from canvas import N, field, quantize, ramp, rgb, scatter
 from classic import T, pal, texture
+
+
+def sculpt(t, shape, tones, gap=0, depth=3.2, grain=0.16):
+    """The method that works for the cobblestone, for any hand-drawn layout. `shape` is 16 rows
+    of letters, one letter a piece, '.' the gap. Every piece is shaded as one solid thing: lit
+    at its top left, falling away to its bottom right, with a bright upper lip, a dark foot and
+    a few short chips. `tones` run darkest to lightest (six of them)."""
+    assert len(shape) == N and all(len(r) == N for r in shape), [len(r) for r in shape]
+    tones = pal(*tones)
+    pieces = {}
+    for y, row in enumerate(shape):
+        for x, ch in enumerate(row):
+            if ch == ".":
+                t.set(x, y, tones[gap])
+            else:
+                pieces.setdefault(ch, []).append((x, y))
+    for own in pieces.values():
+        # Measured from one of its pixels, the short way round, so a piece may wrap.
+        ox, oy = own[0]
+        near = {(x, y): ((x - ox + 8) % N - 8, (y - oy + 8) % N - 8) for x, y in own}
+        x0, x1 = min(p[0] for p in near.values()), max(p[0] for p in near.values())
+        y0, y1 = min(p[1] for p in near.values()), max(p[1] for p in near.values())
+        for (x, y), (px, py) in near.items():
+            across = (px - x0) / max(1, x1 - x0)
+            down = (py - y0) / max(1, y1 - y0)
+            level = 4.6 - depth * (across * 0.45 + down * 0.55)
+            if (x, (y - 1) % N) not in near:
+                level += 0.9
+            if (x, (y + 1) % N) not in near:
+                level -= 0.9
+            t.set(x, y, tones[max(1, min(5, int(round(level))))])
+        for x, y in own:
+            if t.rng.random() < grain:
+                step = t.rng.choice([-1, 1])
+                for q in ((x, y), ((x + 1) % N, y)):
+                    if q in near:
+                        level = tones.index(t.get(*q))
+                        t.set(*q, tones[max(1, min(5, level + step))])
+    return t
 
 
 def placed(t, rows, *hexes):
@@ -14,68 +53,87 @@ def placed(t, rows, *hexes):
 
 
 STONE_TONES = ("#4f4f4f", "#636363", "#767676", "#878787", "#989898", "#ababab")
+# Four bricks with chipped corners and uneven joints: nothing in it is a ruled line.
 STONE_BRICKS = [
-    "5555554055555540",
-    "5433343054433430",
-    "4332332053323320",
-    "4333323043332320",
-    "4323333042333330",
-    "4332232143323220",
-    "3221221132212210",
-    "0000000000000000",
-    "5540555555405555",
-    "4330544333305443",
-    "3320532332205333",
-    "3320433323204332",
-    "3330423333304233",
-    "3220433223214332",
-    "2210322122113221",
-    "0000000000000000",
+    "aaaaaaa.bbbbbbb.",
+    "aaaaaaa.bbbbbbbb",
+    "aaaaaaa..bbbbbb.",
+    "aaaaaa..bbbbbbb.",
+    "aaaaaaa.bbbbbbb.",
+    "aaaaaaa.bbbbbbb.",
+    ".aaaaa...bbbbb..",
+    "................",
+    "ccc.ddddddd.cccc",
+    "ccc.ddddddd.cccc",
+    "cc..dddddddd.ccc",
+    "ccc.ddddddd.cccc",
+    "cccc.dddddd.cccc",
+    "ccc.ddddddd.cccc",
+    "cc...ddddd...ccc",
+    "................",
 ]
-
-
 @texture("stone_bricks")
 def stone_bricks(t):
-    return placed(t, STONE_BRICKS, *STONE_TONES)
-
+    return sculpt(t, STONE_BRICKS, STONE_TONES, depth=2.4, grain=0.2)
 
 @texture("mossy_stone_bricks")
 def mossy_stone_bricks(t):
     stone_bricks(t)
     green = pal("#2f3d27", "#3b4d2e", "#4b6338", "#5c7a43", "#6f9150", "#86a862")
     # Moss spreading out of the joints, keeping the depth of the brick under it.
+    grey = pal(*STONE_TONES)
+    under = [grey.index(c) for c in t.p]
     for x, y, r in [(1, 8, 3.6), (7, 7, 2.6), (13, 14, 3.4), (9, 0, 2.2), (15, 3, 2.0)]:
         for py in range(N):
             for px in range(N):
                 d = ((((px - x + 8) % N) - 8) ** 2 + (((py - y + 8) % N) - 8) ** 2) ** 0.5
                 if d < r - 1 or (d < r and t.rng.random() < 0.55):
-                    t.set(px, py, green[int(STONE_BRICKS[py][px])])
+                    t.set(px, py, green[under[py * N + px]])
     return t
 
 
 @texture("sandstone")
 def sandstone(t):
-    return placed(t, [
-        "6666666666666666", "5555455554555545", "4445444454444454", "2222222222222222",
-        "4434443444434443", "4444434444344444", "3443444443444344", "4444344444443444",
-        "2232223222322232", "4444443444444434", "3444444443444444", "4434444444443444",
-        "4444443444344444", "3344333443344333", "1111111111111111", "2222122221222212",
-    ], "#8f7b4c", "#a8925c", "#bda86e", "#cfbd82", "#dacb93", "#e4d7a3", "#efe5b8")
-
+    return sculpt(t, [
+        "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "...aa......a....",
+        "bbbbbbb.ccccccc.", "bbbbbbbbcccccccc", "bbbbbbb.ccccccc.", "bbbbbbb..ccccccc",
+        ".bbbbb...cccccc.", "....b..........c", "dddd.eeeeeee.ddd", "ddddeeeeeeeeeddd",
+        "dddd.eeeeeee.ddd", "ddd..eeeeeeee.dd", "dddd.eeeeee..ddd", "................",
+    ], ("#a8925c", "#b9a46b", "#c9b67c", "#d6c58c", "#e2d39d", "#eee2b2"), depth=2.2, grain=0.14)
 
 @texture("iron_block")
 def iron_block(t):
-    return placed(t, [
-        "6666666666666665", "6444444444444442", "6433333333333432", "6445555555555442",
-        "6423333333333232", "6434444444444432", "6445555555555442", "6423333333333232",
-        "6434444444444432", "6445555555555442", "6423333333333232", "6434444444444432",
-        "6445555555555442", "6423333333333232", "6444444444444442", "5222222222222221",
-    ], "#6f6f6f", "#8f8f8f", "#a8a8a8", "#bdbdbd", "#d0d0d0", "#e2e2e2", "#f4f4f4")
+    # One solid slab of metal: a bevelled rim, and a soft sheen running corner to corner.
+    c = pal("#8b8b8b", "#a9a9a9", "#c2c2c2", "#d3d3d3", "#e2e2e2", "#f3f3f3")
+    grain = field(t.rng, [(1.0, 4, 1), (0.6, 2, 1), (0.25, 1, 1)])
+    for y in range(N):
+        for x in range(N):
+            d = x + y
+            level = 4 if 6 <= d <= 11 or 22 <= d <= 24 else (3 if d < 20 else 2)
+            g = grain[y * N + x]
+            level += 1 if g > 1.3 else (-1 if g < 0.55 else 0)
+            if x == 0 or y == 0:
+                level = 5
+            elif x == 15 or y == 15:
+                level = 0
+            elif x == 1 or y == 1:
+                level = 4
+            elif x == 14 or y == 14:
+                level = 1
+            t.set(x, y, c[max(0, min(5, level))])
+    return t
+
+ROCK = [
+    "aaaaaa.bbbbbbbbb", "aaaaaaabbbbbbbbb", "aaaaaaaabbbbbbba", ".aaaaaa..bbbbb..",
+    "cccc.ddddddd.ccc", "cccccddddddddccc", "ccccddddddddcccc", "ccc.ddddddd..ccc",
+    "c....ddddd.eeee.", "ffffff....eeeeee", "fffffffgg.eeeeee", "ffffffggggeeeeee",
+    "fffff.ggggg.eee.", ".fff..gggggg....", "hhhh.hhgggg.hhhh", "hhhhhhh...hhhhhh",
+]
 
 
 def gems(t, spots, dark, mid, light, glint):
-    """Gem chips set into Classic stone, each with a shadow under and to the right."""
-    t.p = T["stone"]().p
+    """Gem chips set into rock, each with a shadow under and to the right."""
+    sculpt(t, ROCK, ("#6c6c6c", "#747474", "#7e7e7e", "#888888", "#929292", "#9d9d9d"), gap=1, depth=2.0, grain=0.14)
     shapes = [[(0, 0, 3), (1, 0, 2), (0, 1, 2), (1, 1, 1), (2, 1, 1)],
               [(1, 0, 3), (0, 1, 2), (1, 1, 2), (2, 1, 1), (1, 2, 1)],
               [(0, 0, 2), (1, 0, 3), (2, 0, 1), (1, 1, 1)]]
@@ -106,19 +164,21 @@ def aqua_ore(t):
 
 @texture("red_rock")
 def red_rock(t):
-    v = field(t.rng, [(0.6, 4, 4), (1.0, 2, 2), (0.9, 2, 1), (0.6, 1, 1)])
-    return quantize(t, v, pal("#3d1717", "#521f1f", "#682827", "#7a3231", "#8e4341", "#a45a55"), [10, 18, 28, 24, 13, 7])
-
+    return sculpt(t, [
+        "aaa.bbbb.cccc.aa", "aaaabbbbbccccaaa", "aaa.bbbb..cc.aaa", ".d...bb.eee...a.",
+        "ddddd..eeeee.fff", "ddddd.eeeeeefff.", ".ddd..eeee..ffff", "gg.d.hhh.iii.ff.",
+        "gggghhhhhiiiiggg", "ggg.hhhh.iiiiggg", ".g...hh...iii.g.", "jjj.k..lll....jj",
+        "jjjkkkkllllmmmjj", "jj.kkkk.lllmmmm.", "a...kk..cc.mm..a", "aa.bbb.cccc...aa",
+    ], ("#2f1212", "#4a1c1c", "#632626", "#7a3131", "#914141", "#a95a54"), gap=1, depth=3.4, grain=0.18)
 
 @texture("glass_rock")
 def glass_rock(t):
-    return placed(t, [
-        "1111012111110111", "1223101111012101", "1232110110122100", "0121111001121011",
-        "1011112211011112", "1101123321101121", "1111012211110110", "2110001111101101",
-        "3211101100112211", "1211111011123321", "0110112101112210", "1001123210011101",
-        "1111012321101101", "1221101210111112", "1232100101122011", "0121011111012101",
-    ], "#0e0b16", "#181322", "#2a2140", "#4a3a6e")
-
+    return sculpt(t, [
+        "aaaaa.bbbbbbb.aa", "aaaaaabbbbbbbaaa", "aaaa.ccbbbbb.aaa", "aaa.cccc.bb..daa",
+        "a..ccccccc..ddd.", "eeeccccccc.ddddd", "eeee.cccc.fddddd", "eeeee.c..fff.ddd",
+        "eeee..ggffffff.e", ".ee.ggggfffff...", "h..gggggg.fff.hh", "hhhgggggg..f.hhh",
+        "hhhhgggg.iiihhhh", "hhh..gg.iiiii.hh", "jj.bbb..iiii..jj", "aaaaa.bbbbb.jjja",
+    ], ("#0b0912", "#140f20", "#1d1630", "#2a1f45", "#3c2c61", "#5a4589"), depth=3.8, grain=0.12)
 
 @texture("bookshelf")
 def bookshelf(t):
@@ -144,14 +204,15 @@ def bookshelf(t):
 
 @texture("wool")
 def wool(t):
-    v = field(t.rng, [(0.5, 4, 4), (1.0, 2, 2), (0.5, 1, 1)])
-    quantize(t, v, pal("#cfcfcf", "#dcdcdc", "#e8e8e8", "#f2f2f2"), [14, 34, 36, 16])
-    for y in range(1, N, 4):
-        for x in range((y // 4) % 2 * 2, N, 4):
-            t.set(x, y, rgb("#bfbfbf"))
-            t.set(x + 1, y + 1, rgb("#c8c8c8"))
+    # Soft curls in no particular rows: little crescents of light over shade.
+    v = field(t.rng, [(0.6, 4, 4), (1.0, 2, 2), (0.3, 1, 1)])
+    c = pal("#c6c6c6", "#d3d3d3", "#dedede", "#e8e8e8", "#f2f2f2", "#fcfcfc")
+    quantize(t, v, c[1:5], [16, 34, 34, 16])
+    for x, y in scatter(t.rng, 16, gap=3.2):
+        side = t.rng.choice([1, -1])
+        for dx, dy, level in [(0, 0, 5), (side, 0, 4), (-side, 1, 4), (0, 1, 1), (side, 1, 1), (side, 2, 0)]:
+            t.set(x + dx, y + dy, c[level])
     return t
-
 
 @texture("hay")
 def hay(t):
