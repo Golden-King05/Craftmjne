@@ -1,0 +1,5 @@
+__pycache__/
+# Reference images are for looking at only. They may be someone else's art, so they are
+# never committed.
+requests/*/reference*
+requests/*/*.view.png
