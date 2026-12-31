@@ -9,6 +9,7 @@ import math
 
 from canvas import (CLEAR, N, Tile, blob, cells, field, from_art, lum, mix, noise, outline,
                     quantize, ramp, rgb, scatter)
+from shared import bark, boards, mottle, rings
 
 T = {}
 
@@ -39,8 +40,9 @@ SAND = pal("#bfae7e", "#cfc08f", "#dbd3a0", "#e3dbac", "#ece7c2")
 def stone(t):
     # Stone reads through long flat dashes: wide grain, narrow range.
     v = field(t.rng, [(0.25, 8, 8), (0.8, 4, 1), (0.7, 2, 2), (0.6, 1, 1)])
-    return quantize(t, v, STONE, [5, 16, 48, 23, 8])
-
+    quantize(t, v, STONE, [5, 16, 48, 23, 8])
+    mottle(t, 0.035, 0.30)
+    return t
 
 @texture("dirt")
 def dirt(t):
@@ -48,8 +50,8 @@ def dirt(t):
     for x, y in scatter(t.rng, 3, gap=5):
         t.set(x, y, rgb("#85786b"))
         t.set(x + 1, y, rgb("#6c5f53"))
+    mottle(t, 0.06, 0.28, run=1)
     return t
-
 
 @texture("cobblestone")
 def cobblestone(t):
@@ -66,26 +68,12 @@ def cobblestone(t):
         # Each stone is domed: lit towards the top left.
         light = (-dx - dy) * 0.32 + (grain[i] - 0.75) * 1.3 + tone[k]
         t.set(x, y, ladder[max(0, min(5, int(round(light + 2.4))))])
+    mottle(t, 0.05, 0.30, run=1)
     return t
-
 
 @texture("planks")
 def planks(t):
-    wood = pal("#74592f", "#8a6c3a", "#a58449", "#b8945a", "#c29d62")
-    grain = field(t.rng, [(1.0, 8, 1), (0.5, 4, 1), (0.2, 1, 1)])
-    quantize(t, grain, wood[1:], [16, 34, 34, 16])
-    joints = [3, 11, 7, 14]
-    for board in range(4):
-        top = board * 4
-        for x in range(N):
-            t.set(x, top + 3, wood[0])
-            # The board's upper edge catches the light.
-            if t.get(x, top) != wood[4] and x % 5 != 2:
-                t.set(x, top, wood[3])
-        for y in range(3):
-            t.set(joints[board], top + y, wood[0])
-    return t
-
+    return boards(t, ramp("#a3824a", 7, 0.36, hue=0.02), joints=(3, 11, 7, 14))
 
 @texture("plank")
 def plank_item(t):
@@ -101,35 +89,11 @@ def plank_item(t):
 
 @texture("log_side")
 def log_side(t):
-    bark = pal("#3b2d17", "#513f21", "#65502b", "#776038", "#8a7246")
-    v = field(t.rng, [(1.0, 2, 8), (0.45, 1, 4), (0.2, 1, 1)])
-    quantize(t, v, bark, [14, 24, 30, 22, 10])
-    # Deep furrows: a few broken vertical cracks.
-    for x in [1, 6, 10, 13]:
-        y = t.rng.randrange(N)
-        for k in range(t.rng.randrange(7, 12)):
-            t.set(x + (1 if k > 5 and x % 2 else 0), y + k, bark[0])
-            t.set(x + 1 + (1 if k > 5 and x % 2 else 0), y + k, bark[4] if k % 3 else bark[3])
-    return t
-
+    return bark(t, ramp("#6b532f", 7, 0.32, hue=0.02))
 
 @texture("log_top")
 def log_top(t):
-    wood = pal("#7f6438", "#9a7b47", "#b08f55", "#bd9b60", "#c9a86e")
-    bark = pal("#3b2d17", "#513f21", "#65502b")
-    for y in range(N):
-        for x in range(N):
-            dx, dy = x - 7.5, y - 7.5
-            d = max(abs(dx), abs(dy)) * 0.7 + math.hypot(dx, dy) * 0.3
-            if d > 6.3:
-                t.set(x, y, bark[t.rng.choice([0, 1, 1, 2])])
-                continue
-            ring = int(d * 1.15 + t.rng.random() * 0.25) % 2
-            t.set(x, y, wood[1] if ring else wood[3 if t.rng.random() < 0.7 else 2])
-    for x, y in [(7, 7), (8, 7), (8, 8)]:
-        t.set(x, y, wood[0])
-    return t
-
+    return rings(t, ramp("#ac8a53", 7, 0.34, hue=0.02), ramp("#6b532f", 7, 0.32, hue=0.02))
 
 @texture("leaves")
 def leaves(t):
@@ -170,8 +134,9 @@ def grass_side(t):
 @texture("sand")
 def sand(t):
     v = field(t.rng, [(0.4, 4, 2), (1.0, 2, 1), (0.8, 1, 1)])
-    return quantize(t, v, SAND, [7, 20, 44, 21, 8])
-
+    quantize(t, v, SAND, [7, 20, 44, 21, 8])
+    mottle(t, 0.025, 0.35, run=1)
+    return t
 
 @texture("gravel")
 def gravel(t):
@@ -188,14 +153,15 @@ def gravel(t):
             lift = 1 if -dx - dy > 1.0 else (-1 if -dx - dy < -1.2 else 0)
             c = ladder[max(0, min(4, base[k] + lift + (1 if t.rng.random() < 0.08 else 0)))]
         t.p[i] = c
+    mottle(t, 0.06, 0.25, run=1)
     return t
-
 
 @texture("bedrock")
 def bedrock(t):
     v = field(t.rng, [(0.8, 4, 4), (1.0, 2, 2), (0.6, 1, 1)])
-    return quantize(t, v, pal("#2b2b2b", "#454545", "#5c5c5c", "#767676", "#9a9a9a"), [26, 24, 24, 17, 9])
-
+    quantize(t, v, pal("#2b2b2b", "#454545", "#5c5c5c", "#767676", "#9a9a9a"), [26, 24, 24, 17, 9])
+    mottle(t, 0.09, 0.25, run=1)
+    return t
 
 def ore(t, gem):
     stone(t)
@@ -271,8 +237,9 @@ def snow(t):
 @texture("clay")
 def clay(t):
     v = field(t.rng, [(0.8, 8, 2), (1.0, 4, 2), (0.3, 1, 1)])
-    return quantize(t, v, pal("#8c92a1", "#999fae", "#a2a8b6", "#aeb3bf"), [12, 30, 42, 16])
-
+    quantize(t, v, pal("#8c92a1", "#999fae", "#a2a8b6", "#aeb3bf"), [12, 30, 42, 16])
+    mottle(t, 0.025, 0.30)
+    return t
 
 @texture("mud")
 def mud(t):
@@ -280,8 +247,8 @@ def mud(t):
     for x, y in scatter(t.rng, 4, gap=5):
         t.set(x, y, rgb("#75655a"))
         t.set(x + 1, y, rgb("#584a3e"))
+    mottle(t, 0.07, 0.25, run=1)
     return t
-
 
 @texture("salt")
 def salt(t):
@@ -296,15 +263,15 @@ def salt(t):
 @texture("peat_moss")
 def peat_moss(t):
     speckle(t, pal("#2f2414", "#43361c", "#584a24", "#6d6130", "#857a3e"), [14, 24, 32, 20, 10], grain=(1, 2))
+    mottle(t, 0.07, 0.28, run=1)
     return t
-
 
 @texture("cave_moss")
 def cave_moss(t):
     v = field(t.rng, [(0.6, 4, 4), (1.0, 2, 2), (0.7, 1, 1)])
     quantize(t, v, pal("#31521f", "#3f6827", "#4f7d2f", "#62933a", "#7bab47"), [12, 24, 34, 20, 10])
+    mottle(t, 0.07, 0.25, run=1)
     return t
-
 
 @texture("slate")
 def slate(t):
@@ -313,14 +280,15 @@ def slate(t):
     for x0, y, n in [(1, 3, 6), (9, 8, 5), (3, 13, 7)]:
         for k in range(n):
             t.set(x0 + k, y + (1 if k > n // 2 else 0), rgb("#2a2b30"))
+    mottle(t, 0.06, 0.30)
     return t
-
 
 @texture("dripstone")
 def dripstone(t):
     v = field(t.rng, [(1.0, 2, 8), (0.6, 4, 4), (0.35, 1, 1)])
-    return quantize(t, v, pal("#6e5546", "#836757", "#957866", "#a78b76", "#bba08a"), [10, 24, 36, 20, 10])
-
+    quantize(t, v, pal("#6e5546", "#836757", "#957866", "#a78b76", "#bba08a"), [10, 24, 36, 20, 10])
+    mottle(t, 0.05, 0.28, run=1)
+    return t
 
 @texture("sandstone_unused")
 def unused(t):
@@ -356,13 +324,15 @@ def brickwork(t, colours, mortar, w=8, h=4):
 
 @texture("bricks")
 def bricks(t):
-    return brickwork(t, pal("#743525", "#8a3f2c", "#9a4d38", "#ac5c45", "#c07257"), pal("#b5aaa0", "#c8beb4"))
-
+    brickwork(t, pal("#743525", "#8a3f2c", "#9a4d38", "#ac5c45", "#c07257"), pal("#b5aaa0", "#c8beb4"))
+    mottle(t, 0.05, 0.28, run=1)
+    return t
 
 @texture("mudbricks")
 def mudbricks(t):
-    return brickwork(t, pal("#5c4129", "#6e4e31", "#825e3c", "#956f49", "#a98259"), pal("#4a3521", "#5c4129"))
-
+    brickwork(t, pal("#5c4129", "#6e4e31", "#825e3c", "#956f49", "#a98259"), pal("#4a3521", "#5c4129"))
+    mottle(t, 0.06, 0.28, run=1)
+    return t
 
 @texture("kiln_front")
 def kiln_front(t):

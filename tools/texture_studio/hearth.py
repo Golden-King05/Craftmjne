@@ -8,7 +8,9 @@ violet shadows and warm highlights. Its rules (docs/TEXTURE_GUIDE.md):
 """
 import math
 
-from canvas import CLEAR, N, Tile, cells, field, from_art, noise, ramp, rgb
+from canvas import CLEAR, N, Tile, cells, field, from_art, noise, quantize, ramp, rgb, scatter
+from shared import bark, mottle, rings
+from shared import boards as long_boards
 
 T = {}
 
@@ -79,19 +81,6 @@ def flags(t, base, cols, rows, gap=0.45, spread=0.14, stretch=1.3, jitter=1.0, h
     return t
 
 
-def mottle(t, strength=0.07, share=0.30, run=2):
-    """Short dashes a step lighter or darker inside whatever is already painted, so a piece
-    has a surface and not just an outline. It roughly triples the colours in a tile."""
-    for _ in range(int(N * N * share / run)):
-        x, y = t.rng.randrange(N), t.rng.randrange(N)
-        f = 1 + strength * t.rng.choice([-1.5, -1, 1, 1.5])
-        for k in range(run):
-            c = t.get(x + k, y)
-            if c[3]:
-                t.set(x + k, y, (*[min(255, round(v * f)) for v in c[:3]], c[3]))
-    return t
-
-
 def fill(t, colour):
     t.p = [colour] * (N * N)
     return t
@@ -144,12 +133,12 @@ def dirt(t):
 
 @texture("cobblestone")
 def cobblestone(t):
-    ladders = [tones(b, 0.30) for b in ("#8a858f", "#7b7783", "#98908f")]
-    cobbles(t, ladders, 3, 3, 0.9, rgb("#3f3849"))
+    ladders = [tones(b, 0.30) for b in ("#908b95", "#827e8a", "#9e9695")]
+    cobbles(t, ladders, 3, 3, 0.55, rgb("#534d5a"), jitter=0.75)
     mottle(t, 0.06, 0.30, run=1)
     return t
 
-def boards(t, base):
+def pegged(t, base):
     c = tones(base, 0.28, 0.12)
     for row, joint in enumerate([4, 11, 6, 13]):
         top = row * 4
@@ -173,98 +162,28 @@ def boards(t, base):
 
 @texture("planks")
 def planks(t):
-    boards(t, WOOD)
-    mottle(t, 0.05, 0.30, run=3)
-    return t
+    return long_boards(t, ramp(WOOD, 7, 0.38, hue=0.05))
 
 @texture("log_side")
 def log_side(t):
-    # Seven shades: furrow, deep, shade, two body tones, lit, glint.
-    c = ramp(BARK, 7, 0.34, hue=0.05)
-    edges = [0, 5, 11]
-    # Each furrow wanders a pixel as it climbs, and comes back round to meet itself.
-    wander = [[0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, -1, -1, -1, 0, 0],
-              [0, 0, 1, 1, 1, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0],
-              [0, -1, -1, -1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0]]
-    # Long grain: tones hold for several pixels up the trunk.
-    grain = field(t.rng, [(1.0, 1, 8), (0.5, 1, 4)])
-    for y in range(N):
-        cuts = [edges[i] + wander[i][y] for i in range(3)]
-        for i, a in enumerate(cuts):
-            b = cuts[(i + 1) % 3] + (N if i == 2 else 0)
-            for x in range(a, b):
-                k, width = x - a, b - a
-                g = grain[y * N + x % N]
-                if k == 0:
-                    level = 0 if g < 1.05 else 1
-                elif k == 1:
-                    level = 5 if g > 0.75 else 4
-                elif k == width - 1:
-                    level = 2 if g > 0.75 else 1
-                else:
-                    level = 4 if g > 0.95 else (2 if g < 0.45 else 3)
-                t.set(x, y, c[level])
-    # A few cracks across the ridges, each with a lit lower lip.
-    for x, y, n in [(2, 12, 2), (12, 3, 3), (7, 14, 2)]:
-        for k in range(n):
-            t.set(x + k, y, c[0] if k else c[1])
-            t.set(x + k, y + 1, c[5])
-    for x, y in [(1, 6), (13, 10)]:
-        t.set(x, y, c[6])
-    # One knot.
-    for dx, dy, level in [(0, -1, 1), (1, -1, 1), (-1, 0, 1), (0, 0, 5), (1, 0, 4), (2, 0, 0),
-                          (-1, 1, 1), (0, 1, 3), (1, 1, 2), (2, 1, 0), (0, 2, 0), (1, 2, 0)]:
-        t.set(7 + dx, 6 + dy, c[level])
-    return t
+    return bark(t, ramp(BARK, 7, 0.34, hue=0.05))
 
 @texture("log_top")
 def log_top(t):
-    wood, bark = ramp("#b88a4e", 7, 0.36, hue=0.04), ramp(BARK, 7, 0.34, hue=0.05)
-    wobble = noise(t.rng, 4, 4)
-    speck = field(t.rng, [(1.0, 2, 1), (0.6, 1, 1)])
-    for y in range(N):
-        for x in range(N):
-            dx, dy = x - 7.5, y - 7.5
-            d = (abs(dx) ** 3 + abs(dy) ** 3) ** (1 / 3)
-            s = speck[y * N + x]
-            lit = dx + dy < 0
-            if d > 6.5:
-                if x in (0, 15) or y in (0, 15):
-                    c = bark[1 if s < 0.8 else (3 if lit else 2)]
-                else:
-                    c = bark[(4 if s > 0.7 else 3) if lit else (1 if s < 0.8 else 2)]
-            elif d > 5.6:
-                c = wood[1 if not lit else 2]
-            else:
-                # Uneven rings: a dark line, then wood that pales outwards.
-                r = (d + (wobble(x, y) - 0.5) * 0.9) % 2.2
-                level = 2 if r < 0.6 else (3 if r < 1.2 else 4)
-                if lit and level > 2:
-                    level += 1
-                if s > 1.25:
-                    level += 1
-                elif s < 0.3:
-                    level -= 1
-                c = wood[max(1, min(6, level))]
-            t.set(x, y, c)
-    # The heart, and two checks splitting out from it.
-    for x, y, level in [(7, 7, 6), (8, 7, 2), (7, 8, 1), (8, 8, 0), (9, 6, 1), (10, 5, 2), (10, 4, 1), (6, 9, 1), (5, 10, 2)]:
-        t.set(x, y, wood[level])
-    return t
+    return rings(t, ramp("#b88a4e", 7, 0.36, hue=0.04), ramp(BARK, 7, 0.34, hue=0.05))
 
 @texture("leaves")
 def leaves(t):
-    c = tones("#4f8a34", 0.34, 0.20)
-    deep = tones("#2f5e30", 0.20)
-    fill(t, deep[0])
-    for x, y in [(2, 3), (9, 2), (14, 6), (6, 8), (11, 11), (1, 12)]:
-        piece(t, rounded(x - 1, y - 1, 5, 4), [deep[0], deep[1], deep[2], deep[2]])
-    for x, y in [(0, 0), (6, 1), (12, 1), (3, 5), (10, 6), (15, 11), (7, 12), (2, 9), (12, 14)]:
-        piece(t, [(x + 1, y), (x, y + 1), (x + 1, y + 1), (x + 2, y + 1), (x + 1, y + 2), (x + 2, y + 2)], c)
-    for x, y in [(5, 4), (9, 10), (14, 9), (1, 7), (13, 4), (5, 15)]:
-        t.set(x, y, CLEAR)
-    mottle(t, 0.09, 0.22, run=1)
-    return t
+    # Short broken dashes of many close greens with real gaps, then little lit leaf shapes.
+    c = ramp("#3f7232", 7, 0.36, hue=0.10, warm=0.16, cool=0.45)
+    v = field(t.rng, [(0.5, 4, 4), (1.0, 2, 2), (0.7, 1, 1)])
+    quantize(t, v, [CLEAR, c[0], c[1], c[2], c[3], c[4]], [10, 16, 22, 24, 18, 10])
+    for x, y in scatter(t.rng, 9, gap=3.0):
+        t.set(x, y, c[6])
+        t.set(x + 1, y, c[5])
+        t.set(x, y + 1, c[4])
+        t.set(x + 1, y + 1, c[1])
+    return mottle(t, 0.05, 0.20, run=1)
 
 GREY = [rgb(h) for h in ("#868686", "#aaaaaa", "#c6c6c6", "#e2e2e2")]
 
@@ -491,7 +410,7 @@ def soot(t):
 
 @texture("crafting_bench_top")
 def bench_top(t):
-    boards(t, "#b98a4e")
+    pegged(t, "#b98a4e")
     c = tones("#6e4a2c", 0.30)
     for x, y, w, h in [(0, 0, 16, 2), (0, 14, 16, 2)]:
         piece(t, rounded(x, y, w, h, cut=0), c)
@@ -508,7 +427,7 @@ def bench_top(t):
 
 @texture("crafting_bench_side")
 def bench_side(t):
-    boards(t, WOOD)
+    pegged(t, WOOD)
     c = tones("#6e4a2c", 0.30)
     piece(t, rounded(0, 0, 16, 4, cut=0), c)
     for x in (0, 13):

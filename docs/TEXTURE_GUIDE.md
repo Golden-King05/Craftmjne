@@ -27,6 +27,10 @@ Never edit the PNGs by hand: the next build overwrites them.
 ## Rules for both styles
 
 - **One ramp per material**, 4 to 6 shades from `canvas.ramp`. Don't pick shades by eye.
+- **Detail is many close shades in short broken runs**, not more contrast. The user picked
+  the Classic leaves as the model, and called a four-colour log too plain. Logs and planks
+  use a seven-shade ramp (`shared.py`), and other surfaces get `mottle`.
+- **Watch saturation.** The user has flagged it twice; compare against stone and dirt.
 - **Shares matter more than noise.** `canvas.quantize` fixes how much of each shade there is.
 - **Light comes from the top left**, on every shape and every tile.
 - **Everything wraps.** `Tile.set` wraps; use `Tile.put` for things that mustn't.
@@ -60,6 +64,7 @@ Never edit the PNGs by hand: the next build overwrites them.
 | red seams in dirt | too much hue shift on a brown | `hue=0.03` |
 | rubies instead of iron | pink, saturated ore | tan and rust |
 | a picket fence | grass blades all straight and full height | vary height and lean |
+| a flat, plain log | four colours in plain pieces | ridges, grain, cracks, a knot, rings (`shared.py`) |
 | a solid green block | blades two pixels wide all the way up | widen only the foot |
 | grid of windows | ore spots evenly spaced | scatter them |
 
