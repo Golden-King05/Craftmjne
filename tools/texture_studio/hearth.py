@@ -81,6 +81,43 @@ def flags(t, base, cols, rows, gap=0.45, spread=0.14, stretch=1.3, jitter=1.0, h
     return t
 
 
+def rock(t, c, cols, rows, seam, stretch=1.2, jitter=1.0, dome=0.22, edge_width=0.6):
+    """Stones from a seven-shade ramp, each shaded across its own face: lit towards the top
+    left, a bright rim above, a dark foot, and grain inside. `seam` is the level between them."""
+    got = cells(t.rng, cols, rows, jitter=jitter, stretch=stretch)
+    tone = [t.rng.choice([2.6, 3.0, 3.0, 3.6]) for _ in range(cols * rows)]
+    grain = field(t.rng, [(1.0, 2, 2), (0.8, 2, 1), (0.6, 1, 1)])
+    ids = [k if e >= edge_width else -1 for k, e, _, _ in got]
+    for i, (k, edge, dx, dy) in enumerate(got):
+        x, y = i % N, i // N
+        if ids[i] < 0:
+            t.p[i] = c[seam if grain[i] < 1.3 else seam + 1]
+            continue
+        same = lambda ax, ay: ids[((y + ay) % N) * N + (x + ax) % N] == k
+        level = tone[k] - (dx + dy) * dome + (grain[i] - 1.2) * 1.5
+        if not same(0, -1):
+            level += 1.2
+        elif not same(0, 1):
+            level -= 1.4
+        t.p[i] = c[max(1, min(6, int(round(level))))]
+    return t
+
+
+def blemish(t, c, cracks, pits):
+    """Short cracks that step downwards, and pinhole pits, each with a lit lower lip."""
+    for _ in range(cracks):
+        x, y = t.rng.randrange(N), t.rng.randrange(N)
+        for k in range(t.rng.randrange(3, 6)):
+            t.set(x, y, c[1])
+            t.set(x, y + 1, c[5])
+            x += 1
+            y += t.rng.choice([0, 0, 1])
+    for x, y in scatter(t.rng, pits, gap=4):
+        t.set(x, y, c[1])
+        t.set(x, y + 1, c[6])
+    return t
+
+
 def fill(t, colour):
     t.p = [colour] * (N * N)
     return t
@@ -115,28 +152,34 @@ BARK = "#6d5039"
 
 @texture("stone")
 def stone(t):
-    flags(t, STONE, 3, 3, spread=0.17, stretch=1.5, jitter=1.1)
-    mottle(t, 0.055, 0.34)
-    return t
+    c = ramp(STONE, 7, 0.30, hue=0.06)
+    # Big shelves of rock with soft seams, then the wear on them.
+    rock(t, c, 2, 3, seam=1, stretch=1.7, jitter=1.2, dome=0.24, edge_width=0.4)
+    return blemish(t, c, cracks=4, pits=4)
 
 @texture("dirt")
 def dirt(t):
-    flags(t, EARTH, 4, 4, spread=0.11, stretch=1.0, jitter=1.3, hue=0.03)
-    # A few pale pebbles and dark crumbs break up the clods.
-    pale, dark = tones("#a07a5c", 0.26, 0.05), tones(EARTH, 0.34, 0.05)[0]
-    for x, y, w, h in [(2, 3, 3, 2), (10, 9, 3, 3), (5, 13, 2, 2)]:
-        piece(t, rounded(x, y, w, h), pale, shadow=dark)
-    for x, y in [(8, 2), (14, 5), (3, 9), (12, 15), (0, 12)]:
-        t.set(x, y, dark)
-    mottle(t, 0.08, 0.32)
+    c = ramp(EARTH, 7, 0.34, hue=0.02)
+    v = field(t.rng, [(0.6, 4, 4), (1.0, 2, 1), (0.45, 1, 1)])
+    quantize(t, v, c[1:6], [10, 22, 36, 22, 10])
+    # Clods that stand proud, over their own shadow.
+    for x, y in scatter(t.rng, 5, gap=4.5):
+        for dx, dy, level in [(0, 0, 5), (1, 0, 4), (2, 0, 3), (0, 1, 4), (1, 1, 3), (0, 2, 0), (1, 2, 0), (2, 1, 0)]:
+            t.set(x + dx, y + dy, c[level])
+    # And a few pale stones caught in it.
+    pale = ramp("#a39080", 7, 0.36, hue=0.02)
+    for x, y in scatter(t.rng, 4, gap=5):
+        t.set(x, y, pale[5])
+        t.set(x + 1, y, pale[3])
+        t.set(x, y + 1, c[0])
+        t.set(x + 1, y + 1, c[0])
     return t
 
 @texture("cobblestone")
 def cobblestone(t):
-    ladders = [tones(b, 0.30) for b in ("#908b95", "#827e8a", "#9e9695")]
-    cobbles(t, ladders, 3, 3, 0.55, rgb("#534d5a"), jitter=0.75)
-    mottle(t, 0.06, 0.30, run=1)
-    return t
+    c = ramp("#8d8891", 7, 0.46, hue=0.06)
+    rock(t, c, 3, 3, seam=0, stretch=1.1, jitter=0.8, dome=0.42, edge_width=0.75)
+    return blemish(t, c, cracks=2, pits=4)
 
 def pegged(t, base):
     c = tones(base, 0.28, 0.12)
@@ -174,16 +217,31 @@ def log_top(t):
 
 @texture("leaves")
 def leaves(t):
-    # Short broken dashes of many close greens with real gaps, then little lit leaf shapes.
-    c = ramp("#3f7232", 7, 0.36, hue=0.10, warm=0.16, cool=0.45)
-    v = field(t.rng, [(0.5, 4, 4), (1.0, 2, 2), (0.7, 1, 1)])
-    quantize(t, v, [CLEAR, c[0], c[1], c[2], c[3], c[4]], [10, 16, 22, 24, 18, 10])
-    for x, y in scatter(t.rng, 9, gap=3.0):
-        t.set(x, y, c[6])
-        t.set(x + 1, y, c[5])
-        t.set(x, y + 1, c[4])
-        t.set(x + 1, y + 1, c[1])
-    return mottle(t, 0.05, 0.20, run=1)
+    # Separate leaves in three layers: dim ones behind, bright ones in front, each casting a
+    # shadow on what it covers, with daylight through the thinnest places.
+    c = ramp("#3c6a30", 7, 0.40, hue=0.12, warm=0.16, cool=0.45)
+    back = field(t.rng, [(1.0, 4, 4), (0.8, 2, 2)])
+    t.p = [c[1 if v < 0.95 else 2] for v in back]
+    shapes = [[(1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (0, 2), (1, 2)],
+              [(0, 0), (1, 0), (0, 1), (1, 1), (2, 1), (1, 2), (2, 2)],
+              [(1, 0), (0, 1), (1, 1), (2, 1), (1, 2)],
+              [(0, 0), (1, 0), (1, 1), (2, 1)],
+              [(1, 0), (2, 0), (0, 1), (1, 1)]]
+    for count, body_, lit, gap in [(26, 2, 3, 2.0), (18, 3, 4, 2.4), (11, 4, 5, 3.2)]:
+        for x, y in scatter(t.rng, count, gap=gap):
+            shape = t.rng.choice(shapes)
+            own = {(x + dx, y + dy) for dx, dy in shape}
+            for px, py in own:
+                if (px + 1, py + 1) not in own:
+                    t.set(px + 1, py + 1, c[max(0, body_ - 2)])
+            for px, py in own:
+                top = (px, py - 1) not in own or (px - 1, py) not in own
+                t.set(px, py, c[lit if top else body_])
+            tip = min(own, key=lambda p: (p[0] + p[1], p[1]))
+            t.set(*tip, c[min(6, lit + 1)])
+    for x, y in scatter(t.rng, 8, gap=3.6):
+        t.set(x, y, CLEAR)
+    return t
 
 GREY = [rgb(h) for h in ("#868686", "#aaaaaa", "#c6c6c6", "#e2e2e2")]
 
@@ -370,26 +428,46 @@ def dripstone(t):
     return t
 
 def masonry(t, base, mortar):
-    ladders = [tones(base, 0.30), tones(base, 0.36)]
-    fill(t, mortar)
-    for row in range(4):
-        for k in range(2):
-            x = k * 8 + (4 if row % 2 else 0)
-            piece(t, rounded(x, row * 4, 7, 3, cut=0), ladders[(row + k) % 2])
+    """Running bond: each brick its own tone, a lit top, a soft foot, grain and chips."""
+    c = ramp(base, 7, 0.38, hue=0.02)
+    m = ramp(mortar, 5, 0.18, hue=0.02)
+    grain = field(t.rng, [(1.0, 2, 1), (0.8, 1, 1)])
+    tone = {}
+    for y in range(N):
+        row = y // 4
+        for x in range(N):
+            xx = (x + (4 if row % 2 else 0)) % N
+            g = grain[y * N + x]
+            if y % 4 == 3 or xx % 8 == 7:
+                # Mortar, shadowed where a brick overhangs it.
+                t.set(x, y, m[1 if y % 4 == 3 and g < 0.8 else (3 if g > 1.1 else 2)])
+                continue
+            key = (row, xx // 8)
+            if key not in tone:
+                tone[key] = t.rng.choice([2, 3, 3, 4])
+            level = tone[key] + [1, 0, -1][y % 4]
+            if xx % 8 == 0:
+                level += 1
+            elif xx % 8 == 6:
+                level -= 1
+            if g > 1.25:
+                level += 1
+            elif g < 0.5:
+                level -= 1
+            t.set(x, y, c[max(1, min(6, level))])
+    for x, y in scatter(t.rng, 5, gap=4):
+        if y % 4 != 3:
+            t.set(x, y, c[1])
     return t
 
 
 @texture("bricks")
 def bricks(t):
-    masonry(t, "#a4513a", rgb("#cdbba8"))
-    mottle(t, 0.065, 0.30)
-    return t
+    return masonry(t, "#a04a30", "#bdaea0")
 
 @texture("mudbricks")
 def mudbricks(t):
-    masonry(t, "#8d6540", rgb("#4a3328"))
-    mottle(t, 0.075, 0.30)
-    return t
+    return masonry(t, "#8d6b48", "#5a4434")
 
 @texture("kiln_front")
 def kiln_front(t):
