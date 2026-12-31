@@ -35,6 +35,8 @@ and add to it after every review.** It overrides the general rules below.
 | Red rock: fine grain best "just cause shading but far too noisy"; iron: brushed and inset panel "great just needs a bit more shading" | shading comes from shape lit from the top left, not from pixel noise; keep grain low and light falling across the face |
 | Embossed red rock looked "from the original doom and not minecraft styled" | **no directional relief on rough Classic surfaces**: a few flat tones in small square clumps, depth only as local pits and flecks |
 | Iron "so close", shading "just a bit harsh" | pull in the darkest and lightest tones; gentle bevels |
+| Soft iron: "right on the money now, that's amazing" | **approved.** Smooth Classic blocks: pale close tones, a gentle bevel, light easing from top left (`requests/iron_block`) |
+| Flat red rock close but "a bit too noisy" | no single-pixel grain on rough blocks; clumps of two pixels and up |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
