@@ -2,6 +2,7 @@
 grainy ones come from noise. All layouts are our own."""
 from canvas import N, field, noise, quantize, rgb, scatter
 from classic import T, pal, texture
+from recipes import BOLD, CALM, rough_rock
 
 
 def sculpt(t, shape, tones, gap=0, depth=3.2, grain=0.16):
@@ -154,20 +155,17 @@ def aqua_ore(t):
     return gems(t, [(3, 2, 1), (10, 1, 0), (7, 6, 4), (1, 8, 2), (12, 9, 3), (5, 12, 0), (11, 13, 5)],
                 "#1c7f86", "#2fb6b8", "#6fe2dc", "#d6fffa")
 
+RED_ROCK = ("#3a0f0f", "#551818", "#6e2323", "#872f2e", "#9f3f3c", "#bb5a54")
+
+
 @texture("red_rock")
 def red_rock(t):
-    # Lumpy and directionless: noise pushed about by more noise, then a few pits and flecks.
-    push = noise(t.rng, 4, 4)
-    fine = noise(t.rng, 2, 2)
-    grit = noise(t.rng, 1, 1)
-    v = [fine(x + push(x, y) * 4, y + push(y, x) * 4) + 0.5 * grit(x, y) for y in range(N) for x in range(N)]
-    c = pal("#3f2322", "#52302e", "#633a37", "#71443f", "#80504a", "#93645c")
-    quantize(t, v, c[1:5], [18, 34, 32, 16])
-    for x, y in scatter(t.rng, 6, gap=4):
-        t.set(x, y, c[0])
-        t.set(x + 1, y, c[0])
-        t.set(x, y + 1, c[5])
-    return t
+    return rough_rock("red:quiet", pal(*RED_ROCK), **CALM)
+
+
+@texture("red_rock_bold")
+def red_rock_bold(t):
+    return rough_rock("red:contrast", pal(*RED_ROCK), **BOLD)
 
 @texture("glass_rock")
 def glass_rock(t):

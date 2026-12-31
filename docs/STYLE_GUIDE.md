@@ -37,6 +37,7 @@ and add to it after every review.** It overrides the general rules below.
 | Iron "so close", shading "just a bit harsh" | pull in the darkest and lightest tones; gentle bevels |
 | Soft iron: "right on the money now, that's amazing" | **approved.** Smooth Classic blocks: pale close tones, a gentle bevel, light easing from top left (`requests/iron_block`) |
 | Flat red rock close but "a bit too noisy" | no single-pixel grain on rough blocks; clumps of two pixels and up |
+| Clumped red rock 1 (quiet) and 2 (more contrast) | **both approved, for different reasons.** Rough Classic rock starts from `rough_rock` in `studio/recipes.py`: `CALM` or `BOLD` |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
