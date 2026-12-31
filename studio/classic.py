@@ -53,22 +53,35 @@ def dirt(t):
     mottle(t, 0.06, 0.28, run=1)
     return t
 
+# Placed by hand, pixel by pixel: 0 is the gap between stones, 5 the brightest top edge.
+# Each stone is lit along its top and left and shaded along its foot, and the layout wraps.
+COBBLE = [
+    "4443104554310344",
+    "3332105443321033",
+    "2221103333221022",
+    "1110014332211101",
+    "0455410122110004",
+    "4433321000045541",
+    "3333221045544332",
+    "3222211044333321",
+    "1221110433332221",
+    "0111004433222210",
+    "4100003322221101",
+    "3310455101111045",
+    "3211443321004544",
+    "2210333322104433",
+    "1100222221100322",
+    "0014110111004210",
+]
+COBBLE_TONES = ("#4b4b4b", "#5d5d5d", "#737373", "#8a8a8a", "#a1a1a1", "#bababa")
+
+
 @texture("cobblestone")
 def cobblestone(t):
-    mortar = pal("#4a4a4a", "#5a5a5a")
-    stones = cells(t.rng, 3, 3, jitter=0.85, stretch=1.15)
-    tone = [t.rng.choice([-1, 0, 0, 1]) for _ in range(12)]
-    grain = field(t.rng, [(1.0, 2, 2), (0.5, 1, 1)])
-    ladder = pal("#6b6b6b", "#7c7c7c", "#8b8b8b", "#9b9b9b", "#adadad", "#c0c0c0")
-    for i, (k, edge, dx, dy) in enumerate(stones):
-        x, y = i % N, i // N
-        if edge < 0.95:
-            t.set(x, y, mortar[0] if grain[i] < 0.7 else mortar[1])
-            continue
-        # Each stone is domed: lit towards the top left.
-        light = (-dx - dy) * 0.32 + (grain[i] - 0.75) * 1.3 + tone[k]
-        t.set(x, y, ladder[max(0, min(5, int(round(light + 2.4))))])
-    mottle(t, 0.05, 0.30, run=1)
+    tones = pal(*COBBLE_TONES)
+    for y, row in enumerate(COBBLE):
+        for x, ch in enumerate(row):
+            t.set(x, y, tones[int(ch)])
     return t
 
 @texture("planks")
