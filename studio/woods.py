@@ -15,8 +15,8 @@ BARK_SHARES = (6, 17, 45, 20, 12)  # darkest to lightest
 
 
 # Birch lies across instead: near-white with short pale dashes, and a few thick dark knots.
-BIRCH_PALE = ("#f4f3ef", "#e9e8e2", "#d9d8ce", "#c3c2b5")  # skin, lightest first
-BIRCH_DARK = ("#38362e", "#5f5d52")  # core and edge of a knot
+BIRCH_PALE = ("#fbfaf6", "#eae8e0", "#d3d1c4", "#b7b5a6")  # skin, lightest first
+BIRCH_DARK = ("#2f2d26", "#605d51", "#8e8b7c")  # core, edge and shadow of a knot
 # (x, y, length, shade) of the pale dashes
 BIRCH_DASHES = [(2, 0, 4, 2), (10, 0, 3, 1), (6, 1, 3, 1), (13, 2, 4, 2), (0, 3, 3, 1), (7, 4, 4, 2),
                 (3, 5, 3, 3), (12, 6, 3, 1), (8, 7, 3, 2), (15, 8, 4, 1), (5, 9, 4, 2), (11, 9, 2, 3),
@@ -27,14 +27,16 @@ BIRCH_KNOTS = [(3, 2, [".eDDDDe", "....ee"]), (13, 7, ["..eDD", "eDDDDe", "ee"])
                (7, 11, ["eDe"]), (4, 14, ["DDe", ".e"])]
 
 
-# Planks: four boards, each three rows of grain over a seam. 0 the joint, 5 the lightest.
+# Planks: four boards, each lit along its top and falling into shade towards a broken seam.
+# 0 the deepest seam, 5 the lit edge.
 BOARDS = [
-    "4444444555544444", "3333333333344433", "3333222233333333", "1111111111111111",
-    "5554444444444455", "3344443333333333", "3333333333222233", "1111111111111111",
-    "4444444444455554", "3333333444333333", "2223333333333322", "1111111111111111",
-    "4455555444444444", "3333333333333444", "3333332222333333", "1111111111111111",
+    "5554444455555444", "4443333444433344", "3322223333222333", "1100011111000011",
+    "4455555444444555", "3344444433344433", "2223332222233322", "1111000011111100",
+    "5544444555444445", "4433344443333444", "3333222233322233", "0001111110000111",
+    "4444555554444444", "3333444443334443", "2222233322222333", "1100001111110000",
 ]
 JOINTS = (12, 4, 9, 1)  # the column each board ends at
+
 
 # name: bark tones, wood tones, leaf tones (all dark to light)
 WOODS = {
@@ -91,15 +93,21 @@ def side(t, name):
     skin, dark = pal(*BIRCH_PALE), pal(*BIRCH_DARK)
     for y in range(N):
         for x in range(N):
-            t.set(x, y, skin[0 if y % 3 else 1])
+            t.set(x, y, skin[1])
+    # Light from above: each dash is a shallow groove with a bright lip under it.
     for x, y, length, shade in BIRCH_DASHES:
         for k in range(length):
-            t.set(x + k, y, skin[shade])
+            t.set(x + k, y, skin[max(2, shade)])
+            t.set(x + k, y + 1, skin[0])
     for x, y, rows in BIRCH_KNOTS:
-        for j, row in enumerate(rows):
-            for i, mark in enumerate(row):
-                if mark != ".":
-                    t.set(x + i, y + j, dark[0 if mark == "D" else 1])
+        marks = {(x + i, y + j): mark for j, row in enumerate(rows) for i, mark in enumerate(row) if mark != "."}
+        for (px, py), mark in marks.items():
+            if (px, py - 1) not in marks:
+                t.set(px, py - 1, skin[0])
+            if (px, py + 1) not in marks:
+                t.set(px, py + 1, dark[2] if mark == "D" else skin[3])
+        for (px, py), mark in marks.items():
+            t.set(px, py, dark[0 if mark == "D" else 1])
     return t
 
 
@@ -124,11 +132,15 @@ def cut(t, name):
 
 
 def planks(t, name):
-    rows = list(BOARDS)
+    rows = [list(row) for row in BOARDS]
     for board, joint in enumerate(JOINTS):
-        for y in range(board * 4, board * 4 + 3):
-            rows[y] = rows[y][:joint] + "1" + rows[y][joint + 1:]
-    return placed(t, rows, *WOODS[name][1])
+        top = board * 4
+        # A joint is softer than a seam, with the next board's end catching the light.
+        for dy, tone in enumerate("221"):
+            rows[top + dy][joint] = tone
+        rows[top][(joint + 1) % N] = "5"
+        rows[top + 1][(joint + 1) % N] = "4"
+    return placed(t, ["".join(row) for row in rows], *WOODS[name][1])
 
 
 def leaves(t, name):
