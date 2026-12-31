@@ -66,6 +66,9 @@ release lands on `main`, merge `main` into `claude/major-updates` so the
 major line stays current. Each session start: `git fetch origin <branch> &&
 git checkout -B <branch> origin/<branch>` for the branch being used.
 
+**`claude/ai-texturing` is a separate project** (AI-assisted texturing): an orphan branch with
+no shared history. Never merge it with a game branch. Its copy of the painters is its own.
+
 ## Quick orientation
 
 **This is a two-crate Cargo workspace.** The game is the root package; the
