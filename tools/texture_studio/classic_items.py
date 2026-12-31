@@ -7,14 +7,14 @@ from classic import T, texture
 
 
 def colours(**materials):
-    """`A='#rrggbb'` gives A and its shaded side a; H is its highlight unless given."""
+    """`A='#rrggbb'` gives A, its shaded side a and a highlight H; other materials give their
+    own colour and shade (`B`, `b`). H belongs to A unless there is an S (stone heads)."""
     out = {}
     for key, value in materials.items():
-        shades = ramp(value, 5, 0.30, hue=0.05)
-        out[key] = shades[2]
-        out[key.lower()] = shades[1] if key != "H" else shades[2]
-        if key == "A":
-            out.setdefault("H", shades[4])
+        shades = ramp(value, 5, 0.42, hue=0.07)
+        out[key], out[key.lower()] = shades[2], shades[0]
+        if key == "S" or (key == "A" and "S" not in materials):
+            out["H"] = shades[4]
     return out
 
 
@@ -42,8 +42,7 @@ item("cattail_stem", art.STEMS, A="#b9c98a")
 item("cooked_cattail_stem", art.STEMS, A="#b98a4c")
 item("fiber", art.FIBER, A="#9fae58", B="#8c6d3c")
 item("fiber_string", art.STRING, A="#c2b586")
-item("kindling", art.KINDLING, A="#8d6c3c", B="#c2a35c")
-item("sieve", art.SIEVE, A="#8d6c3c", B="#c9b98c")
+item("sieve", art.SIEVE, A="#8d6c3c", B="#cdbd92")
 item("brick_mold", art.MOLD, A="#9a7740")
 
 
@@ -54,12 +53,19 @@ def flame(t):
 
 @texture("plank")
 def plank(t):
-    from_art(t, [
-        "................", "................", "................", "...........AAAa.",
-        ".........AAAAAa.", ".......AAAAAaAa.", ".....AAaAAAAAAa.", "...AAAAAAAaAAa..",
-        ".AAAAAaAAAAAa...", ".AAaAAAAAAa.....", ".AAAAAAAa.......", ".aaAAaa.........",
-        ".aaaaa..........", "................", "................", "................"], colours(A="#b08a50"))
-    return outline(t, darken=0.55)
+    """A sawn board on the diagonal: two grain lines and a pale cut end."""
+    wood = ramp("#a98449", 5, 0.40, hue=0.06)
+    for i in range(12):
+        x, y = 1 + i, 10 - i * 3 // 4
+        for k in range(5):
+            level = [3, 2, 2, 2, 1][k]
+            if (k == 2 and i % 6 != 5) or (k == 3 and i % 5 == 1):
+                level = 1
+            t.put(x, y + k, wood[level])
+    for k in range(5):
+        t.put(13, 2 + k, wood[4] if k % 2 == 0 else wood[1])
+        t.put(1, 10 + k, wood[0])
+    return outline(t, darken=0.6)
 
 
 # --- things lying on the ground ---
@@ -138,7 +144,7 @@ texture("grass_short")(lambda t: tuft(t, 8, 1))
 texture("grass_plain")(lambda t: tuft(t, 13))
 texture("grass_medium")(lambda t: tuft(t, 16))
 texture("grass_medium_top")(lambda t: tuft(t, 9, 2))
-texture("grass_large")(lambda t: blades(t, GREYS, [(x, 16, 0) for x in FEET[::1]]))
+texture("grass_large")(lambda t: blades(t, GREYS, [(1, 16, -1), (3, 14, 1), (4, 16, 0), (6, 13, -2), (8, 16, 1), (9, 15, -1), (11, 16, 0), (12, 13, 2), (14, 16, 1)]))
 texture("grass_large_top")(lambda t: tuft(t, 15, 1))
 
 
@@ -175,19 +181,24 @@ def marsh_grass(t):
 
 
 def reeds_painted(t, plumes):
-    stalks = greens("#6a6a2c", "#8c8c3c", "#aaa652", "#c4be6c")
-    for i, (x, top) in enumerate([(2, 5), (5, 2), (7, 7), (9, 1), (12, 4), (14, 8)]):
-        top = top + 1 if plumes else 0
+    stalks = greens("#56591f", "#7a7c30", "#a09c48", "#c6bd6a")
+    # (foot, top of the upper half, which way the tip bends)
+    for i, (x, top, lean) in enumerate([(2, 5, -1), (5, 2, 1), (7, 7, -1), (9, 1, 1), (12, 4, 1), (14, 8, -1)]):
+        top = top + 2 if plumes else 0
         for y in range(top, 16):
-            t.put(x, y, stalks[2 if y % 5 == 2 else (1 if i % 2 else 2)])
-        if not plumes and i % 2 == 0:
-            for k in range(5):
-                t.put(x + 1 + k // 2, 9 - k + i, stalks[3 if k < 2 else 1])
+            bend = lean if plumes and y < top + 4 else 0
+            t.put(x + bend, y, stalks[0 if y % 6 == (i * 2) % 6 else (1 if i % 2 else 2)])
+        # Narrow leaves leaving the stalk at a joint.
+        if i % 2 == (1 if plumes else 0):
+            foot = 14 - i % 3 * 2
+            for k in range(6):
+                t.put(x + lean * (1 + k // 2), foot - k, stalks[3 if k < 3 else 2])
         if plumes:
-            for k, c in enumerate(greens("#d9c39a", "#b8976c", "#c8ac80", "#9a7a54")):
-                t.put(x, top + k, c)
-                if k:
-                    t.put(x + 1, top + k, greens("#9a7a54", "#b8976c", "#8a6b48")[k - 1])
+            head = x + lean
+            for k, col in enumerate(greens("#ecdab4", "#c9a878", "#a98a5e", "#7e6444")):
+                t.put(head, top - 2 + k, col)
+            for k, col in enumerate(greens("#b8976c", "#8a6b48")):
+                t.put(head + lean, top - 1 + k, col)
     return t
 
 
@@ -200,12 +211,13 @@ BLOOM = greens("#5c3c92", "#7e5cbc", "#a082da", "#c6b0f4")
 
 @texture("pickerelweed")
 def pickerel(t):
+    # Arrow-shaped leaves on their own stems, at different heights.
     for x in (4, 8, 12):
         for y in range(16):
-            t.put(x, y, WEED[1])
-    leaf = [".H.", "HHa", "HHa", "Haa", ".a."]
-    for x, y in [(1, 1), (5, 6), (9, 0), (13, 5)]:
-        from_art(t, leaf, {"H": WEED[2], "a": WEED[0]}, x, y)
+            t.put(x, y, WEED[0 if y % 5 == 0 else 1])
+    leaf = ["..H..", ".HHa.", "HHVaa", "HHVaa", "H.V.a"]
+    for x, y in [(0, 5), (5, 1), (10, 8), (6, 11)]:
+        from_art(t, leaf, {"H": WEED[3], "V": WEED[1], "a": WEED[2]}, x, y)
     return t
 
 
@@ -285,3 +297,16 @@ def vine(t):
                 t.put(x + side, y, shades[2])
                 t.put(x + side, y + 1, shades[3 if side < 0 else 0])
     return t
+
+
+def campfire(t, wood, lit):
+    if lit:
+        from_art(t, art.SMALL_FLAME, {"A": rgb("#c8341a"), "B": rgb("#f26d12"), "C": rgb("#ffab1f"), "H": rgb("#ffe678")})
+    logs = t.copy()
+    logs.p = [CLEAR] * (N * N)
+    from_art(logs, wood, colours(A="#8d6c3c"))
+    return t.over(outline(logs, darken=0.5))
+
+
+for name, wood, lit in art.CAMPFIRES:
+    texture(name)(lambda t, wood=wood, lit=lit: campfire(t, wood, lit))

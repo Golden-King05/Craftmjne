@@ -8,6 +8,7 @@ import sys
 
 import preview
 import png
+from canvas import lum, mix
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PACKS = {
@@ -16,6 +17,16 @@ PACKS = {
 }
 # Grey masks the biome colours; shown green in previews.
 TINTED = {"grass_top", "grass_side", "grass_short", "grass_plain", "grass_medium", "grass_medium_top", "grass_large", "grass_large_top"}
+
+
+# How much of each style's colour is pulled back towards grey. Fire keeps all of its colour.
+MUTE = {"hearth": 0.24}
+VIVID = {"flame", "torch", "campfire_sticks_lit", "campfire_logs_lit"}
+
+
+def muted(tile, amount):
+    tile.p = [(*mix(c, (round(lum(c)),) * 3 + (c[3],), amount)[:3], c[3]) for c in tile.p]
+    return tile
 
 
 def build(style, names=None, preview_dir=None):
@@ -33,6 +44,8 @@ def build(style, names=None, preview_dir=None):
         if name.endswith("_unused"):
             continue
         tile = paint()
+        if name not in VIVID:
+            tile = muted(tile, MUTE.get(style, 0.0))
         png.write(os.path.join(out, name + ".png"), 16, 16, tile.p)
         if names is None or name in names:
             view = preview.tinted(tile, (112, 178, 74, 255)) if name in TINTED else tile

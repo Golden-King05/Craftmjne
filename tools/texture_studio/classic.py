@@ -38,7 +38,7 @@ SAND = pal("#bfae7e", "#cfc08f", "#dbd3a0", "#e3dbac", "#ece7c2")
 @texture("stone")
 def stone(t):
     # Stone reads through long flat dashes: wide grain, narrow range.
-    v = field(t.rng, [(0.3, 8, 8), (1.0, 4, 1), (0.55, 2, 2), (0.45, 1, 1)])
+    v = field(t.rng, [(0.25, 8, 8), (0.8, 4, 1), (0.7, 2, 2), (0.6, 1, 1)])
     return quantize(t, v, STONE, [5, 16, 48, 23, 8])
 
 
@@ -200,8 +200,8 @@ def bedrock(t):
 def ore(t, gem):
     stone(t)
     rock = pal("#4d4d4d", "#b4b4b4")
-    spots = [(3, 3), (11, 2), (7, 7), (2, 11), (12, 9), (8, 13)]
-    shapes = [["AB.", "BCA"], [".BA", "ACB"], ["AAB", ".BC"], ["BA", "CB"], [".A.", "ABC"], ["AB", ".C"]]
+    spots = [(2, 3), (9, 1), (6, 6), (1, 11), (12, 8), (8, 12)]
+    shapes = [["AB..", "BBCA", ".C.."], [".A", "BC"], ["AAB.", ".ABC", "...C"], ["BA.", "CBC"], [".A.", "ABC", ".C."], ["A.", "BC"]]
     for (x, y), art in zip(spots, shapes):
         x, y = x + t.rng.randrange(-1, 2), y + t.rng.randrange(-1, 2)
         filled = [(x + i, y + j) for j, row in enumerate(art) for i, ch in enumerate(row) if ch != "."]

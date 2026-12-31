@@ -89,6 +89,7 @@ jobs:
           cp -r models "$stage/models"
           cp -r third_party "$stage/third_party"
           cp -r textures "$stage/textures"
+          cp -r resourcepacks "$stage/resourcepacks"
 
       - name: Package (Linux/macOS)
         if: runner.os != 'Windows'

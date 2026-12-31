@@ -1822,6 +1822,11 @@ the fluid scan.
 A resource pack is a visual and audio layer: textures, block models and sounds. It can change how
 anything *looks and sounds*, never how it *plays*. Two kinds:
 
+**Two packs ship with the game**, both off until you turn them on under Settings > Packs:
+*Classic Look* (quiet, flat 16x16 in the genre's usual style) and *Hearth* (Craftmjne's own
+chunky, hand-shaped style). All the art is original. They're painted by code in
+`tools/texture_studio/`; see [docs/TEXTURE_GUIDE.md](docs/TEXTURE_GUIDE.md).
+
 - **A player's pack** is a folder in `resourcepacks/` next to the game (an optional `pack.json`
   gives it a `name` and `description`). Turn packs on, off and reorder them in **Settings > Packs**;
   the top of the list wins. It can retexture any block, replace any block's model, replace any

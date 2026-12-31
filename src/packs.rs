@@ -366,6 +366,33 @@ impl Plugin for PackPlugin {
 mod tests {
     use super::*;
 
+    /// A misnamed file in a pack is silently ignored by the game, so the packs that ship are
+    /// checked against the names the game really asks for.
+    #[test]
+    fn shipped_packs_name_only_real_textures_and_cover_every_one() {
+        use std::collections::BTreeSet;
+        let registry = crate::blocks::BlockRegistry::with_defaults();
+        let items = crate::item_registry::ItemRegistry::with_defaults(&registry);
+        let wanted: BTreeSet<String> = registry.texture_names().chain(items.texture_names().map(str::to_string)).collect();
+        for folder in ["classic-look", "hearth"] {
+            let dir = Path::new("resourcepacks").join(folder).join("textures/blocks");
+            let mut have = BTreeSet::new();
+            for file in std::fs::read_dir(&dir).unwrap().flatten() {
+                let path = file.path();
+                let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+                let bytes = std::fs::read(&path).unwrap();
+                // The PNG header's width and height.
+                assert_eq!(&bytes[16..24], &[0, 0, 0, 16, 0, 0, 0, 16], "{folder}/{name} isn't 16x16");
+                have.insert(name);
+            }
+            let missing: Vec<_> = wanted.difference(&have).collect();
+            assert!(missing.is_empty(), "{folder} has no art for {missing:?}");
+            // Tiles no block or item file names: drawn by the engine itself.
+            let extra: Vec<_> = have.difference(&wanted).filter(|n| !["flame", "soot", "torch"].contains(&n.as_str())).collect();
+            assert!(extra.is_empty(), "{folder} has files the game never loads: {extra:?}");
+        }
+    }
+
     fn tmp(tag: &str) -> PathBuf {
         use std::sync::atomic::{AtomicU64, Ordering};
         static N: AtomicU64 = AtomicU64::new(0);

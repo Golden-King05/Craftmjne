@@ -98,6 +98,7 @@ jobs:
           # for every block even though real textures (dirt.png, stone.png)
           # existed right there in the repo the whole time.
           cp -r textures "$stage/textures"
+          cp -r resourcepacks "$stage/resourcepacks"
 
       - name: Package (Linux/macOS)
         if: runner.os != 'Windows'
