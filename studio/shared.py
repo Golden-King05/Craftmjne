@@ -86,7 +86,7 @@ def rings(t, wood, skin):
     return t
 
 
-def boards(t, c, joints=(4, 11, 6, 13)):
+def boards(t, c, joints=(4, 11, 6, 13), knots=((12, 1), (2, 9))):
     """Four boards from a seven-shade ramp, each its own tone, with flowing grain, a joint,
     nails and the odd knot."""
     grain = field(t.rng, [(1.0, 8, 1), (0.6, 4, 1), (0.25, 1, 1)])
@@ -110,7 +110,7 @@ def boards(t, c, joints=(4, 11, 6, 13)):
         t.set(joint - 2, top + 1, c[1])
         t.set(joint - 2, top, c[6])
         t.set(joint + 3, top + 1, c[1])
-    for x, y in [(12, 1), (2, 9)]:
+    for x, y in knots:
         for dx, dy, level in [(0, 0, 1), (1, 0, 0), (2, 0, 1), (1, -1, 2), (1, 1, 5)]:
             t.set(x + dx, y + dy, c[level])
     return t
