@@ -11,3 +11,4 @@ Granite, diorite and andesite bricks, with the tuff brick as the base. Painter: 
 - One white pixel at the very top of the diorite brick stands out.
 - Granite's top block too monotonous. Andesite needs a defined grout and more andesite colours.
 - Light patches on granite and andesite stand out too starkly.
+- Andesite's greenish spots still stand out; try another light colour. Granite nearly right.

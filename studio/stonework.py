@@ -58,6 +58,10 @@ GRANITE_MICA = [(3, 3), (7, 5), (11, 3), (12, 12)]
 ANDESITE_GREEN = [(2, 1), (3, 2), (8, 2), (10, 4), (5, 4), (13, 1), (1, 10), (2, 11), (10, 9), (13, 11), (4, 13), (11, 12)]
 
 
+# andesite's light patches, a small step above its face; a cool grey, after green stood out
+ANDESITE_LIGHT = ("#8f8f95", "#95959b")
+
+
 def _clumps(t, level, spots, colour, shape=((0, 0), (1, 0))):
     """Colour `shape` at each spot, on the faces only."""
     for x, y in spots:
@@ -83,13 +87,13 @@ def brick(stone):
         for x in range(N):
             t.set(x, y, ramp[level[y][x]])
     if stone == "granite":
-        _clumps(t, level, GRANITE_PINK, "#a87866", ((0, 0), (1, 0), (0, 1)))
-        _clumps(t, level, GRANITE_PALE, "#a07a6e")
+        _clumps(t, level, GRANITE_PINK, "#a57563", ((0, 0), (1, 0), (0, 1)))
+        _clumps(t, level, GRANITE_PALE, "#9d766a")
         _clumps(t, level, GRANITE_MICA, "#5f4034", ((0, 0), (1, 1), (1, 0)))
     if stone == "andesite":
         for k, spot in enumerate(ANDESITE_GREEN):  # two shapes and two strengths, not a row of dots
             shape = ((0, 0), (1, 0)) if k % 3 else ((0, 0), (0, 1), (1, 1))
-            _clumps(t, level, [spot], "#8e9084" if k % 2 else "#96988a", shape)
+            _clumps(t, level, [spot], ANDESITE_LIGHT[k % 2], shape)
         # a clear grout: one unbroken dark line between the blocks
         for k in range(N):
             t.set(k, 7, rgb(GROUT))
