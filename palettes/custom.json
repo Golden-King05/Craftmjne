@@ -25,6 +25,41 @@
     "from": [
      "a mod the owner has: raw breccia and cut breccia tiles"
     ]
+   },
+   "rustic_stone": {
+    "colours": [
+     "#665a4c",
+     "#736758",
+     "#7f6d5e",
+     "#82725d",
+     "#847767",
+     "#918168",
+     "#948269",
+     "#97806f",
+     "#988973",
+     "#9e9487",
+     "#a89a81",
+     "#b2a79b",
+     "#c1b8ae"
+    ],
+    "shares": [
+     9.5,
+     9.2,
+     8.9,
+     13.6,
+     14.4,
+     9.8,
+     2.5,
+     1.1,
+     10.4,
+     8.0,
+     3.8,
+     6.4,
+     2.5
+    ],
+    "from": [
+     "a mod the owner has: four rustic stone textures"
+    ]
    }
   }
  }
