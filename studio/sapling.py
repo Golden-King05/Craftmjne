@@ -1,7 +1,7 @@
 """The red cedar sapling, drawn by hand: a young conifer with its flat sprays drooping and the
 reddish stem showing.
 
-    python3 studio/sapling.py      # textures/custom/red_cedar/, with the other options beside it
+    python3 studio/sapling.py      # textures/custom/red_cedar/: the two the owner chose
 """
 import os
 import sys
@@ -98,6 +98,10 @@ OPTIONS = {
 }
 
 
+# the owner's picks, by file name; slim and fans are fine but not wanted
+CHOSEN = {"red_cedar_sapling": "drooping", "red_cedar_sapling_bushy": "bushy"}
+
+
 def draw(name):
     t = Tile(f"sapling:{name}")
     t.p = [rgb(COLOURS[c]) if c != "." else CLEAR for row in OPTIONS[name] for c in row]
@@ -106,8 +110,8 @@ def draw(name):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name in OPTIONS:
-        png.write(os.path.join(OUT, f"red_cedar_sapling_{name}.png"), N, N, draw(name).p)
+    for file, name in CHOSEN.items():
+        png.write(os.path.join(OUT, file + ".png"), N, N, draw(name).p)
 
 
 if __name__ == "__main__":

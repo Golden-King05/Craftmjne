@@ -15,7 +15,8 @@ class Sapling(unittest.TestCase):
         for name, rows in sapling.OPTIONS.items():
             self.assertEqual([len(row) for row in rows], [16] * 16, name)
             self.assertTrue(any(c in "1234" for c in rows[15]), name)
-            _, _, pixels = png.read(os.path.join(sapling.OUT, f"red_cedar_sapling_{name}.png"))
+        for file, name in sapling.CHOSEN.items():
+            _, _, pixels = png.read(os.path.join(sapling.OUT, file + ".png"))
             self.assertEqual(pixels, sapling.draw(name).p, name)
 
 
