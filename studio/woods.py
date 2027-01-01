@@ -115,6 +115,12 @@ CEDAR_BARK = ("#2a1f1b", "#32251f", "#392a24", "#423029", "#4a362e", "#533d34", 
               "#6d5246", "#795c4f")
 
 
+# Where each column goes, as (column drawn above, rows slid down). Searched for even light, so a
+# wall shows no band or stripe where the blocks meet.
+CEDAR_PLACES = ((15, 10), (1, 2), (3, 10), (4, 1), (14, 11), (11, 0), (6, 0), (2, 0), (12, 10),
+                (5, 13), (13, 11), (7, 1), (9, 14), (10, 0), (0, 12), (8, 3))
+
+
 def _fibred_rows():
     coarse = _shred_rows()
     out = [[2 * int(v) for v in row] for row in coarse]
@@ -131,7 +137,7 @@ def _fibred_rows():
                 marks.update({at: -1, at + 1: -1})
             for k, step in marks.items():
                 out[(head + k) % N][x] = max(0, min(9, level + step))
-    return ["".join(map(str, row)) for row in out]
+    return ["".join(str(out[(y - slide) % N][x]) for x, slide in CEDAR_PLACES) for y in range(N)]
 
 
 def side(t, name):
