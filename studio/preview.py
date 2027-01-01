@@ -24,14 +24,14 @@ class Sheet:
                             self.px(x0 + x * scale + i, y0 + y * scale + j, (52, 54, 62, 255) if ((x + y) % 2) else (40, 42, 50, 255))
                         self.px(x0 + x * scale + i, y0 + y * scale + j, c)
 
-    def cube(self, top, side, x0, y0, scale=2):
+    def cube(self, top, side, x0, y0, scale=2, right=None):
         """An isometric cube 2*16*scale wide."""
         s = scale
         for u in range(N * s):
             for v in range(N * s):
                 c = top.get(u // s, v // s)
                 self.px(x0 + u - v + N * s, y0 + (u + v) // 2, c)
-                for face, shade, sx in ((side, 0.78, 0), (side, 0.6, 1)):
+                for face, shade, sx in ((side, 0.78, 0), (right or side, 0.6, 1)):
                     c = face.get(u // s, v // s)
                     if c[3]:
                         c = (round(c[0] * shade), round(c[1] * shade), round(c[2] * shade), c[3])
