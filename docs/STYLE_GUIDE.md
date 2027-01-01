@@ -53,6 +53,7 @@ and add to it after every review.** It overrides the general rules below.
 | Crates in plank colours only: "looks worse", no depth or shadow | **depth comes first on a made block**: shadow shades darker than the wood's own palette under the frame and braces, lit top-left edges, with plank grain on every board. Grain is no substitute for shadow |
 | Shadowed crates "way closer", refine | keep the structure; crisp lit and shaded edges (grain on faces only), one-pixel cast shadow, cross clearly lighter than the panel |
 | Some crates under-detailed, "bamboo for sure"; then "I like the last version a little bit better. Bamboo just needed ... the same texture as all the others" | one crate texture for every wood: no per-material builds, knots or widened palettes. If one wood hides the detail (bamboo), fix its colour steps only (`as_oak`) |
+| Only a stray pixel in the middle, "then they're perfect" | **approved: the crates** (`studio/crates.py`). No lone accent pixels such as a centre nail |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

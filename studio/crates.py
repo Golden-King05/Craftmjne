@@ -119,9 +119,6 @@ def crossed(wood):
     _panel(t, c)
     _brace(t, c, rising=True)
     _brace(t, c, rising=False)
-    # a nail where the two cross
-    t.set(7, 7, c[8])
-    t.set(8, 8, c[2])
     _frame(t, c)
     return t
 
