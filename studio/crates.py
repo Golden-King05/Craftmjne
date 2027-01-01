@@ -22,59 +22,95 @@ BLACK = (0, 0, 0, 255)
 
 
 def shades(wood):
-    """Seven levels, dark to light, all of them the wood's own plank colours: 0 and 1 are seams,
-    2 to 6 the grain. Nothing mixed with black or white, as that is what looked foreign."""
+    """Nine levels. 3 to 8 are the wood's own plank colours, dark to light; 0 to 2 are the same
+    wood in shadow, as the plank colours alone are too close together to give any depth."""
     own = [rgb(h) for h in PLANKS[wood]]
-    return [own[round(k / 6 * (len(own) - 1))] for k in range(7)]
+    shadow = [mix(own[0], BLACK, k) for k in (0.42, 0.27, 0.13)]
+    return shadow + [own[round(k / 5 * (len(own) - 1))] for k in range(6)]
 
 
-# Built like the planks: boards of short grain dashes between one-pixel seams, placed by hand.
-RAIL_TOP = ["6665555666655566", "5444455554444455", "1111111111111111"]
-RAIL_FOOT = ["1111111111111111", "5556666555566655", "3322223333222233"]
-# the posts between the rails, read top to bottom: outer edge, face, seam
-POST_LEFT = ["6655566655", "4455544454", "1111111111"]
-POST_RIGHT = ["1111111111", "5444555444", "3323332233"]
-# three boards lying across, set back and so two steps darker than the frame
-PANEL = ["2222111222", "1112222111", "2211112222", "0000000000", "2222221111",
-         "1122212222", "0000000000", "1112222222", "2221111222", "1111222111"]
-# the grain along a brace, from its high end to its low end
-BRACE_LIGHT = "6655566655"
-BRACE_BODY = "4455444554"
+# Grain, as on the planks: short dashes a step up or down, running along each board. Read at
+# any offset, so one string does for every board.
+GRAIN = "0001110000--000011000---00100011"
 
 
-def _stamp(t, c, rows, x0, y0):
-    for j, row in enumerate(rows):
-        for i, level in enumerate(row):
-            t.set(x0 + i, y0 + j, c[int(level)])
+def _grain(level, along, across):
+    mark = GRAIN[(along + across * 7) % len(GRAIN)]
+    if mark == "1":
+        return min(8, level + 1)
+    return max(0, level - 1) if mark == "-" else level
 
 
-def _braces(t, c):
-    """Two boards crossing, each two pixels wide with a seam down both sides. The second lies
-    on top of the first."""
-    for rising in (True, False):
-        for k in range(10):
-            y = 3 + k
-            # where this row's brace starts: its two pixels, mirrored for the rising one
-            for dx, level in [(-1, 0), (0, int(BRACE_LIGHT[k])), (1, int(BRACE_BODY[k])), (2, 0)]:
-                x = k + dx
-                x = 12 - x if rising else 3 + x
-                if 3 <= x <= 12:
-                    t.set(x, y, c[level])
+def _panel(t, c):
+    """Three boards lying across, deep inside the frame."""
+    for y in range(3, 13):
+        for x in range(3, 13):
+            if y in (6, 10):
+                level = 2
+            else:
+                level = _grain(5 if y in (7, 11) else 4, x, y)
+            # the frame's shadow falls along the top and left
+            if y == 3 or x == 3:
+                level = 1
+            elif y == 4 or x == 4:
+                level = max(2, level - 1)
+            t.set(x, y, c[level])
+
+
+def _brace(t, c, rising):
+    """One board of the cross, three pixels thick: lit edge, face, shaded edge, then the shadow
+    it throws on whatever is behind it."""
+    for x in range(3, 13):
+        middle = 15 - x if rising else x
+        along = 12 - x if rising else x
+        for dy, level in [(-1, 8), (0, 6), (1, 4), (2, 1), (3, 2)]:
+            y = middle + dy
+            if not 3 <= y <= 12:
+                continue
+            if dy == 3 and c.index(t.get(x, y)) <= 2:
+                continue
+            if dy < 2:
+                level = _grain(level, along, 1 + dy + 2 * rising)
+            t.set(x, y, c[level])
+
+
+def _frame(t, c):
+    """Four boards with mitred corners, lit from the top left: a bright outer edge, the face,
+    and the side that turns down into the crate."""
+    top = (8, 7, 5)
+    left = (8, 6, 4)
+    bottom = (2, 5, 7)  # from the outside in: the inner lip catches the light
+    right = (2, 4, 5)
+    for y in range(N):
+        for x in range(N):
+            depth = min(x, y, N - 1 - x, N - 1 - y)
+            if depth > 2:
+                continue
+            if depth == y:
+                level, along = top[depth], x
+            elif depth == N - 1 - y:
+                level, along = bottom[depth], x + 5
+            elif depth == x:
+                level, along = left[depth], y + 9
+            else:
+                level, along = right[depth], y + 14
+            t.set(x, y, c[_grain(level, along, depth)])
+    # the mitre joints
+    for k in range(3):
+        for x, y in [(k, k), (15 - k, k), (k, 15 - k), (15 - k, 15 - k)]:
+            t.set(x, y, c[3 if k else 4])
+    # nail heads: a glint and its shadow
+    for x, y in [(1, 1), (14, 1), (1, 14), (14, 14)]:
+        t.set(x, y, c[2])
+        t.set(x - 1 if x > 8 else x + 1, y, c[8])
 
 
 def crossed(wood):
     t, c = Tile(f"crate:{wood}"), shades(wood)
-    _stamp(t, c, PANEL, 3, 3)
-    _braces(t, c)
-    _stamp(t, c, RAIL_TOP, 0, 0)
-    _stamp(t, c, RAIL_FOOT, 0, 13)
-    for x, column in enumerate(POST_LEFT):
-        _stamp(t, c, list(column), x, 3)
-    for x, column in enumerate(POST_RIGHT):
-        _stamp(t, c, list(column), 13 + x, 3)
-    # a nail where each rail meets a post
-    for x, y in [(1, 1), (14, 1), (1, 14), (14, 14)]:
-        t.set(x, y, c[1])
+    _panel(t, c)
+    _brace(t, c, rising=True)
+    _brace(t, c, rising=False)
+    _frame(t, c)
     return t
 
 
