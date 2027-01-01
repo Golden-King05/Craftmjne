@@ -83,13 +83,13 @@ def brick(stone):
         for x in range(N):
             t.set(x, y, ramp[level[y][x]])
     if stone == "granite":
-        _clumps(t, level, GRANITE_PINK, "#b48877", ((0, 0), (1, 0), (0, 1)))
-        _clumps(t, level, GRANITE_PALE, "#b49b91")
+        _clumps(t, level, GRANITE_PINK, "#a87866", ((0, 0), (1, 0), (0, 1)))
+        _clumps(t, level, GRANITE_PALE, "#a07a6e")
         _clumps(t, level, GRANITE_MICA, "#5f4034", ((0, 0), (1, 1), (1, 0)))
     if stone == "andesite":
         for k, spot in enumerate(ANDESITE_GREEN):  # two shapes and two strengths, not a row of dots
             shape = ((0, 0), (1, 0)) if k % 3 else ((0, 0), (0, 1), (1, 1))
-            _clumps(t, level, [spot], "#969887" if k % 2 else "#a2a494", shape)
+            _clumps(t, level, [spot], "#8e9084" if k % 2 else "#96988a", shape)
         # a clear grout: one unbroken dark line between the blocks
         for k in range(N):
             t.set(k, 7, rgb(GROUT))

@@ -56,6 +56,7 @@ and add to it after every review.** It overrides the general rules below.
 | Only a stray pixel in the middle, "then they're perfect" | **approved: the crates** (`studio/crates.py`). No lone accent pixels such as a centre nail |
 | One white pixel at the very top of the diorite brick "stands out the most" | no single highlight in an even edge; `check.py` now looks along the outer ring for it |
 | Granite's top block "too monotonous"; andesite looks like stone brick, wants defined grout and its own colours | a big face needs clumps of the stone's colours on top of speckle; each stone leans on what only it has (granite pink and mica, andesite's greenish fleck), and a grout can be one unbroken line |
+| Light clumps on granite and andesite "stand out too starkly even for bright spots" | a pale spot is a small step above the face it sits on (under 16 in brightness), not a highlight colour |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
