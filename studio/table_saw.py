@@ -21,7 +21,7 @@ OUT = os.path.join(ROOT, "models", "table_saw", "assets", "yourmod")
 NS = "yourmod"
 
 OAK = ("#3f3020", "#5c4827", "#73592f", "#9a7b43", "#ab8a4d", "#b99757", "#c4a461")  # 0 to 6
-QUIET, CLOSE = 0.34, 0.8  # how far colour goes to grey, and how much of the light and dark stays
+QUIET, CLOSE = 0.2, 0.8  # how far colour goes to grey, and how much of the light and dark stays
 IRON = {"a": "#3a3b3e", "b": "#5b5d61", "c": "#7c7e82", "d": "#9b9da0", "e": "#bfc0c2", "f": "#e0e0e0"}
 
 
