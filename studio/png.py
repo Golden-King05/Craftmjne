@@ -66,7 +66,13 @@ def read(path):
             else:
                 byte = line[(x * depth) // 8]
                 px = [(byte >> (8 - depth - (x * depth) % 8)) & ((1 << depth) - 1)]
-            if kind == 6:
+            # grey and RGB files may name one colour as see-through
+            keyed = kind in (0, 2) and alpha and list(px) == [alpha[i + 1] for i in range(0, len(alpha), 2)]
+            if kind == 0 and depth < 8:
+                px = [px[0] * (255 // ((1 << depth) - 1))]  # 0..1, 0..3 or 0..15 up to 0..255
+            if keyed:
+                out.append((0, 0, 0, 0))
+            elif kind == 6:
                 out.append(tuple(px))
             elif kind == 2:
                 out.append((*px, 255))

@@ -33,6 +33,13 @@ test fails when what it guards is removed.
 Never copy or redistribute Mojang's textures, or anyone's. Imitating a style is the job;
 reproducing a particular texture is not.
 
+## Palettes
+
+For an offshoot of a known material (a netherrack furnace, a diamond crate), start from its
+palette: `import palettes; palettes.ramp("stone/netherrack", 7)`. `palettes/index.html` shows
+them all. For a new game version, run `studio/extract_palettes.py` on its textures folder (keep
+the download outside the repository); palettes hold colours and shares, never pixel positions.
+
 ## Reading a critique
 
 Reviews come as block, part, what is wrong, and sometimes how much ("birch bark, knots, too
