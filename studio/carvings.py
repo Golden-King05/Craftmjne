@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import png
 import preview
-from canvas import N, Tile, field, mix, rgb
+from canvas import N, Tile, field, lum, mix, rgb
 from classic import texture
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +19,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # so the deep shadows lean redder and darker and the lit edges warmer.
 TONES = ("#2a1511", "#3d2018", "#522c20", "#673927", "#7a4631", "#8a533a", "#985e43", "#a96c4c", "#bc805b", "#d09771")
 STAIN = "#7c6468"  # the greyish bloom of old carved stone
+# review: a little too much contrast and colour, so every shade is drawn in towards the middle
+# one and towards grey
+SPREAD, COLOUR = 0.8, 0.82
+
+
+def tone(hex_):
+    c, middle = rgb(hex_), rgb(TONES[FACE])
+    c = mix(middle, c, SPREAD)
+    grey = (round(lum(c)),) * 3 + (255,)
+    return mix(grey, c, COLOUR)
+
+
 # where each part starts
 FACE, SUNK, CUT, RAISED, LIP = 6, 4, 1, 7, 9
 
@@ -72,9 +84,9 @@ def _stone(t, level):
             step = -1 if grain[i] < low else (1 if grain[i] > high else 0)
             if k <= CUT or k >= LIP:
                 step = min(0, step)  # cuts and lips only vary darker, so they stay crisp
-            colour = rgb(TONES[max(0, min(9, k + step))])
+            colour = tone(TONES[max(0, min(9, k + step))])
             if stains[i] > edge and 2 < k < LIP:
-                colour = mix(colour, rgb(STAIN), 0.45)
+                colour = mix(colour, tone(STAIN), 0.45)
             t.set(x, y, colour)
 
 
