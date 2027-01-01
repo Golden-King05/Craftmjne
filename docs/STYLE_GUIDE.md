@@ -67,6 +67,7 @@ and add to it after every review.** It overrides the general rules below.
 | Deepened carvings "a little bit too much contrast and saturation but much closer" | depth with restraint: about a fifth less range and colour than that pass |
 | Polished top and bottom for the carvings: "perfect" | **approved: the carved terracotta set** (arch, panel, cap) |
 | Terracotta bricks: repetition shows in a 3x3, "more on the pale parts"; the pale parts themselves are fine | spread grain and stains evenly in small pieces (try many layouts, keep the least patchy; pale clumps of 3 at most) rather than removing them |
+| Stone and mud terracotta bricks "still bad offenders" for repetition | on a plain wall, fade the blotches as well as spreading them (stain 0.18, pale clumps of 2) |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

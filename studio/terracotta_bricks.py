@@ -68,6 +68,7 @@ MORTAR = ("#8b6e67", "#a2867d", "#a9948d")  # the classic brick's own
 
 
 PALE = 8  # this much brighter than the plan makes a pixel one of the pale ones
+QUIET = 0.18  # the stain on the plainest walls, where any blotch is noticed
 BIGGEST = 3  # pale pixels touching; a bigger clump is what the eye picks out in a wall
 
 
@@ -87,7 +88,7 @@ def _clumps(cells):
     return sizes
 
 
-def repetition(t, level):
+def repetition(t, level, biggest=BIGGEST):
     """How much the grain and stains would show a wall's tiles: any patch, row or column lighter
     or darker than the rest, and any pale clump too big. `level` is the plan under them."""
     extra = [[lum(t.get(x, y)) - lum(carvings.tone(carvings.TONES[level[y][x]])) for x in range(N)] for y in range(N)]
@@ -96,17 +97,17 @@ def repetition(t, level):
                   for x in range(N) for y in range(N))
     lines = sum((sum(extra[k]) / N - mean) ** 2 + (sum(row[k] for row in extra) / N - mean) ** 2 for k in range(N))
     pale = [(x, y) for y in range(N) for x in range(N) if extra[y][x] > PALE]
-    return patches + lines * 6 + sum(max(0, size - BIGGEST) for size in _clumps(pale)) * 400
+    return patches + lines * 6 + sum(max(0, size - biggest) for size in _clumps(pale)) * 400
 
 
-def _paint(name, level):
+def _paint(name, level, stain=0.45):
     """Grain and stains as on the carvings, from whichever of many layouts of them repeats least."""
     best = None
     for attempt in range(250):
         t = Tile("terracotta:" + name)
         t.rng.seed(f"craftmjne:terracotta:{name}:{attempt}")
-        carvings._stone(t, level)
-        score = repetition(t, level)
+        carvings._stone(t, level, stain)
+        score = repetition(t, level, 2 if stain == QUIET else BIGGEST)
         if best is None or score < best[0]:
             best = (score, t)
     return best[1]
@@ -126,7 +127,7 @@ def _large():
 
 
 def stone_bricks():
-    return _seams(_paint("stone", _large()))
+    return _seams(_paint("stone", _large(), QUIET))
 
 
 def cracked_bricks():
@@ -160,7 +161,7 @@ def mossy_bricks():
 
 
 def mud_bricks():
-    return _paint("mud", [[MUD_STEP[int(ch)] for ch in row] for row in MUD])
+    return _paint("mud", [[MUD_STEP[int(ch)] for ch in row] for row in MUD], QUIET)
 
 
 def bricks():

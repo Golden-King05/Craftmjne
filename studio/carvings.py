@@ -69,7 +69,7 @@ def _sink(level, cells):
             level[y + 1][x] = LIP
 
 
-def _stone(t, level):
+def _stone(t, level, stain=0.45):
     """Colours the levels with grain and stains, so no two neighbouring stretches are one flat
     colour."""
     grain = field(t.rng, [(1.0, 2, 2), (0.9, 1, 1), (0.5, 4, 4)])
@@ -86,7 +86,7 @@ def _stone(t, level):
                 step = min(0, step)  # cuts and lips only vary darker, so they stay crisp
             colour = tone(TONES[max(0, min(9, k + step))])
             if stains[i] > edge and 2 < k < LIP:
-                colour = mix(colour, tone(STAIN), 0.45)
+                colour = mix(colour, tone(STAIN), stain)
             t.set(x, y, colour)
 
 
