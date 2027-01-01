@@ -1,0 +1,34 @@
+{
+ "variants": {
+  "facing=north,part=left": {
+   "model": "yourmod:block/table_saw_left"
+  },
+  "facing=north,part=right": {
+   "model": "yourmod:block/table_saw_right"
+  },
+  "facing=east,part=left": {
+   "model": "yourmod:block/table_saw_left",
+   "y": 90
+  },
+  "facing=east,part=right": {
+   "model": "yourmod:block/table_saw_right",
+   "y": 90
+  },
+  "facing=south,part=left": {
+   "model": "yourmod:block/table_saw_left",
+   "y": 180
+  },
+  "facing=south,part=right": {
+   "model": "yourmod:block/table_saw_right",
+   "y": 180
+  },
+  "facing=west,part=left": {
+   "model": "yourmod:block/table_saw_left",
+   "y": 270
+  },
+  "facing=west,part=right": {
+   "model": "yourmod:block/table_saw_right",
+   "y": 270
+  }
+ }
+}
