@@ -22,79 +22,72 @@ BLACK = (0, 0, 0, 255)
 
 
 def shades(wood):
-    """Seven steps for the painter: an outline, then the wood's own colours from dark to light.
-    The outline is its darkest colour deepened, as some woods barely vary."""
+    """Seven steps, dark to light, built on the wood's own colours. Some woods barely vary, so
+    the two darkest are deepened and the lightest lifted, or the shading wouldn't show."""
     own = [rgb(h) for h in PLANKS[wood]]
     pick = lambda f: own[round(f * (len(own) - 1))]
-    return [mix(own[0], BLACK, 0.3), pick(0), pick(0.25), pick(0.5), pick(0.65), pick(0.85), pick(1)]
+    white = (255, 255, 255, 255)
+    return [mix(pick(0), BLACK, 0.45), mix(pick(0), BLACK, 0.22), pick(0), pick(0.25),
+            pick(0.65), pick(1), mix(pick(1), white, 0.18)]
 
 
-def _grain(t, x, y, level, c):
-    """Short darker or lighter dashes along a board."""
-    if t.rng.random() < 0.22:
-        level += t.rng.choice([-1, 1])
-    t.set(x, y, c[max(1, min(6, level))])
+def _panel(t, c):
+    """Boards lying across, set well back: darker than anything in front of them."""
+    for y in range(3, 13):
+        for x in range(3, 13):
+            level = 1 if y in (5, 9) else 2
+            if level == 2 and (x * 5 + y * 3) % 11 == 0:
+                level = 3
+            if y == 3 or x == 3:  # under the frame
+                level = max(0, level - 1)
+            t.set(x, y, c[level])
+
+
+def _brace(t, c, rising):
+    """One arm of the cross, three pixels thick: lit edge, face, shaded edge, then the shadow
+    it throws on whatever is behind."""
+    for x in range(3, 13):
+        middle = 15 - x if rising else x
+        for dy, level in [(-1, 6), (0, 4), (1, 3), (2, 0)]:
+            if 3 <= middle + dy <= 12:
+                t.set(x, middle + dy, c[level])
 
 
 def _frame(t, c):
-    """An outline, then a raised two-pixel frame lit from the top left, nailed at the corners."""
+    """A three-pixel frame with mitred corners, lit from the top left, a nail in each corner."""
+    top, left = (5, 4, 2), (5, 4, 2)       # outside edge, face, inside edge
+    bottom, right = (1, 3, 5), (1, 3, 5)
     for y in range(N):
         for x in range(N):
-            edge = min(x, y, N - 1 - x, N - 1 - y)
-            if edge == 0:
-                t.set(x, y, c[0])
-            elif edge < 3:
-                across = min(y, N - 1 - y) <= min(x, N - 1 - x)  # top and bottom rails
-                lit = (y if across else x) < 8
-                level = (6 if edge == 1 else 5) if lit else (4 if edge == 2 else 3)
-                _grain(t, x, y, level, c)
-    for x, y in [(2, 2), (13, 2), (2, 13), (13, 13)]:
-        t.set(x, y, c[0])
-        t.set(x - 1, y - 1, c[6])
-
-
-def _boards(t, c):
-    """Upright boards set back inside the frame, in its shadow along the top and left."""
-    for y in range(3, 13):
-        for x in range(3, 13):
-            level = {3: 4, 4: 3, 5: 2, 7: 4, 8: 3, 10: 4, 11: 3, 12: 2}.get(x, 1)
-            if x in (6, 9):
-                t.set(x, y, c[0 if y % 4 else 1])
+            depth = min(x, y, N - 1 - x, N - 1 - y)
+            if depth > 2:
                 continue
-            _grain(t, x, y, level - (2 if y == 3 else 0), c)
+            if depth == y:
+                level = top[depth]
+            elif depth == x:
+                level = left[depth]
+            elif depth == N - 1 - y:
+                level = bottom[depth]
+            else:
+                level = right[depth]
+            if depth == 0 and (x == 0 or y == 0) and x < 15 and y < 15:
+                level = 6
+            t.set(x, y, c[level])
+    for x, y in [(1, 1), (14, 1), (1, 14), (14, 14)]:
+        t.set(x, y, c[0])
 
 
-def framed(wood):
+def crossed(wood):
     t, c = Tile(f"crate:{wood}"), shades(wood)
+    _panel(t, c)
+    _brace(t, c, rising=True)
+    _brace(t, c, rising=False)
     _frame(t, c)
-    _boards(t, c)
-    return t
-
-
-def banded(wood):
-    """The same, with a rail across the middle."""
-    t, c = framed(wood), shades(wood)
-    for x in range(3, 13):
-        for y, level in [(6, 6), (7, 5), (8, 4), (9, 1)]:
-            _grain(t, x, y, level, c) if y < 9 else t.set(x, y, c[1])
-    for x in (4, 11):
-        t.set(x, 7, c[0])
-    return t
-
-
-def braced(wood):
-    """The same, with the corner-to-corner brace of a shipping crate."""
-    t, c = framed(wood), shades(wood)
-    for x in range(3, 13):
-        y = 15 - x
-        for dy, level in [(-1, 6), (0, 5), (1, 4), (2, 0)]:
-            if 3 <= y + dy <= 12:
-                t.set(x, y + dy, c[level])
     return t
 
 
 def _register(wood):
-    texture(wood + "_crate")(lambda t: framed(wood))
+    texture(wood + "_crate")(lambda t: crossed(wood))
 
 
 for _wood in WOODS:
@@ -114,9 +107,9 @@ def _number(s, n, x, y):
 def sheet():
     DIGITS.update({0: "###/#.#/#.#/#.#/###", 6: "###/#../###/#.#/###", 7: "###/..#/..#/.#./.#.",
                    8: "###/#.#/###/#.#/###", 9: "###/#.#/###/..#/###"})
-    tiles = [framed(w) for w in WOODS] + [banded("oak"), braced("oak")]
+    tiles = [crossed(w) for w in WOODS]
     cw, ch = 128 + 12 + 64 + 30, 128 + 38
-    s = preview.Sheet(4 * cw + 10, 4 * ch + 10)
+    s = preview.Sheet(4 * cw + 10, 3 * ch + 10)
     for k, t in enumerate(tiles):
         x, y = 14 + (k % 4) * cw, 10 + (k // 4) * ch
         _number(s, k + 1, x, y)
@@ -130,5 +123,5 @@ def sheet():
 if __name__ == "__main__":
     os.makedirs(os.path.join(ROOT, "textures", "classic"), exist_ok=True)
     for wood in WOODS:
-        png.write(os.path.join(ROOT, "textures", "classic", wood + "_crate.png"), N, N, framed(wood).p)
+        png.write(os.path.join(ROOT, "textures", "classic", wood + "_crate.png"), N, N, crossed(wood).p)
     print(sheet())
