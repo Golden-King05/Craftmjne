@@ -17,3 +17,4 @@ Classic oak: bark, cut end, planks and leaves. Five takes, mixable by number and
 - Birch bark and planks good, need a little more shading.
 - Shaded logs and planks approved. Leaves next.
 - Some leaves show where the tiles meet in a 3x3.
+- Seamless oak leaves approved. Wants other trees to have their own kind of leaf.

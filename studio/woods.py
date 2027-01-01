@@ -143,17 +143,59 @@ def planks(t, name):
     return placed(t, ["".join(row) for row in rows], *WOODS[name][1])
 
 
-# One leaf or spray as (dx, dy, tone): lit at its top left, shaded at its foot.
-BROAD = [[(0, 0, 3), (1, 0, 2), (0, 1, 2), (1, 1, 1), (2, 1, 1)],
-         [(0, 0, 3), (1, 1, 2), (0, 1, 2), (1, 2, 1)],
-         [(1, 0, 3), (0, 1, 2), (1, 1, 2), (2, 0, 2), (1, 2, 1)]]
-NEEDLE = [[(0, -1, 3), (-1, 0, 2), (0, 0, 1), (1, 0, 2), (0, 1, 1)]]
+# Leaves. A kind is its shape and how it fills a tile; the colours come separately, and every
+# kind goes through the same no-landmark rules. One leaf or spray is (dx, dy, tone), lit at its
+# top left and shaded at its foot.
+CLUMP = [(0, 0), (1, 0), (0, 1), (-1, 1)]  # the dim foliage behind
+ACROSS = [(0, 0), (1, 0), (2, 0), (3, 0)]
+DOWN = [(0, 0), (0, 1), (0, 2), (0, 3)]
+
+
+def kind(shapes, back=52, front=21, gap=2.7, clump=CLUMP, open_=0.31, hole=4):
+    return dict(shapes=shapes, back=back, front=front, gap=gap, clump=clump, open=open_, hole=hole)
+
+
+LEAF_KINDS = {
+    # medium broad leaves
+    "broad": kind([[(0, 0, 3), (1, 0, 2), (0, 1, 2), (1, 1, 1), (2, 1, 1)],
+                   [(0, 0, 3), (1, 1, 2), (0, 1, 2), (1, 2, 1)],
+                   [(1, 0, 3), (0, 1, 2), (1, 1, 2), (2, 0, 2), (1, 2, 1)]]),
+    # crosses of needles
+    "needle": kind([[(0, -1, 3), (-1, 0, 2), (0, 0, 1), (1, 0, 2), (0, 1, 1)]], back=44, front=22),
+    # little round leaves with plenty of sky
+    "small": kind([[(0, 0, 4), (1, 0, 3), (0, 1, 2), (1, 1, 1)], [(0, 0, 3), (1, 0, 2)]],
+                  back=30, front=24, gap=2.4, clump=CLUMP[:2], open_=0.40),
+    # heavy, dense bunches, no two alike
+    "heavy": kind([[(0, 0, 3), (1, 0, 3), (-1, 1, 2), (0, 1, 2), (1, 1, 2), (0, 2, 1), (1, 2, 1)],
+                   [(0, 0, 3), (1, 0, 2), (2, 0, 2), (0, 1, 2), (1, 1, 1), (2, 1, 1)],
+                   [(0, 0, 3), (0, 1, 3), (1, 1, 2), (0, 2, 2), (1, 2, 1), (1, 3, 1)],
+                   [(0, 0, 3), (1, 0, 2), (1, 1, 1)]],
+                  back=60, front=20, gap=2.6, open_=0.19, hole=3),
+    # big pointed leaves, wider than tall, long and short
+    "large": kind([[(0, 0, 2), (1, 0, 2), (0, 1, 2), (1, 1, 3), (2, 1, 3), (3, 1, 2), (1, 2, 1), (2, 2, 1)],
+                   [(1, 0, 2), (2, 0, 2), (0, 1, 2), (1, 1, 3), (2, 1, 2), (1, 2, 1)],
+                   [(0, 0, 2), (1, 0, 3), (2, 0, 2), (1, 1, 1), (2, 1, 1), (3, 1, 1)]],
+                  back=46, front=24, gap=2.6, open_=0.27),
+    # flat sprays, running across
+    "flat": kind([[(0, 0, 2), (1, 0, 3), (2, 0, 4), (3, 0, 3), (4, 0, 2), (1, 1, 1), (2, 1, 1), (3, 1, 0)]],
+                 back=36, front=17, gap=3.0, clump=ACROSS, open_=0.37, hole=6),
+    # hanging strands, running down
+    "hanging": kind([[(0, 0, 4), (0, 1, 3), (0, 2, 3), (0, 3, 2), (0, 4, 1), (1, 1, 2), (1, 2, 1)]],
+                    back=34, front=18, gap=3.0, clump=DOWN, open_=0.38, hole=6),
+    # five-petal flowers over leaves
+    "blossom": kind([[(0, -1, 4), (-1, 0, 3), (0, 0, 1), (1, 0, 3), (0, 1, 2)]],
+                    back=58, front=16, gap=3.2, open_=0.25),
+}
+# which kind each tree wears
+WEARS = {"oak": "broad", "birch": "small", "spruce": "needle", "dark_oak": "heavy",
+         "jungle": "large", "acacia": "flat", "willow": "hanging", "cherry": "blossom"}
+# trees with leaves but no wood of their own yet
+MORE_LEAVES = {"willow": ("#42581f", "#58722a", "#718d36", "#8aa644", "#a3bd57"),
+               "cherry": ("#8a4660", "#a85c78", "#c77a94", "#de9bb0", "#efc3cf")}
 
 
 # What gives a tile away in a wall is a landmark: one big hole or bright clump that turns up
 # every sixteen pixels. So holes are kept small and the light is spread evenly.
-OPEN = 0.31  # share of a leaf tile that is see-through
-BIGGEST_HOLE = 4
 
 
 def _beside(i):
@@ -185,16 +227,16 @@ def _window(i, reach=2):
     return [((y + dy) % N) * N + (x + dx) % N for dy in range(-reach, reach + 1) for dx in range(-reach, reach + 1)]
 
 
-def _spread_holes(t, greens):
+def _spread_holes(t, greens, leaf):
     """Plugs the big holes and opens small ones where there are fewest."""
     while True:
-        big = [patch for patch in _holes(t.p) if len(patch) > BIGGEST_HOLE]
+        big = [patch for patch in _holes(t.p) if len(patch) > leaf["hole"]]
         if not big:
             break
         patch = max(big, key=len)
         t.p[max(patch, key=lambda i: (sum(not t.p[j][3] for j in _beside(i)), i))] = greens[0]
     tries = 0
-    while sum(not c[3] for c in t.p) < OPEN * N * N and tries < 2000:
+    while sum(not c[3] for c in t.p) < leaf["open"] * N * N and tries < 2000:
         tries += 1
         # the emptiest of holes among a random handful, so they stay spread but not regular
         some = [i for i in t.rng.sample(range(N * N), 12) if t.p[i][3]]
@@ -202,7 +244,7 @@ def _spread_holes(t, greens):
             continue
         i = min(some, key=lambda i: sum(not t.p[j][3] for j in _window(i)))
         was, t.p[i] = t.p[i], CLEAR
-        if any(len(patch) > BIGGEST_HOLE for patch in _holes(t.p)):
+        if any(len(patch) > leaf["hole"] for patch in _holes(t.p)):
             t.p[i] = was
 
 
@@ -216,15 +258,15 @@ def _unevenness(p, greens):
     return patches + lines * 6
 
 
-def _foliage(t, greens, needles):
-    for x, y in scatter(t.rng, 44 if needles else 52, gap=1.4):
+def _foliage(t, greens, leaf):
+    for x, y in scatter(t.rng, leaf["back"], gap=1.4):
         turn = t.rng.choice([-1, 1])  # half lean each way, so nothing runs diagonally
-        for dx, dy in [(0, 0), (1, 0), (0, 1), (-1, 1)][:t.rng.choice([2, 3, 4])]:
+        clump = leaf["clump"]
+        for dx, dy in clump[:t.rng.choice([2, 3, 4][:max(1, len(clump) - 1)])]:
             t.set(x + turn * dx, y + dy, greens[t.rng.choice([0, 0, 1])])
-    shapes = NEEDLE if needles else BROAD
-    for x, y in scatter(t.rng, 22 if needles else 21, gap=2.7):
+    for x, y in scatter(t.rng, leaf["front"], gap=leaf["gap"]):
         turn = t.rng.choice([-1, 1])
-        for dx, dy, tone in t.rng.choice(shapes):
+        for dx, dy, tone in t.rng.choice(leaf["shapes"]):
             # a few leaves sit further in
             lift = t.rng.choices([-1, 0], [3, 7])[0] if tone == 3 else 0
             t.set(x + turn * dx, y + dy, greens[tone + lift])
@@ -233,16 +275,18 @@ def _foliage(t, greens, needles):
 
 def leaves(t, name):
     """Open foliage in two layers: dim clumps behind, lit leaves in front, sky between. Many
-    layouts are tried and the most evenly spread one kept."""
-    greens = pal(*WOODS[name][2])
-    needles = name == "spruce"
+    layouts are tried and the one with the fewest landmarks kept."""
+    greens = pal(*(WOODS[name][2] if name in WOODS else MORE_LEAVES[name]))
+    wears = WEARS[name]
+    leaf = LEAF_KINDS[wears]
+    # Seeded by the kind, so trees wearing the same one share a shape.
+    seed = {"broad": "False", "needle": "True"}.get(wears, wears)
     best = None
     for attempt in range(300):
-        # The same seeds for every wood, so they share a shape as well as a method.
         trial = t.copy()
-        trial.rng.seed(f"craftmjne:classic:leaves:{needles}:{attempt}")
-        _foliage(trial, greens, needles)
-        _spread_holes(trial, greens)
+        trial.rng.seed(f"craftmjne:classic:leaves:{seed}:{attempt}")
+        _foliage(trial, greens, leaf)
+        _spread_holes(trial, greens, leaf)
         score = _unevenness(trial.p, greens)
         if best is None or score < best[0]:
             best = (score, trial.p)
@@ -262,6 +306,8 @@ def _register(name, part, paint):
 for _name in ORDER:
     for _part, _paint in PARTS:
         _register(_name, _part, _paint)
+for _name in MORE_LEAVES:
+    _register(_name, "leaves", leaves)
 
 
 def tiles(name):

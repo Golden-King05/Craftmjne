@@ -11,6 +11,8 @@ import woods
 from forge import DIGITS
 
 DIGITS[6] = "###/#../###/#.#/###"
+DIGITS[7] = "###/..#/..#/.#./.#."
+DIGITS[8] = "###/#.#/###/#.#/###"
 # L leaves, T trunk
 TREE = [".LLL.", "LLLLL", "LLTLL", "..T..", "..T..", "..T.."]
 
@@ -50,5 +52,25 @@ def main():
     render([woods.tiles(name) for name in woods.ORDER], out)
 
 
+def kinds():
+    """Every kind of leaf as an enlarged 3x3 wall, which is where a repeat shows."""
+    names = list(woods.WEARS)
+    side = 3 * 16 * 4
+    s = preview.Sheet(4 * (side + 16) + 16, 2 * (side + 34) + 8)
+    for k, name in enumerate(names):
+        x, y = 16 + (k % 4) * (side + 16), 8 + (k // 4) * (side + 34)
+        for j, line in enumerate(DIGITS[k + 1].split("/")):
+            for i, ch in enumerate(line):
+                if ch == "#":
+                    for dy in range(4):
+                        for dx in range(4):
+                            s.px(x + i * 4 + dx, y + j * 4 + dy, (235, 235, 240, 255))
+        wall(s, woods.T["leaves" if name == "oak" else name + "_leaves"](), x, y + 24, scale=4)
+    out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "classic-leaves.png")
+    s.save(out)
+    print(out)
+
+
 if __name__ == "__main__":
     main()
+    kinds()

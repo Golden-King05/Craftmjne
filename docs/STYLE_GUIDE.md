@@ -46,6 +46,7 @@ and add to it after every review.** It overrides the general rules below.
 | Birch bark and all planks "look good, just need a little more shading" | give flat surfaces depth: each plank lit at the top and shaded to its foot, **joints softer than seams**; grooves get a lit lip below, marks a shadow |
 | Shaded planks and birch "look amazing" | **approved: the whole Classic log strategy** (bark, cut end, planks) in `studio/woods.py` |
 | You can see where some leaf tiles meet in a 3x3 | no landmarks: holes of 4 pixels at most and unevenly shaped, no lone bright specks, no solid rows. **Always check a 3x3 wall enlarged** (scale 8), not only at sheet size |
+| Seamless leaves "look really good", but most trees looked alike; must handle other leaves | **oak leaves approved ("perfect").** A leaf *kind* (shape, fill, openness) is separate from colour: `LEAF_KINDS`/`WEARS` in `studio/woods.py`. A new tree picks a kind or adds one. Big leaves repeat more visibly: give them several shapes |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
