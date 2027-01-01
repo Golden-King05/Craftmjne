@@ -38,7 +38,7 @@ class Presets(unittest.TestCase):
         spots = [i for i, c in enumerate(drawing) if c in iron]
         self.assertGreater(len(spots), 100)
         woods = presets.every_wood(preset)
-        self.assertEqual(len(woods), 13)
+        self.assertEqual(len(woods), 14)  # the game's woods and red cedar
         for wood, faces in woods.items():
             made = faces["side"].p
             for i in range(256):

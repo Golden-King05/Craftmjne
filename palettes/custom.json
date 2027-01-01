@@ -61,6 +61,31 @@
      "a mod the owner has: four rustic stone textures"
     ]
    }
+  },
+  "wood": {
+   "red_cedar": {
+    "colours": [
+     "#39312b",
+     "#483932",
+     "#5c433c",
+     "#664a41",
+     "#705246",
+     "#7f5d4d",
+     "#876451"
+    ],
+    "shares": [
+     11.3,
+     9.4,
+     7.0,
+     18.4,
+     18.8,
+     20.3,
+     14.8
+    ],
+    "from": [
+     "the owner's mod wood, from its planks"
+    ]
+   }
   }
  }
 }

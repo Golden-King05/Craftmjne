@@ -9,6 +9,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import palettes
 import png
 import preview
 from canvas import N, Tile, lum, mix, rgb
@@ -18,13 +19,15 @@ from vanilla_palettes import PLANKS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WOODS = list(PLANKS)
+MOD_WOODS = ["red_cedar"]  # the owner's, made beside the others but kept off the sheet
 BLACK = (0, 0, 0, 255)
 
 
 def shades(wood):
     """Nine levels. 3 to 8 are the wood's own plank colours, dark to light; 0 to 2 are the same
     wood in shadow, as the plank colours alone are too close together to give any depth."""
-    own = [rgb(h) for h in PLANKS[wood]]
+    # a wood the game does not have, such as red cedar, comes from the palettes
+    own = [rgb(h) for h in PLANKS[wood]] if wood in PLANKS else palettes.colours("wood/" + wood)
     shadow = [mix(own[0], BLACK, k) for k in (0.42, 0.27, 0.13)]
     levels = shadow + [own[round(k / 5 * (len(own) - 1))] for k in range(6)]
     return as_oak(levels) if wood == "bamboo" else levels
@@ -159,6 +162,6 @@ def sheet():
 
 if __name__ == "__main__":
     os.makedirs(os.path.join(ROOT, "textures", "classic"), exist_ok=True)
-    for wood in WOODS:
+    for wood in WOODS + MOD_WOODS:
         png.write(os.path.join(ROOT, "textures", "classic", wood + "_crate.png"), N, N, crossed(wood).p)
     print(sheet())
