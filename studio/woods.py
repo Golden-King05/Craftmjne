@@ -143,15 +143,56 @@ def planks(t, name):
     return placed(t, ["".join(row) for row in rows], *WOODS[name][1])
 
 
+# One leaf or spray as (dx, dy, tone): lit at its top left, shaded at its foot.
+BROAD = [[(0, 0, 3), (1, 0, 2), (0, 1, 2), (1, 1, 1), (2, 1, 1)],
+         [(0, 0, 3), (1, 1, 2), (0, 1, 2), (1, 2, 1)],
+         [(1, 0, 3), (0, 1, 2), (1, 1, 2), (2, 0, 2), (1, 2, 1)]]
+NEEDLE = [[(0, -1, 3), (-1, 0, 2), (0, 0, 1), (1, 0, 2), (0, 1, 1)]]
+
+
+def _unevenness(p):
+    """How much the holes bunch up: a wall of the block shows it as stripes. Looks at the
+    share of holes in every 4-wide band, across and down (wrapping)."""
+    holes = [[not p[y * N + x][3] for x in range(N)] for y in range(N)]
+    share = sum(map(sum, holes)) / (N * N)
+    off = 0.0
+    for a in range(N):
+        across = sum(holes[y][(a + k) % N] for y in range(N) for k in range(4)) / (4 * N)
+        down = sum(holes[(a + k) % N][x] for x in range(N) for k in range(4)) / (4 * N)
+        off += (across - share) ** 2 + (down - share) ** 2
+    return off + (share - 0.32) ** 2 * 40  # and about a third open
+
+
+def _foliage(t, greens, needles):
+    for x, y in scatter(t.rng, 44 if needles else 52, gap=1.4):
+        turn = t.rng.choice([-1, 1])  # half lean each way, so nothing runs diagonally
+        for dx, dy in [(0, 0), (1, 0), (0, 1), (-1, 1)][:t.rng.choice([2, 3, 4])]:
+            t.set(x + turn * dx, y + dy, greens[t.rng.choice([0, 0, 1])])
+    shapes = NEEDLE if needles else BROAD
+    for x, y in scatter(t.rng, 22 if needles else 21, gap=2.7):
+        turn = t.rng.choice([-1, 1])
+        for dx, dy, tone in t.rng.choice(shapes):
+            # a few leaves catch the sun, a few sit further in
+            lift = t.rng.choices([-1, 0, 1], [2, 6, 2])[0] if tone == 3 else 0
+            t.set(x + turn * dx, y + dy, greens[tone + lift])
+    return t
+
+
 def leaves(t, name):
-    """Small clumps the same in every direction: nothing big enough to repeat visibly."""
+    """Open foliage in two layers: dim clumps behind, lit leaves in front, sky between. Many
+    layouts are tried and the most evenly spread one kept."""
     greens = pal(*WOODS[name][2])
-    # One seed for every wood, so they share a shape as well as a method.
-    t.rng.seed("craftmjne:classic:leaves")
-    v = field(t.rng, [(0.8, 2, 2), (1.0, 1, 1)])
-    quantize(t, v, [CLEAR, *greens[:4]], [22, 22, 24, 20, 12])
-    for x, y in scatter(t.rng, 12, gap=3.0):
-        t.set(x, y, greens[4])
+    needles = name == "spruce"
+    best = None
+    for attempt in range(150):
+        # The same seeds for every wood, so they share a shape as well as a method.
+        trial = t.copy()
+        trial.rng.seed(f"craftmjne:classic:leaves:{needles}:{attempt}")
+        _foliage(trial, greens, needles)
+        score = _unevenness(trial.p)
+        if best is None or score < best[0]:
+            best = (score, trial.p)
+    t.p = best[1]
     return t
 
 

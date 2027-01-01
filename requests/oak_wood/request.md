@@ -15,3 +15,4 @@ Classic oak: bark, cut end, planks and leaves. Five takes, mixable by number and
 - Template bark in straight columns too uniform; cut end to follow the usual ring layout.
 - Logs look really good. Remove four dark dots on the cut end; birch bark needs more work.
 - Birch bark and planks good, need a little more shading.
+- Shaded logs and planks approved. Leaves next.

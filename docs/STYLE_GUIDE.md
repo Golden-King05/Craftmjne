@@ -44,6 +44,7 @@ and add to it after every review.** It overrides the general rules below.
 | Cut ends are "almost all identical" across woods: look at them | one layout for every wood: thin bark rim, then 1px square rings pale and darker by turns, light speckle. Studying a reference is fine; keep the copy check under its limit and never commit it |
 | Log theory "looks really good"; four much darker dots on the cut ends | **Classic log template approved.** No speckle that stands out from its ring. Woods are mostly recolours for now; per-wood differences can come later |
 | Birch bark and all planks "look good, just need a little more shading" | give flat surfaces depth: each plank lit at the top and shaded to its foot, **joints softer than seams**; grooves get a lit lip below, marks a shadow |
+| Shaded planks and birch "look amazing" | **approved: the whole Classic log strategy** (bark, cut end, planks) in `studio/woods.py` |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
