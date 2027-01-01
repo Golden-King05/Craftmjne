@@ -44,7 +44,7 @@ STONES = {
                     dark=14, light=12, deep=2),
     "diorite": dict(ramp=("#606060", "#7b7b7b", "#8b8b8b", "#a4a2a2", "#bebfc1", "#cececf", "#e9e9e9"),
                     dark=14, light=12, deep=2),
-    "andesite": dict(ramp=("#4c4c4c", "#626262", "#747474", "#7f7f7f", "#8a8a8e", "#9c9c9c", "#aaaba2"),
+    "andesite": dict(ramp=("#4c4c4c", "#626262", "#747474", "#7f7f7f", "#8a8a8e", "#979798", "#aaaba2"),
                      dark=13, light=12, deep=2),
 }
 
