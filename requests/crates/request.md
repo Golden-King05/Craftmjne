@@ -13,3 +13,4 @@ textures (colours only). Painter: studio/crates.py.
 - Plank-only version "looks worse": no depth, not much shadow.
 - Depth version "way closer", needs a little more refining.
 - Some crates still under-detailed, bamboo for sure.
+- Preferred the previous version; bamboo only needs the same texture as the others, showing as well.

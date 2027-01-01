@@ -19,23 +19,25 @@ from vanilla_palettes import PLANKS
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WOODS = list(PLANKS)
 BLACK = (0, 0, 0, 255)
-FLOOR = 56  # and the least average brightness, so a dark wood's shadows don't turn black
-SPREAD = 68  # the least difference in brightness a wood's colours are painted with
 
 
 def shades(wood):
     """Nine levels. 3 to 8 are the wood's own plank colours, dark to light; 0 to 2 are the same
     wood in shadow, as the plank colours alone are too close together to give any depth."""
     own = [rgb(h) for h in PLANKS[wood]]
-    span = lum(own[-1]) - lum(own[0])
-    if span < SPREAD:  # or the grain can't be seen at all
-        middle = sum(map(lum, own)) / len(own)
-        grow = min(1.7, SPREAD / span)
-        own = [tuple(max(0, min(255, round(v + (lum(c) - middle) * (grow - 1)))) for v in c[:3]) + (255,) for c in own]
-    lift = round(max(0, FLOOR - sum(map(lum, own)) / len(own)))
-    own = [tuple(min(255, v + lift) for v in c[:3]) + (255,) for c in own]
     shadow = [mix(own[0], BLACK, k) for k in (0.42, 0.27, 0.13)]
-    return shadow + [own[round(k / 5 * (len(own) - 1))] for k in range(6)]
+    levels = shadow + [own[round(k / 5 * (len(own) - 1))] for k in range(6)]
+    return as_oak(levels) if wood == "bamboo" else levels
+
+
+def as_oak(levels):
+    """Bamboo's own colours change hue more than they change brightness, so the crate's grain
+    and shadows vanished in them. It keeps its yellow and takes oak's steps of light and dark."""
+    oak, middle = shades("oak"), levels[5]
+    grey = (round(lum(middle)),) * 3 + (255,)
+    middle = mix(middle, grey, 0.2)  # a little quieter, as a full face of it glared
+    scale = lum(levels[8]) / lum(oak[8])  # its lightest stays its lightest, so nothing clips
+    return [tuple(min(255, round(v * lum(oak[k]) * scale / lum(middle))) for v in middle[:3]) + (255,) for k in range(9)]
 
 
 # Grain, as on the planks: short dashes a step up or down, running along each board. Read at
@@ -121,74 +123,11 @@ def crossed(wood):
     t.set(7, 7, c[8])
     t.set(8, 8, c[2])
     _frame(t, c)
-    _knots(t, c)
     return t
-
-
-# Knots and short cracks, as (x, y, level): on the frame and on what shows of the panel.
-KNOTS = [(5, 1, 3), (6, 1, 4), (1, 9, 4), (1, 10, 3), (10, 14, 3), (11, 14, 2), (14, 5, 2), (14, 6, 3),
-         (4, 8, 1), (11, 7, 1), (11, 8, 2), (7, 12, 1)]
-
-
-def _knots(t, c):
-    for x, y, level in KNOTS:
-        t.set(x, y, c[level])
-        if y < 3:  # a light fleck beside the ones along the top
-            t.set(x + 2, y, c[8])
-
-
-# Bamboo is canes, not sawn boards: round across, with a pale band and a dark line at each joint.
-def _cane(t, c, cells, round_, joints):
-    """`cells` is (x, y, along, across) for each pixel of a cane; `round_` is the level across it."""
-    for x, y, along, across in cells:
-        level = round_[across]
-        if along in joints:
-            level = min(8, level + 2)
-        elif along - 1 in joints:
-            level = max(0, level - 2)
-        t.set(x, y, c[level])
-
-
-def bamboo(wood="bamboo"):
-    t, c = Tile(f"crate:{wood}"), shades(wood)
-    # upright canes behind, deep in shadow
-    for x in range(3, 13):
-        cane, across = divmod(x - 3, 2)
-        _cane(t, c, [(x, y, y, across) for y in range(3, 13)], (3, 1), [(5, 10, 7, 4, 9)[cane]])
-        for y in range(3, 13):
-            if y == 3 or x == 3:
-                t.set(x, y, c[1])
-    for rising in (True, False):
-        for x in range(3, 13):
-            middle = 15 - x if rising else x
-            for dy, across in [(-1, 0), (0, 1), (1, 2), (2, 3)]:
-                y = middle + dy
-                if not 3 <= y <= 12:
-                    continue
-                if across == 3:
-                    t.set(x, y, c[1])
-                else:
-                    _cane(t, c, [(x, y, x, across)], (8, 7, 5), [] if rising else [5])
-    # the frame: four poles, lit from the top left
-    _cane(t, c, [(x, y, x, y) for x in range(N) for y in range(3)], (8, 7, 5), [6])
-    _cane(t, c, [(x, 13 + k, x, k) for x in range(N) for k in range(3)], (6, 5, 3), [10])
-    _cane(t, c, [(k, y, y, k) for y in range(3, 13) for k in range(3)], (8, 6, 4), [8])
-    _cane(t, c, [(13 + k, y, y, k) for y in range(3, 13) for k in range(3)], (6, 5, 3), [6])
-    # lashed at the corners
-    for x0, y0 in [(0, 0), (13, 0), (0, 13), (13, 13)]:
-        for k in range(3):
-            t.set(x0 + k, y0 + k, c[2])
-            t.set(x0 + 2 - k, y0 + k, c[3])
-        t.set(x0 + 1, y0 + 1, c[8])
-    return t
-
-
-def crate(wood):
-    return bamboo() if wood == "bamboo" else crossed(wood)
 
 
 def _register(wood):
-    texture(wood + "_crate")(lambda t: crate(wood))
+    texture(wood + "_crate")(lambda t: crossed(wood))
 
 
 for _wood in WOODS:
@@ -208,7 +147,7 @@ def _number(s, n, x, y):
 def sheet():
     DIGITS.update({0: "###/#.#/#.#/#.#/###", 6: "###/#../###/#.#/###", 7: "###/..#/..#/.#./.#.",
                    8: "###/#.#/###/#.#/###", 9: "###/#.#/###/..#/###"})
-    tiles = [crate(w) for w in WOODS]
+    tiles = [crossed(w) for w in WOODS]
     cw, ch = 128 + 12 + 64 + 30, 128 + 38
     s = preview.Sheet(4 * cw + 10, 3 * ch + 10)
     for k, t in enumerate(tiles):
@@ -224,5 +163,5 @@ def sheet():
 if __name__ == "__main__":
     os.makedirs(os.path.join(ROOT, "textures", "classic"), exist_ok=True)
     for wood in WOODS:
-        png.write(os.path.join(ROOT, "textures", "classic", wood + "_crate.png"), N, N, crate(wood).p)
+        png.write(os.path.join(ROOT, "textures", "classic", wood + "_crate.png"), N, N, crossed(wood).p)
     print(sheet())

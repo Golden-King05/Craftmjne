@@ -52,7 +52,7 @@ and add to it after every review.** It overrides the general rules below.
 | X crates "way better", but detailing and shading "look off" against Minecraft | a made wooden block is built like planks: grainy boards, one-pixel seams, **only the wood's own colours**. No smooth bevels, mixed-in black or white, or cast-shadow gradients. Compare side by side with real blocks before sending |
 | Crates in plank colours only: "looks worse", no depth or shadow | **depth comes first on a made block**: shadow shades darker than the wood's own palette under the frame and braces, lit top-left edges, with plank grain on every board. Grain is no substitute for shadow |
 | Shadowed crates "way closer", refine | keep the structure; crisp lit and shaded edges (grain on faces only), one-pixel cast shadow, cross clearly lighter than the panel |
-| Some crates under-detailed, "bamboo for sure" | build to the material (bamboo is canes with pale joints, not boards); where a wood's colours sit too close to show grain, spread them apart, and lift very dark woods |
+| Some crates under-detailed, "bamboo for sure"; then "I like the last version a little bit better. Bamboo just needed ... the same texture as all the others" | one crate texture for every wood: no per-material builds, knots or widened palettes. If one wood hides the detail (bamboo), fix its colour steps only (`as_oak`) |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
