@@ -19,6 +19,11 @@ push texturing work only here.
    coverage, structure), not only in colour.
 6. `forge.py sheet`, then **look at the sheet yourself** and fix what reads wrong before
    sending it. Judge the tiled view as much as the single tile.
+6b. Before sending: `python3 studio/check.py` (stray dots, repeat landmarks, slant; `forge.py
+   sheet` runs it too), `python3 studio/compare.py <mine> <reference.png>` beside the real
+   thing, and `python3 studio/scene.py <names>` to see blocks together. A clean check is not
+   approval: it only knows the mistakes it was built from. When a review catches a new one,
+   teach the check if a rule can tell it from what was approved.
 7. Send the sheet. Record what was asked and the answer in `request.md`, and add any style
    feedback to the guide's table. `forge.py pick` the chosen number.
 
@@ -27,3 +32,8 @@ test fails when what it guards is removed.
 
 Never copy or redistribute Mojang's textures, or anyone's. Imitating a style is the job;
 reproducing a particular texture is not.
+
+## Reading a critique
+
+Reviews come as block, part, what is wrong, and sometimes how much ("birch bark, knots, too
+even, a little"). Change only what was named: widening a fix has lost approved work before.

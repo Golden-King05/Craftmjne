@@ -21,6 +21,7 @@ from collections import Counter
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import check
 import png
 import preview
 from canvas import N, Tile
@@ -142,6 +143,9 @@ def sheet(request, style=None, root=None):
         found = copies(request, tile, root)
         if found:
             raise SystemExit(f"option {number} ({title}) is {found[1]:.0%} the same as {found[0]}: paint it differently")
+    for number, (title, tile) in enumerate(painted, 1):
+        for warning in check.check(tile.p):
+            print(f"  check option {number}: {warning}")
     cell_w, cell_h = 8 * N + 6 + 3 * N * 3 + 6 + 64, 8 * N + 14
     s = preview.Sheet(cell_w + 50, cell_h * len(painted) + 10)
     for k, (title, tile) in enumerate(painted):

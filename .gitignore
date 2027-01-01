@@ -3,3 +3,5 @@ __pycache__/
 # never committed.
 requests/*/reference*
 requests/*/*.view.png
+# Side by sides hold other people's art too.
+compare/
