@@ -71,6 +71,7 @@ and add to it after every review.** It overrides the general rules below.
 | "Do that treatment to all the blocks then, so they're all uniform" | the whole terracotta set shares one grain: faint stains, spread evenly (`carvings.even`) |
 | Mod sidings (lap and shake) | Keep the owner's layout and paints; add depth with the shadow under each board or course, a lit lower edge, and grain in streaks. |
 | Shake shingles "this is perfect" | even courses, three wide shingles each, a few ending a row short, two grain lines apiece. Chosen over later ragged and narrow versions: don't push shingles away from tidy courses (`sidings.py`) |
+| Red cedar log and leaves (owner's mod) | the Classic templates, with stringy shredded bark and a hanging cedar spray for leaves; cut end in the plank colours (`woods.py`, `red_cedar.py`). Awaiting the owner's view |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

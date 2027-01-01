@@ -58,6 +58,10 @@ WOODS = {
     "acacia": (("#43403a", "#525049", "#615e57", "#706d65", "#807c73"),
                ("#6e3a1d", "#8a4a24", "#a85d30", "#b56938", "#c17440", "#cc8049"),
                ("#3d4c1a", "#4e6021", "#60742a", "#738834", "#889d40")),
+    # the owner's mod wood: its cut end uses the colours of their planks
+    "red_cedar": (("#2a1f1b", "#392a24", "#4a362e", "#5b433a", "#6d5246"),
+                  ("#39312b", "#483932", "#664a41", "#705246", "#8a6553", "#977060"),
+                  ("#1d3020", "#294129", "#365431", "#47693a", "#5c8046")),
 }
 ORDER = list(WOODS)
 
@@ -86,8 +90,29 @@ def _bark_rows():
     return ["".join(str(columns[x][y]) for x in range(N)) for y in range(N)]
 
 
+# Cedar bark is stringy: the same columns as other barks but in long shreds, each next to a
+# furrow or a ridge. (x, y, length, tone) laid over a mostly middle-toned ground.
+def _shred_rows():
+    rng = random.Random("craftmjne:classic:cedar-bark:3")
+    rows = [[None] * N for _ in range(N)]
+    for x in range(N):
+        furrow = x % 3 == 0 or x == 14
+        y = start = rng.randrange(N)
+        last = None
+        while y < start + N:
+            length = min(rng.choice([4, 5, 6, 7, 8]), start + N - y)
+            tones = (0, 1, 2) if furrow else (2, 3, 4)
+            tone = rng.choice([v for v in tones if v != last])
+            for k in range(length):
+                rows[(y + k) % N][x] = tone
+            y, last = y + length, tone
+    return ["".join(map(str, row)) for row in rows]
+
+
 def side(t, name):
     bark = WOODS[name][0]
+    if name == "red_cedar":
+        return placed(t, _shred_rows(), *bark)
     if name != "birch":
         return placed(t, _bark_rows(), *bark)
     skin, dark = pal(*BIRCH_PALE), pal(*BIRCH_DARK)
@@ -185,10 +210,15 @@ LEAF_KINDS = {
     # five-petal flowers over leaves
     "blossom": kind([[(0, -1, 4), (-1, 0, 3), (0, 0, 1), (1, 0, 3), (0, 1, 2)]],
                     back=58, front=16, gap=3.2, open_=0.25),
+    # a cedar's flat sprays: a stem hanging down with scales either side of it
+    "cedar": kind([[(0, 0, 4), (0, 1, 3), (-1, 1, 3), (0, 2, 2), (1, 2, 3), (0, 3, 2), (-1, 3, 2), (0, 4, 1)],
+                   [(0, 0, 3), (0, 1, 2), (1, 1, 3), (0, 2, 2), (-1, 2, 3), (0, 3, 1), (1, 3, 2)],
+                   [(0, 0, 3), (0, 1, 2), (-1, 1, 2), (1, 1, 2), (0, 2, 1)]],
+                  back=50, front=20, gap=2.7, clump=DOWN[:3], open_=0.28, hole=5),
 }
 # which kind each tree wears
 WEARS = {"oak": "broad", "birch": "small", "spruce": "needle", "dark_oak": "heavy",
-         "jungle": "large", "acacia": "flat", "willow": "hanging", "cherry": "blossom"}
+         "jungle": "large", "acacia": "flat", "willow": "hanging", "cherry": "blossom", "red_cedar": "cedar"}
 # trees with leaves but no wood of their own yet
 MORE_LEAVES = {"willow": ("#42581f", "#58722a", "#718d36", "#8aa644", "#a3bd57"),
                "cherry": ("#8a4660", "#a85c78", "#c77a94", "#de9bb0", "#efc3cf")}

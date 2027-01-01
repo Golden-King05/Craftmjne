@@ -13,6 +13,7 @@ from forge import DIGITS
 DIGITS[6] = "###/#../###/#.#/###"
 DIGITS[7] = "###/..#/..#/.#./.#."
 DIGITS[8] = "###/#.#/###/#.#/###"
+DIGITS[9] = "###/#.#/###/..#/###"
 # L leaves, T trunk
 TREE = [".LLL.", "LLLLL", "LLTLL", "..T..", "..T..", "..T.."]
 
@@ -56,7 +57,7 @@ def kinds():
     """Every kind of leaf as an enlarged 3x3 wall, which is where a repeat shows."""
     names = list(woods.WEARS)
     side = 3 * 16 * 4
-    s = preview.Sheet(4 * (side + 16) + 16, 2 * (side + 34) + 8)
+    s = preview.Sheet(4 * (side + 16) + 16, ((len(names) + 3) // 4) * (side + 34) + 8)
     for k, name in enumerate(names):
         x, y = 16 + (k % 4) * (side + 16), 8 + (k // 4) * (side + 34)
         for j, line in enumerate(DIGITS[k + 1].split("/")):
