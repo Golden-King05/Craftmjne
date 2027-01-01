@@ -68,6 +68,7 @@ and add to it after every review.** It overrides the general rules below.
 | Polished top and bottom for the carvings: "perfect" | **approved: the carved terracotta set** (arch, panel, cap) |
 | Terracotta bricks: repetition shows in a 3x3, "more on the pale parts"; the pale parts themselves are fine | spread grain and stains evenly in small pieces (try many layouts, keep the least patchy; pale clumps of 3 at most) rather than removing them |
 | Stone and mud terracotta bricks "still bad offenders" for repetition | on a plain wall, fade the blotches as well as spreading them (stain 0.18, pale clumps of 2) |
+| "Do that treatment to all the blocks then, so they're all uniform" | the whole terracotta set shares one grain: faint stains, spread evenly (`carvings.even`) |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

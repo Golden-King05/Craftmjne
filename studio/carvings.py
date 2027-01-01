@@ -9,6 +9,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import check
 import png
 import preview
 from canvas import N, Tile, field, lum, mix, rgb
@@ -69,7 +70,7 @@ def _sink(level, cells):
             level[y + 1][x] = LIP
 
 
-def _stone(t, level, stain=0.45):
+def _stone(t, level):
     """Colours the levels with grain and stains, so no two neighbouring stretches are one flat
     colour."""
     grain = field(t.rng, [(1.0, 2, 2), (0.9, 1, 1), (0.5, 4, 4)])
@@ -86,12 +87,67 @@ def _stone(t, level, stain=0.45):
                 step = min(0, step)  # cuts and lips only vary darker, so they stay crisp
             colour = tone(TONES[max(0, min(9, k + step))])
             if stains[i] > edge and 2 < k < LIP:
-                colour = mix(colour, tone(STAIN), stain)
+                colour = mix(colour, tone(STAIN), QUIET)
             t.set(x, y, colour)
 
 
+PALE = 8  # this much brighter than the plan makes a pixel one of the pale ones
+QUIET = 0.18  # how strongly stains show: fainter than this set began, as walls showed its tiles
+BIGGEST = 2  # pale pixels touching; a bigger clump is what the eye picks out in a wall
+
+
+def _clumps(cells):
+    """The sizes of the connected groups of `cells`, wrapping at the tile's edges."""
+    left, sizes = set(cells), []
+    while left:
+        todo, size = [left.pop()], 0
+        while todo:
+            x, y = todo.pop()
+            size += 1
+            for q in (((x + 1) % N, y), ((x - 1) % N, y), (x, (y + 1) % N), (x, (y - 1) % N)):
+                if q in left:
+                    left.remove(q)
+                    todo.append(q)
+        sizes.append(size)
+    return sizes
+
+
+def repetition(t, level, biggest=BIGGEST):
+    """How much the grain and stains would show a wall's tiles: any patch, row or column lighter
+    or darker than the rest, and any pale clump too big. `level` is the plan under them."""
+    extra = [[lum(t.get(x, y)) - lum(tone(TONES[level[y][x]])) for x in range(N)] for y in range(N)]
+    mean = sum(map(sum, extra)) / (N * N)
+    patches = sum((sum(extra[(y + dy) % N][(x + dx) % N] for dx in range(-2, 3) for dy in range(-2, 3)) / 25 - mean) ** 2
+                  for x in range(N) for y in range(N))
+    lines = sum((sum(extra[k]) / N - mean) ** 2 + (sum(row[k] for row in extra) / N - mean) ** 2 for k in range(N))
+    pale = [(x, y) for y in range(N) for x in range(N) if extra[y][x] > PALE]
+    return patches + lines * 6 + sum(max(0, size - biggest) for size in _clumps(pale)) * 400
+
+
+def settle(t):
+    """A pixel that stands out on its own takes the colour of the neighbour nearest it in
+    brightness."""
+    for x, y in check.lone(t.p):
+        near = [t.get(x + dx, y + dy) for dx, dy in check.AROUND]
+        t.set(x, y, min(near, key=lambda c: abs(lum(c) - lum(t.get(x, y)))))
+    return t
+
+
+def even(name, level):
+    """A tile of `level` with grain and stains, from whichever of many layouts of them shows
+    its tiles least."""
+    best = None
+    for attempt in range(250):
+        t = Tile(name)
+        t.rng.seed(f"craftmjne:terracotta:{name}:{attempt}")
+        _stone(t, level)
+        score = repetition(t, level)
+        if best is None or score < best[0]:
+            best = (score, t)
+    return settle(best[1])
+
+
 def arch():
-    t = Tile("carving:arch")
     level = [[FACE] * N for _ in range(N)]
     # the pointed niche: where it starts on each row
     inside = {2: (7, 8), 3: (6, 9), 4: (5, 10), 5: (4, 11)}
@@ -104,12 +160,10 @@ def arch():
                 level[7 + j][3 + i] = CUT if mark == "D" else (LIP if j < 3 else LIP - 1)
     level[0], level[1] = [LIP] * N, [RAISED] * N  # the cap
     level[14], level[15] = [LIP] * N, [2] * N  # the ledge
-    _stone(t, level)
-    return t
+    return even("arch", level)
 
 
 def panel():
-    t = Tile("carving:panel")
     level = [[FACE] * N for _ in range(N)]
     _sink(level, {(x, y) for x in range(3, 13) for y in range(3, 13)})
     hexagon = [(6, 5), (7, 5), (8, 5), (9, 5), (5, 6), (10, 6), (4, 7), (11, 7),
@@ -128,8 +182,7 @@ def panel():
             level[y][x] = 2
     level[0], level[1] = [LIP] * N, [3] * N
     level[14], level[15] = [3] * N, [1] * N
-    _stone(t, level)
-    return t
+    return even("panel", level)
 
 
 # The top and bottom: polished flat, like polished andesite. Each string is a row of the face, a
@@ -155,7 +208,7 @@ def cap():
             t.set(x, y, tone(TONES[level[y][x]]))
     for x, y in ((3, 2), (9, 4), (5, 7), (12, 9), (2, 11), (8, 13)):  # the carvings' grey flecks
         for dx in (0, 1):
-            t.set(x + dx, y, mix(t.get(x + dx, y), tone(STAIN), 0.5))
+            t.set(x + dx, y, mix(t.get(x + dx, y), tone(STAIN), QUIET))
     return t
 
 
