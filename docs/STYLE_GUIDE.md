@@ -73,6 +73,8 @@ and add to it after every review.** It overrides the general rules below.
 | Shake shingles "this is perfect" | even courses, three wide shingles each, a few ending a row short, two grain lines apiece. Chosen over later ragged and narrow versions: don't push shingles away from tidy courses (`sidings.py`) |
 | Red cedar log and leaves (owner's mod) | the Classic templates, with stringy shredded bark and a hanging cedar spray for leaves; cut end in the plank colours (`woods.py`, `red_cedar.py`). Log "looks really good"; bark wanted "a little bit more detailing": same layout, half-shades inside each shred. Moving the shreds and adding cross breaks changed it too much. Then "I can see where each log box starts": a dark band and a dark side repeated every block. Slid and reordered the columns for even light |
 | Saplings (studied the game's) | a small copy of the tree's outline, stem showing and flaring at the foot, a few greens in ragged clumps, no outline stroke; a conifer is a cone. Of four red cedars the owner liked the drooping and the bushy most; slim and open fans were "fine, not my preference" (`sapling.py`) |
+| Red cedar doors | of three, the craftsman (three lights) is "best but needs some more detailing": casings, glazing bars, brackets, bevelled panels. The lodge is loved too, the tree "by no means bad". All kept (`doors.py`, rules in `docs/DOORS.md`) |
+| Boat item | every wood's is one shape: reuse it in the new colours, don't design one. It is the game's art, so the recolour goes to the owner and is never committed (`boat.py <textures>`) |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

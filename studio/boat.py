@@ -1,6 +1,10 @@
 """The red cedar boat: the entity skin and the item.
 
-    python3 studio/boat.py      # textures/custom/red_cedar/boat/
+    python3 studio/boat.py                    # the skin, in textures/custom/red_cedar/boat/
+    python3 studio/boat.py <.../textures>     # also the item, in reference/ (never committed)
+
+Every wood's boat item is the same sprite, so the item is the game's own in cedar colours. It is
+their art, which is why it stays out of the repository.
 
 The skin is 128x64, laid out for the game's own boat model: each box is (where its pieces start,
 width, height, depth), unfolded the usual way. Only the layout is the game's; the planks are ours.
@@ -12,10 +16,11 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import png
-from canvas import CLEAR, N, Tile, rgb
+from canvas import CLEAR, N, lum, rgb
 from doors import METAL, WOOD
 
-OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "textures", "custom", "red_cedar", "boat")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "textures", "custom", "red_cedar", "boat")
 W, H = 128, 64
 
 # name: (u, v, width, height, depth)
@@ -113,38 +118,22 @@ def skin():
     return s.p
 
 
-# The item: an open boat lying corner to corner, seen from above its near side, with a paddle
-# across it. '.' clear, digits wood.
-ITEM = (
-    "........11111...",
-    ".11....1999991..",
-    "1881..199222981.",
-    "1791.1992223881.",
-    ".11919966233881.",
-    "..1199226633861.",
-    "..1919223668841.",
-    ".1992193338861..",
-    "19966219388641..",
-    "1922663198641...",
-    "199236681941....",
-    "16993388619111..",
-    "146888864119981.",
-    ".14686641.17881.",
-    "..146441...17751",
-    "...1411.....111.",
-)
+def recolour(pixels):
+    """The item in cedar: each of its shades takes the cedar shade as far between dark and light."""
+    shades = [lum(c) for c in pixels if c[3]]
+    low, high = min(shades), max(shades)
+    return [rgb("#" + WOOD[1 + round((lum(c) - low) / (high - low) * 8)]) if c[3] else CLEAR for c in pixels]
 
 
-def item():
-    t = Tile("boat:item")
-    t.p = [rgb("#" + WOOD[int(c)]) if c not in ". " else CLEAR for row in ITEM for c in row]
-    return t
-
-
-def main():
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
     os.makedirs(OUT, exist_ok=True)
     png.write(os.path.join(OUT, "red_cedar_boat_entity.png"), W, H, skin())
-    png.write(os.path.join(OUT, "red_cedar_boat.png"), N, N, item().p)
+    if argv:
+        _, _, oak = png.read(os.path.join(argv[0], "item", "oak_boat.png"))
+        folder = os.path.join(ROOT, "reference")
+        os.makedirs(folder, exist_ok=True)
+        png.write(os.path.join(folder, "red_cedar_boat.png"), N, N, recolour(oak))
 
 
 if __name__ == "__main__":

@@ -27,4 +27,5 @@ building and lodge wood, so its three are craftsman (`doors.py`), barn lodge and
 ## Boats
 The skin is 128x64 on a fixed layout (five hull boards and two paddles, unfolded boxes; see
 `studio/boat.py`). Every wood is the same drawing in its own planks: boards lying across, paler
-rims, darker inside and end grain. The item is the boat seen from above at a slant, paddle across.
+rims, darker inside and end grain. The item is one shape in every wood, so a new wood recolours it
+(`boat.py <textures>`, into the untracked `reference/`).
