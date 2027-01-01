@@ -54,6 +54,9 @@ asking if useful, never commit or publish them, and never load their pixels into
 An approved design worth reusing is saved under `presets/<name>/` and made in any material with
 `studio/presets.py <name> <palette>`. There are two of the owner's: `cabinet` and `metal_trimmed_crate`; `all` as the palette makes every wood.
 
+`studio/catalog.py` makes `reference/blocks.html`, a searchable page of every block shape, to
+send the person asking (never commit or publish it).
+
 ## Reading a critique
 
 Reviews come as block, part, what is wrong, and sometimes how much ("birch bark, knots, too
