@@ -9,3 +9,4 @@ textures (colours only). Painter: studio/crates.py.
 
 ## Feedback
 - First set: "not it, the shading is bad and the texturing should be like a cross X".
+- X crates "way better", but detail and shading must match normal Minecraft textures.
