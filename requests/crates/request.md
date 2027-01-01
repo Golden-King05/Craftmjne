@@ -12,3 +12,4 @@ textures (colours only). Painter: studio/crates.py.
 - X crates "way better", but detail and shading must match normal Minecraft textures.
 - Plank-only version "looks worse": no depth, not much shadow.
 - Depth version "way closer", needs a little more refining.
+- Some crates still under-detailed, bamboo for sure.
