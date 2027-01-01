@@ -2,6 +2,8 @@
 
     python3 studio/presets.py cabinet stone/breccia [--hardware gold] [--as breccia]
 
+shake_siding and siding are drawn by sidings.py, and also take a paint: `presets.py siding white`.
+
 A preset is presets/<name>/preset.json: its drawing (one picture a face) and which of its colours
 are hardware (handles, hinges) rather than material. Any palette works: wood/, stone/, a custom
 one. The drawing's light and dark are kept, and each shade takes the material's hue.
@@ -17,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import palettes
 import png
 import preview
+import sidings
 from canvas import N, Tile, lum, mix, rgb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +37,7 @@ def load(name, root=ROOT):
         raise SystemExit(f"no preset {name!r}; there are: {', '.join(have)}")
     with open(path) as f:
         preset = json.load(f)
+    preset.setdefault("faces", {})  # a preset with a painter has no drawing
     preset["pixels"] = {face: png.read(os.path.join(root, file))[2] for face, file in preset["faces"].items()}
     preset["hardware"] = {k: [rgb(h) for h in v] for k, v in preset["hardware"].items()}
     return preset
@@ -53,8 +57,10 @@ def shade(colour, own, drawn, rich=RICH):
     return tuple(max(0, min(255, round(v))) for v in out) + (colour[3],)
 
 
-def render(preset, own, hardware=None, rich=RICH):
+def render(preset, own, hardware=None, rich=RICH, material=None):
     """{face: Tile} in the material `own`. `hardware` names one of the preset's finishes."""
+    if "painter" in preset:  # drawn by sidings.py rather than recoloured from a picture
+        return {"side": sidings.in_material(preset["painter"], own, material)}
     was = preset["hardware"][preset["drawn_in"]]
     now = preset["hardware"][hardware or preset["drawn_in"]]
     drawn = preset.get("drawn", 145)  # the brightness of the drawing's lightest material shade
@@ -72,7 +78,7 @@ def every_wood(preset):
     for name in palettes.find("wood/"):
         wood = name.split("/")[1]
         finish = "gold" if wood in NETHER and "gold" in preset["hardware"] else None
-        out[wood] = render(preset, palettes.colours(name), finish, RICHER.get(wood, RICH))
+        out[wood] = render(preset, palettes.colours(name), finish, RICHER.get(wood, RICH), wood)
     return out
 
 
@@ -122,7 +128,10 @@ def main(argv=None, root=ROOT):
         made.append(sheet(preset, woods, root))
     else:
         name = a.name or a.palette.split("/")[-1]
-        faces = render(preset, palettes.colours(a.palette), a.hardware, RICHER.get(name, RICH))
+        # the owner's paints (white, sandy...) have a ramp of their own and no palette
+        painted = "painter" in preset and a.palette in sidings.KINDS[preset["painter"]][1]
+        own = None if painted else palettes.colours(a.palette)
+        faces = render(preset, own, a.hardware, RICHER.get(name, RICH), a.palette.split("/")[-1])
         made = save(preset, name, faces, root)
     print("\n".join(made))
     return made

@@ -52,7 +52,7 @@ asking if useful, never commit or publish them, and never load their pixels into
 ## Presets
 
 An approved design worth reusing is saved under `presets/<name>/` and made in any material with
-`studio/presets.py <name> <palette>`. There are two of the owner's: `cabinet` and `metal_trimmed_crate`; `all` as the palette makes every wood.
+`studio/presets.py <name> <palette>`. The owner's are `cabinet`, `metal_trimmed_crate`, `siding` and `shake_siding` (the last two drawn by `sidings.py`, which also knows the paints white, sandy, grey and garrison); `all` as the palette makes every wood.
 
 `studio/catalog.py` makes `reference/blocks.html`, a searchable page of every block shape, to
 send the person asking (never commit or publish it).

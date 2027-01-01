@@ -100,9 +100,12 @@ def paint(levels, ramp, name):
 
 
 def wood_ramp(wood):
-    """Seven steps for a wood: its own plank hues, with the light and dark of the approved red
+    return ramp_from(palettes.colours("wood/" + wood))
+
+
+def ramp_from(own):
+    """Seven steps for any material: its own hues (`own`, dark to light), with the light and dark of the approved red
     cedar shingles. Pale woods take gentler steps, or their shadows turn to dirt."""
-    own = palettes.colours("wood/" + wood)
     model = [rgb("#" + h) for h in SHAKES["red_cedar"].split()]
     middle = lum(own[len(own) // 2])
     gentle = 1.0 if middle < 130 else 0.7
@@ -120,6 +123,16 @@ def wood_ramp(wood):
 
 def woods():
     return [name.split("/")[1] for name in palettes.find("wood/")]
+
+
+KINDS = {"lap": (lap, PAINTS), "shakes": (shakes, SHAKES)}
+
+
+def in_material(kind, own, material):
+    """One siding (`kind` is "lap" or "shakes") in any material. A material with a hand-picked
+    ramp, such as the owner's paints, keeps it; `own` colours make the ramp for the rest."""
+    levels, picked = KINDS[kind]
+    return paint(levels(), picked.get(material) or ramp_from(own), f"{material}_{kind}")
 
 
 def all_sidings():
