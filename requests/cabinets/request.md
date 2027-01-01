@@ -9,3 +9,4 @@ except gold on the two Nether woods. Painter: studio/cabinets.py.
 
 ## Feedback
 - First recolour came out a little flat and washed.
+- Deepened version: perfect. Approved.
