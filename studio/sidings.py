@@ -2,6 +2,8 @@
 
     python3 studio/sidings.py        # textures/custom/siding/
 
+Every wood in the palettes gets both kinds too.
+
 Their layout is kept (four courses of four rows) and each keeps its own colour. One drawing per
 kind, so every colour of a kind matches.
 """
@@ -11,8 +13,9 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import palettes
 import png
-from canvas import N, Tile, rgb
+from canvas import N, Tile, lum, mix, rgb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "textures", "custom", "siding")
@@ -96,9 +99,35 @@ def paint(levels, ramp, name):
     return t
 
 
+def wood_ramp(wood):
+    """Seven steps for a wood: its own plank hues, with the light and dark of the approved red
+    cedar shingles. Pale woods take gentler steps, or their shadows turn to dirt."""
+    own = palettes.colours("wood/" + wood)
+    model = [rgb("#" + h) for h in SHAKES["red_cedar"].split()]
+    middle = lum(own[len(own) // 2])
+    gentle = 1.0 if middle < 130 else 0.7
+    steps = [(lum(c) / lum(model[4])) ** gentle for c in model]
+    middle = min(middle, 245 / steps[-1])  # the lightest step must not clip to white
+    out = []
+    for k, step in enumerate(steps):
+        at = k / 6 * (len(own) - 1)
+        low = int(at)
+        hue = mix(own[low], own[min(low + 1, len(own) - 1)], at - low)
+        scale = middle * step / lum(hue)
+        out.append("".join(f"{min(255, round(v * scale)):02x}" for v in hue[:3]))
+    return " ".join(out)
+
+
+def woods():
+    return [name.split("/")[1] for name in palettes.find("wood/")]
+
+
 def all_sidings():
-    out = {f"{name}_siding": paint(lap(), ramp, name) for name, ramp in PAINTS.items()}
-    out.update({f"{name}_shake_siding": paint(shakes(), ramp, name) for name, ramp in SHAKES.items()})
+    """{file name: Tile}: the owner's paints and hand-picked shingles, then every other wood."""
+    lap_ramps = dict(PAINTS, **{w: wood_ramp(w) for w in woods()})
+    shake_ramps = dict({w: wood_ramp(w) for w in woods()}, **SHAKES)
+    out = {f"{name}_siding": paint(lap(), ramp, name) for name, ramp in lap_ramps.items()}
+    out.update({f"{name}_shake_siding": paint(shakes(), ramp, name) for name, ramp in shake_ramps.items()})
     return out
 
 

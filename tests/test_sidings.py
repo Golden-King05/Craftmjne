@@ -17,6 +17,12 @@ class Sidings(unittest.TestCase):
             self.assertTrue(all(0 <= v < 7 for v in levels))
             self.assertTrue(all(len(ramp.split()) == 7 for ramp in names.values()))
 
+    def test_every_wood_has_both_kinds(self):
+        made = sidings.all_sidings()
+        for wood in sidings.woods():
+            self.assertIn(wood + "_siding", made)
+            self.assertIn(wood + "_shake_siding", made)
+
     def test_the_saved_textures_are_what_the_painter_makes(self):
         for name, tile in sidings.all_sidings().items():
             _, _, pixels = png.read(os.path.join(sidings.OUT, name + ".png"))
