@@ -46,6 +46,9 @@ STONES = {
                     dark=14, light=12, deep=2),
     "andesite": dict(ramp=("#4c4c4c", "#626262", "#747474", "#7f7f7f", "#8a8a8e", "#979798", "#aaaba2"),
                      dark=13, light=12, deep=2),
+    # stone/breccia (a mod's rock, palettes/custom.json); step 5 is eased so no fragment glares
+    "breccia": dict(ramp=("#564733", "#6b543b", "#7a6854", "#8a7154", "#997954", "#a28560", "#b99c71"),
+                    dark=8, light=6, deep=1),
 }
 
 
@@ -63,6 +66,13 @@ ANDESITE_PAIRS = [((2, 1), COOL), ((3, 1), WARM), ((8, 2), WARMER), ((8, 3), COO
                   ((11, 1), WARM), ((5, 4), WARM), ((4, 4), COOLER), ((11, 4), COOL), ((2, 10), WARMER),
                   ((2, 11), COOL), ((12, 10), COOLER), ((11, 10), WARM), ((5, 13), COOL), ((4, 13), WARM),
                   ((10, 12), WARMER), ((10, 13), COOL)]
+# breccia is broken rock cemented together: angular fragments, greyer (b) and paler (e)
+BRECCIA_TONES = dict(b="#7a6854", c="#8a7154", d="#997954", e="#a28560")
+BRECCIA_TOP = ["ddbbcdeddccdd", "dbbcddeedcbbd", "ccdeecddcbbdd", "cddeccbbddcee"]
+BRECCIA_PAIRS = [((x, y), "#7a6854") for x, y in ((2, 9), (3, 9), (2, 10), (12, 12), (13, 12), (13, 11))] \
+    + [((x, y), "#a28560") for x, y in ((5, 11), (4, 12), (5, 12), (10, 10), (11, 10))]
+# the stones whose faces are placed by hand, and that take no spot dark enough to read as a hole
+PLACED = {"granite": (GRANITE_TONES, GRANITE_TOP, GRANITE_PAIRS), "breccia": (BRECCIA_TONES, BRECCIA_TOP, BRECCIA_PAIRS)}
 BIGGEST_PATCH = 3  # light pixels touching side by side; more reads as a blob
 
 
@@ -108,23 +118,24 @@ def brick(stone):
     for y in range(N):
         for x in range(N):
             t.set(x, y, ramp[level[y][x]])
-    if stone == "granite":
-        for j, row in enumerate(GRANITE_TOP):
+    if stone in PLACED:
+        tones, top, pairs = PLACED[stone]
+        for j, row in enumerate(top):
             for i, tone in enumerate(row):
-                t.set(1 + i, 1 + j, rgb(GRANITE_TONES[tone]))
-        for spot, colour in GRANITE_PAIRS:
+                t.set(1 + i, 1 + j, rgb(tones[tone]))
+        for spot, colour in pairs:
             t.set(*spot, rgb(colour))
     if stone == "andesite":
         for spot, colour in ANDESITE_PAIRS:
             t.set(*spot, rgb(colour))
-    if stone == "granite":
+    if stone in PLACED:
         # nothing on a face or its shaded foot darker than this: darker spots read as holes
         for y in range(N):
             for x in range(N):
                 # rows 7 and 15 are the seams, which stay dark and unbroken
                 if y not in (7, 15) and x not in (7, 14, 15) and lum(t.get(x, y)) < lum(ramp[2]):
                     t.set(x, y, ramp[2])
-    if stone == "granite":
+    if stone in PLACED:
         for x in range(N):
             t.set(x, 7, ramp[1])
             t.set(x, 15, ramp[1])

@@ -15,3 +15,4 @@ Granite, diorite and andesite bricks, with the tuff brick as the base. Painter: 
 - Granite's top block monotonous again; andesite 1 and 2 better but break the clumps up.
 - Andesite looks good, works. Granite looks like a sponge: too many black spots.
 - Fine with the granite as it is. The three bricks are approved.
+- Breccia stone bricks, like the other three (palette from a mod the owner has).
