@@ -59,6 +59,7 @@ and add to it after every review.** It overrides the general rules below.
 | Light clumps on granite and andesite "stand out too starkly even for bright spots" | a pale spot is a small step above the face it sits on (under 16 in brightness), not a highlight colour |
 | Andesite's greenish light spots "look a little rough" | a tint the face doesn't have reads brighter than it is: keep light patches in the face's own hue |
 | Toned-down granite top block "too monotonous again"; a 5-pixel light clump still stands out | **depth is many near shades in small pieces, not brighter ones**: light patches of 3 pixels at most, made of two different shades. Toning down must not remove variety |
+| Andesite "looks good ... it works"; granite "looks like a sponge with all those black spots" | **andesite brick approved.** Single dark pixels on a face read as holes: keep a face's speckle within a couple of shades of it |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

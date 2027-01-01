@@ -50,13 +50,13 @@ STONES = {
 
 
 # Depth comes from many near shades in small pieces, not from bright clumps. Granite's big top
-# block is placed by hand (rows 1 to 4, from column 1): a mica, b dark, c and d face, e and p
+# block is placed by hand (rows 1 to 4, from column 1): a and b shade, c and d face, e and p
 # pink, g greyish.
-GRANITE_TONES = dict(a="#5f4034", b="#7f5646", c="#926251", d="#9f6b58", e="#a97764", p="#a57563", g="#9d766a")
-GRANITE_TOP = ["dcpbddegdadcd", "bddagcddpcbgd", "dgcddbpacddec", "cabdegcddbpcd"]
+GRANITE_TONES = dict(a="#875c4b", b="#7f5646", c="#926251", d="#9f6b58", e="#a97764", p="#a57563", g="#9d766a")
+GRANITE_TOP = ["dcpcddegdcdcd", "bcdagcddpccgd", "dgccdbpacddec", "cacdegcddcpcd"]
 # The lower blocks' and andesite's patches: pairs of two different shades, as ((x, y), colour).
-GRANITE_PAIRS = [((2, 10), "#a57563"), ((3, 10), "#9d766a"), ((4, 12), "#5f4034"), ((4, 13), "#7f5646"),
-                 ((11, 10), "#9d766a"), ((11, 11), "#a97764"), ((13, 12), "#5f4034"), ((12, 12), "#7f5646")]
+GRANITE_PAIRS = [((2, 10), "#a57563"), ((3, 10), "#9d766a"), ((4, 12), "#875c4b"), ((4, 13), "#7f5646"),
+                 ((11, 10), "#9d766a"), ((11, 11), "#a97764"), ((13, 12), "#875c4b"), ((12, 12), "#7f5646")]
 # cool and warm greys a small step above andesite's face (the two versions review preferred)
 COOL, COOLER, WARM, WARMER = "#8f8f95", "#95959b", "#929090", "#989694"
 ANDESITE_PAIRS = [((2, 1), COOL), ((3, 1), WARM), ((8, 2), WARMER), ((8, 3), COOL), ((12, 1), COOLER),
@@ -117,6 +117,17 @@ def brick(stone):
     if stone == "andesite":
         for spot, colour in ANDESITE_PAIRS:
             t.set(*spot, rgb(colour))
+    if stone == "granite":
+        # nothing on a face or its shaded foot darker than this: darker spots read as holes
+        for y in range(N):
+            for x in range(N):
+                # rows 7 and 15 are the seams, which stay dark and unbroken
+                if y not in (7, 15) and x not in (7, 14, 15) and lum(t.get(x, y)) < lum(ramp[2]):
+                    t.set(x, y, ramp[2])
+    if stone == "granite":
+        for x in range(N):
+            t.set(x, 7, ramp[1])
+            t.set(x, 15, ramp[1])
     if stone != "diorite":
         _break_up(t, ramp[4])
     if stone == "andesite":

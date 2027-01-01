@@ -39,6 +39,13 @@ class Stonework(unittest.TestCase):
         top = stonework.brick("granite")
         self.assertGreaterEqual(len({top.get(x, y) for x in range(1, 14) for y in range(1, 5)}), 6)
 
+    def test_granite_has_no_holes(self):
+        # review: granite "looks like a sponge with all those black spots"
+        floor = lum(rgb(stonework.STONES["granite"]["ramp"][2]))
+        t = stonework.brick("granite")
+        faces = [t.get(x, y) for y in range(16) for x in range(1, 7) if stonework.PLAN[y][x] in "34"]
+        self.assertGreaterEqual(min(lum(c) for c in faces), floor)
+
 
 if __name__ == "__main__":
     unittest.main()
