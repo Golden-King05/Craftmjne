@@ -37,7 +37,8 @@ reproducing a particular texture is not.
 
 For an offshoot of a known material (a netherrack furnace, a diamond crate), start from its
 palette: `import palettes; palettes.ramp("stone/netherrack", 7)`. `palettes/index.html` shows
-them all. For a new game version, run `studio/extract_palettes.py` on its textures folder (keep
+them all. A mod's or invented material is added with `studio/add_palette.py` (kept in
+`palettes/custom.json`). For a new game version, run `studio/extract_palettes.py` on its textures folder (keep
 the download outside the repository); palettes hold colours and shares, never pixel positions.
 
 ## Shapes

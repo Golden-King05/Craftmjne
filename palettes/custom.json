@@ -1,0 +1,31 @@
+{
+ "materials": {
+  "stone": {
+   "breccia": {
+    "colours": [
+     "#564733",
+     "#6b543b",
+     "#7a6854",
+     "#8a7154",
+     "#997954",
+     "#a98b63",
+     "#b99c71",
+     "#c4b091"
+    ],
+    "shares": [
+     12.9,
+     10.7,
+     14.6,
+     14.6,
+     18.8,
+     15.0,
+     12.3,
+     1.0
+    ],
+    "from": [
+     "a mod the owner has: raw breccia and cut breccia tiles"
+    ]
+   }
+  }
+ }
+}

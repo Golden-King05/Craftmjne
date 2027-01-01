@@ -6,6 +6,7 @@ import unittest
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio"))
 
+import add_palette
 import extract_palettes
 import palettes
 import png
@@ -50,6 +51,18 @@ class Palettes(unittest.TestCase):
             data, index, _ = extract_palettes.extract(root, "test")
         self.assertEqual(data["materials"]["ore_accent"]["diamond"]["colours"], ["#28c8dc"])
         self.assertEqual(index["textures"]["block/stone"], ["#646464"])
+
+    def test_a_material_of_your_own_is_kept_apart_and_can_be_painted_with(self):
+        with tempfile.TemporaryDirectory() as root:
+            shot = os.path.join(root, "shot.png")
+            png.write(shot, 16, 16, [(90, 70, 50, 255)] * 200 + [(170, 140, 100, 255)] * 56)
+            add_palette.add("stone/testite", [shot], out=root)
+            merged = extract_palettes.with_custom({"version": "t", "materials": {"stone": {"x": {}}}}, root)
+            self.assertEqual(sorted(merged["materials"]["stone"]), ["testite", "x"])
+            with open(os.path.join(root, "index.html")) as f:
+                self.assertIn("testite", f.read())
+        self.assertIn("stone/breccia", palettes.find("breccia"))
+        self.assertEqual(len(palettes.ramp("stone/breccia", 7)), 7)
 
     def test_see_through_colours_named_in_grey_and_rgb_files_are_not_colours(self):
         import struct

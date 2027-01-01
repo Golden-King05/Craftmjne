@@ -158,6 +158,27 @@ def page(data):
     return "".join(parts)
 
 
+def with_custom(data, out=OUT):
+    """The game's materials with the ones added by hand (custom.json) among them."""
+    path = os.path.join(out, "custom.json")
+    merged = {"version": data["version"], "materials": {c: dict(g) for c, g in data["materials"].items()}}
+    if os.path.exists(path):
+        with open(path) as f:
+            for category, group in json.load(f)["materials"].items():
+                merged["materials"].setdefault(category, {}).update(group)
+    return merged
+
+
+def write_page(out=OUT):
+    data = {"version": "own materials", "materials": {}}
+    path = os.path.join(out, "materials.json")
+    if os.path.exists(path):
+        with open(path) as f:
+            data = json.load(f)
+    with open(os.path.join(out, "index.html"), "w") as f:
+        f.write(page(with_custom(data, out)))
+
+
 def write(textures, version, out=OUT):
     data, index, missing = extract(textures, version)
     os.makedirs(out, exist_ok=True)
@@ -165,8 +186,7 @@ def write(textures, version, out=OUT):
         json.dump(data, f, indent=1)
     with open(os.path.join(out, "textures.json"), "w") as f:
         json.dump(index, f, separators=(",", ":"))
-    with open(os.path.join(out, "index.html"), "w") as f:
-        f.write(page(data))
+    write_page(out)
     return data, index, missing
 
 

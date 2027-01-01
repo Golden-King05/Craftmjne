@@ -11,6 +11,7 @@ Leaves and grass tops are grey in the game, which tints them; their palettes are
 import json
 import os
 
+import extract_palettes
 from canvas import rgb
 
 FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "palettes")
@@ -24,8 +25,15 @@ def _load(name):
     return _loaded[name]
 
 
+def _materials():
+    """The game's materials and the custom ones."""
+    if "all" not in _loaded:
+        _loaded["all"] = extract_palettes.with_custom(_load("materials"), FOLDER)["materials"]
+    return _loaded["all"]
+
+
 def names():
-    return [f"{c}/{m}" for c, group in _load("materials")["materials"].items() for m in group]
+    return [f"{c}/{m}" for c, group in _materials().items() for m in group]
 
 
 def find(word):
@@ -35,7 +43,7 @@ def find(word):
 def _entry(name):
     category, _, material = name.partition("/")
     try:
-        return _load("materials")["materials"][category][material]
+        return _materials()[category][material]
     except KeyError:
         close = find(material or category)
         raise KeyError(f"no palette {name!r}" + (f"; did you mean {', '.join(close[:6])}?" if close else "")) from None
