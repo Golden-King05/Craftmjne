@@ -8,3 +8,4 @@ A carved stone wall from a screenshot (not committed), as a block in plain terra
 Done as two stacking blocks: arch with fan above, hexagon panel below (studio/carvings.py).
 
 ## Feedback
+- Lacks depth on the inlaid parts and pixel colour diversity; looks flat and without texture.

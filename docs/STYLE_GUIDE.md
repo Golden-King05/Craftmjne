@@ -63,6 +63,7 @@ and add to it after every review.** It overrides the general rules below.
 | Granite has a little less variation than expected, "but ... that doesn't look bad actually" | **approved: the granite brick**, and with it all three stone bricks |
 | Cabinet recolours "come out a little flat and washed" | when recolouring a drawing into another material, **keep its light and dark and change the hue**; a straight palette swap squeezes it (`studio/cabinets.py`) |
 | Deepened cabinets: "perfect amazing even" | **approved: the cabinets.** This contrast is the level to aim for when recolouring across woods |
+| Carved terracotta: "lacks depth on the inlaid parts" and colour diversity, "very flat and without texture" | a carving needs **wide light-to-dark range** (two rows of shadow inside a cut, bright far lips) and grain plus stains over every flat part, even when the material's own palette is nearly one colour |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

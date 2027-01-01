@@ -11,14 +11,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import png
 import preview
-from canvas import N, Tile, rgb, scatter
+from canvas import N, Tile, field, mix, rgb
 from classic import texture
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# plain terracotta's own colour is step 4; it has almost no other shades, so the carving's
-# shadows and lit edges are that colour darkened and lightened
-TONES = ("#4c2c20", "#63392a", "#7d4c37", "#8b563d", "#975d43", "#a86c4f", "#bb7f60")
-
+# Ten steps round plain terracotta's own colour (6). It has almost no other shades of its own,
+# so the deep shadows lean redder and darker and the lit edges warmer.
+TONES = ("#2a1511", "#3d2018", "#522c20", "#673927", "#7a4631", "#8a533a", "#985e43", "#a96c4c", "#bc805b", "#d09771")
+STAIN = "#7c6468"  # the greyish bloom of old carved stone
+# where each part starts
+FACE, SUNK, CUT, RAISED, LIP = 6, 4, 1, 7, 9
 
 # a tall petal in the middle, one slanting, one low, over a half-circle heart
 FAN = [
@@ -32,69 +34,89 @@ FAN = [
 ]
 
 
-def _wear(level, t, count):
-    """Small two-pixel patches a step up or down on the flat face, so it isn't plastic."""
-    for step in (-1, 1):
-        for x, y in scatter(t.rng, count, gap=3.5):
-            for dx in (0, 1):
-                px = (x + dx) % N
-                if level[y][px] == 4:
-                    level[y][px] = 4 + step
+def _sink(level, cells):
+    """Cuts `cells` into the stone: two rows of shadow under the top and left lips, and the far
+    lips catching the light."""
+    for x, y in cells:
+        level[y][x] = SUNK
+    for x, y in cells:
+        if (x, y - 1) not in cells:
+            level[y][x] = 1
+            level[y - 1][x] = 2
+        elif (x, y - 2) not in cells:
+            level[y][x] = 3
+        if (x - 1, y) not in cells:
+            level[y][x] = 1
+            level[y][x - 1] = 2
+        elif (x - 2, y) not in cells and (x, y - 1) in cells:
+            level[y][x] = 3
+    for x, y in cells:
+        if (x + 1, y) not in cells:
+            level[y][x + 1] = LIP
+        if (x, y + 1) not in cells:
+            level[y + 1][x] = LIP
+
+
+def _stone(t, level):
+    """Colours the levels with grain and stains, so no two neighbouring stretches are one flat
+    colour."""
+    grain = field(t.rng, [(1.0, 2, 2), (0.9, 1, 1), (0.5, 4, 4)])
+    ranked = sorted(grain)
+    low, high = ranked[int(0.30 * len(ranked))], ranked[int(0.74 * len(ranked))]
+    stains = field(t.rng, [(1.0, 4, 4), (0.5, 2, 2)])
+    edge = sorted(stains)[int(0.80 * len(stains))]
+    for y in range(N):
+        for x in range(N):
+            i = y * N + x
+            k = level[y][x]
+            step = -1 if grain[i] < low else (1 if grain[i] > high else 0)
+            if k <= CUT or k >= LIP:
+                step = min(0, step)  # cuts and lips only vary darker, so they stay crisp
+            colour = rgb(TONES[max(0, min(9, k + step))])
+            if stains[i] > edge and 2 < k < LIP:
+                colour = mix(colour, rgb(STAIN), 0.45)
+            t.set(x, y, colour)
 
 
 def arch():
     t = Tile("carving:arch")
-    level = [[4] * N for _ in range(N)]
+    level = [[FACE] * N for _ in range(N)]
     # the pointed niche: where it starts on each row
     inside = {2: (7, 8), 3: (6, 9), 4: (5, 10), 5: (4, 11)}
     inside.update({y: (3, 12) for y in range(6, 14)})
-    cells = {(x, y) for y, (a, b) in inside.items() for x in range(a, b + 1)}
-    _wear(level, t, 6)
-    for x, y in cells:
-        level[y][x] = 3
-    for x, y in cells:  # sunk: shadow under the top and left, light on the right lip
-        if (x - 1, y) not in cells:
-            level[y][x - 1] = 1
-        if (x, y - 1) not in cells:
-            level[y - 1][x] = 2
-        if (x + 1, y) not in cells:
-            level[y][x + 1] = 6
-    # the fan, carved as outlines: the left half, mirrored (D a cut line, L the petal inside it)
+    _sink(level, {(x, y) for y, (a, b) in inside.items() for x in range(a, b + 1)})
+    # the fan stands proud inside the niche: the left half, mirrored (D a cut, L a petal)
     for j, row in enumerate(FAN):
         for i, mark in enumerate(row + row[::-1]):
             if mark != ".":
-                level[7 + j][3 + i] = 1 if mark == "D" else 6
-    level[0], level[1] = [6] * N, [5] * N  # the cap
-    level[14], level[15] = [6] * N, [2] * N  # the ledge
-    for y in range(N):
-        for x in range(N):
-            t.set(x, y, rgb(TONES[level[y][x]]))
+                level[7 + j][3 + i] = CUT if mark == "D" else (LIP if j < 3 else LIP - 1)
+    level[0], level[1] = [LIP] * N, [RAISED] * N  # the cap
+    level[14], level[15] = [LIP] * N, [2] * N  # the ledge
+    _stone(t, level)
     return t
 
 
 def panel():
     t = Tile("carving:panel")
-    level = [[4] * N for _ in range(N)]
-    _wear(level, t, 7)
-    for k in range(3, 13):  # the sunk outline of the square
-        level[2][k], level[13][k] = 1, 6
-        level[k][2], level[k][13] = 1, 6
+    level = [[FACE] * N for _ in range(N)]
+    _sink(level, {(x, y) for x in range(3, 13) for y in range(3, 13)})
     hexagon = [(6, 5), (7, 5), (8, 5), (9, 5), (5, 6), (10, 6), (4, 7), (11, 7),
                (4, 8), (11, 8), (5, 9), (10, 9), (6, 10), (7, 10), (8, 10), (9, 10),
                (6, 7), (7, 7), (8, 7), (9, 7)]  # and the slot across its middle
+    for y in range(6, 10):  # the boss inside the hexagon stands proud
+        for x in range(5, 11):
+            level[y][x] = RAISED
     for x, y in hexagon:
-        level[y][x] = 1
-    for x, y in hexagon:  # the lower lip of each cut catches the light
+        level[y][x] = CUT
+    for x, y in hexagon:
         if (x, y + 1) not in hexagon:
-            level[y + 1][x] = 6
+            level[y + 1][x] = LIP
     for x in (0, 15):  # half a groove each side, whole between two blocks
         for y in range(3, 13):
             level[y][x] = 2
-    level[0], level[1] = [6] * N, [3] * N
+    level[0], level[1] = [LIP] * N, [3] * N
     level[14], level[15] = [3] * N, [1] * N
-    for y in range(N):
-        for x in range(N):
-            t.set(x, y, rgb(TONES[level[y][x]]))
+    _stone(t, level)
     return t
 
 
