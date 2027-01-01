@@ -1,0 +1,7 @@
+{
+ "name": "cabinet",
+ "about": "The owner's two-door cabinet. Approved with its recolouring: the drawing's light and dark are kept and only the hue changes.",
+ "faces": {"front": "textures/custom/cabinet/oak_cabinet_front.png", "side": "textures/custom/cabinet/oak_cabinet_side.png"},
+ "hardware": {"grey": ["#5b5b5b", "#808b95", "#a5a4a4"], "gold": ["#b26411", "#e9b115", "#fad64a"]},
+ "drawn_in": "grey"
+}

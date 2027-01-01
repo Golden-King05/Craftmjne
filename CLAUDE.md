@@ -49,6 +49,11 @@ when the rest is recoloured; `studio/accents.py` remakes it. `studio/shapes.py` 
 from the game's textures folder. Those pictures are the game's art: show them to the person
 asking if useful, never commit or publish them, and never load their pixels into a painter.
 
+## Presets
+
+An approved design worth reusing is saved under `presets/<name>/` and made in any material with
+`studio/presets.py <name> <palette>`. The first is the owner's cabinet.
+
 ## Reading a critique
 
 Reviews come as block, part, what is wrong, and sometimes how much ("birch bark, knots, too

@@ -10,45 +10,28 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import palettes
 import png
+import presets
 import preview
-from canvas import N, Tile, lum, mix, rgb
+from canvas import N, Tile, lum, rgb
 from vanilla_palettes import PLANKS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDER = os.path.join(ROOT, "textures", "custom", "cabinet")
 FACES = ("front", "side")
 NETHER = ("crimson", "warped")
-# the handles' greys, darkest first; every other colour in the drawing is wood
-HANDLE = [rgb("#5b5b5b"), rgb("#808b95"), rgb("#a5a4a4")]
-GOLD = [rgb("#b26411"), rgb("#e9b115"), rgb("#fad64a")]
-
-
-DEPTH = 1.3  # a little more contrast than the drawing, as recolours read softer than oak
-RICH = 1.15  # and a little more colour
-BRIGHTEST = 82  # the least a dark wood's lightest shade is raised to, so its lines show
-DRAWN = 145  # the brightness of the drawing's lightest wood shade
+PRESET = presets.load("cabinet")
+HANDLE, GOLD = PRESET["hardware"]["grey"], PRESET["hardware"]["gold"]
 PINKER = {"cherry": 1.5}  # pale pinks turn dusty when deepened, so they get more colour back
 
 
 def recolour(colour, wood):
-    """One pixel of the oak drawing, in `wood`: the wood's own hue for that step, but the
-    drawing's light and dark, which most plank palettes are far too narrow to carry."""
+    """One pixel of the oak drawing, in `wood` (the recipe itself is in presets.py)."""
     if colour in HANDLE:
         return GOLD[HANDLE.index(colour)] if wood in NETHER else colour
     if wood == "oak" or not colour[3]:
         return colour
-    own = [rgb(h) for h in PLANKS[wood]]
-    step = min(1.0, max(0.0, (lum(colour) - 64) / (DRAWN - 64)))
-    at = step * (len(own) - 1)
-    low = int(at)
-    hue = mix(own[low], own[min(low + 1, len(own) - 1)], at - low)
-    top = max(BRIGHTEST, lum(own[-1]))
-    wanted = top * (lum(colour) / DRAWN) ** DEPTH
-    level = lum(hue)
-    out = [(level + (v - level) * PINKER.get(wood, RICH)) * wanted / level for v in hue[:3]]
-    return tuple(max(0, min(255, round(v))) for v in out) + (colour[3],)
+    return presets.shade(colour, [rgb(h) for h in PLANKS[wood]], 145, PINKER.get(wood, presets.RICH))
 
 
 def cabinet(wood, face):
