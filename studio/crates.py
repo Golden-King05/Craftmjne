@@ -48,7 +48,7 @@ def _panel(t, c):
             if y in (6, 10):
                 level = 2
             else:
-                level = _grain(5 if y in (7, 11) else 4, x, y)
+                level = _grain(4 if y in (7, 11) else 3, x, y)
             # the frame's shadow falls along the top and left
             if y == 3 or x == 3:
                 level = 1
@@ -63,14 +63,12 @@ def _brace(t, c, rising):
     for x in range(3, 13):
         middle = 15 - x if rising else x
         along = 12 - x if rising else x
-        for dy, level in [(-1, 8), (0, 6), (1, 4), (2, 1), (3, 2)]:
+        for dy, level in [(-1, 8), (0, 7), (1, 5), (2, 1)]:
             y = middle + dy
             if not 3 <= y <= 12:
                 continue
-            if dy == 3 and c.index(t.get(x, y)) <= 2:
-                continue
-            if dy < 2:
-                level = _grain(level, along, 1 + dy + 2 * rising)
+            if dy == 0:  # grain on the face only, so both edges stay crisp
+                level = _grain(level, along, 1 + 2 * rising)
             t.set(x, y, c[level])
 
 
@@ -94,7 +92,7 @@ def _frame(t, c):
                 level, along = left[depth], y + 9
             else:
                 level, along = right[depth], y + 14
-            t.set(x, y, c[_grain(level, along, depth)])
+            t.set(x, y, c[_grain(level, along, depth) if depth == 1 else level])
     # the mitre joints
     for k in range(3):
         for x, y in [(k, k), (15 - k, k), (k, 15 - k), (15 - k, 15 - k)]:
@@ -110,6 +108,9 @@ def crossed(wood):
     _panel(t, c)
     _brace(t, c, rising=True)
     _brace(t, c, rising=False)
+    # a nail where the two cross
+    t.set(7, 7, c[8])
+    t.set(8, 8, c[2])
     _frame(t, c)
     return t
 

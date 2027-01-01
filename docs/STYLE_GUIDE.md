@@ -51,6 +51,7 @@ and add to it after every review.** It overrides the general rules below.
 | Crates with upright boards: "not it, the shading is bad", should be "a cross X" | a crate is an X brace in a frame (the no-diagonals rule is for textures that tile into a surface, not this). Depth through clear steps: bevelled frame, dark panel set back, braces with a lit edge and a cast shadow, little grain |
 | X crates "way better", but detailing and shading "look off" against Minecraft | a made wooden block is built like planks: grainy boards, one-pixel seams, **only the wood's own colours**. No smooth bevels, mixed-in black or white, or cast-shadow gradients. Compare side by side with real blocks before sending |
 | Crates in plank colours only: "looks worse", no depth or shadow | **depth comes first on a made block**: shadow shades darker than the wood's own palette under the frame and braces, lit top-left edges, with plank grain on every board. Grain is no substitute for shadow |
+| Shadowed crates "way closer", refine | keep the structure; crisp lit and shaded edges (grain on faces only), one-pixel cast shadow, cross clearly lighter than the panel |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
