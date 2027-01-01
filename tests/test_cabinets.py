@@ -33,6 +33,15 @@ class Cabinets(unittest.TestCase):
             for (_, dark), (_, light) in zip(pairs, pairs[1:]):
                 self.assertLessEqual(dark, light + 3, wood)
 
+    def test_no_wood_is_flatter_than_the_drawing(self):
+        # review: the other woods "come out a little flat and washed"
+        def depth(wood):
+            seen = [cabinets.lum(c) for c in cabinets.cabinet(wood, "front").p if c not in cabinets.HANDLE + cabinets.GOLD]
+            return (max(seen) - min(seen)) / max(seen)
+
+        for wood in cabinets.PLANKS:
+            self.assertGreaterEqual(depth(wood), depth("oak") - 0.02, wood)
+
 
 if __name__ == "__main__":
     unittest.main()

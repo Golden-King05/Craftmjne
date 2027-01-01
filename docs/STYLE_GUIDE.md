@@ -61,6 +61,7 @@ and add to it after every review.** It overrides the general rules below.
 | Toned-down granite top block "too monotonous again"; a 5-pixel light clump still stands out | **depth is many near shades in small pieces, not brighter ones**: light patches of 3 pixels at most, made of two different shades. Toning down must not remove variety |
 | Andesite "looks good ... it works"; granite "looks like a sponge with all those black spots" | **andesite brick approved.** Single dark pixels on a face read as holes: keep a face's speckle within a couple of shades of it |
 | Granite has a little less variation than expected, "but ... that doesn't look bad actually" | **approved: the granite brick**, and with it all three stone bricks |
+| Cabinet recolours "come out a little flat and washed" | when recolouring a drawing into another material, **keep its light and dark and change the hue**; a straight palette swap squeezes it (`studio/cabinets.py`) |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
