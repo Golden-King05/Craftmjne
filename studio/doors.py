@@ -97,8 +97,29 @@ def craftsman():
     d.panel(3, 18, 6, 28)
     d.panel(9, 18, 12, 28)
     shaded(d)
+    for y, (x0, levels) in enumerate(CORNER):
+        for x, level in enumerate(levels, x0):
+            d.g[y][x] = int(level)
     d.hardware(15)
     return d
+
+
+# The lit top left corner, row by row as (first column, levels): grain along the head rail and
+# down the stile, the joint where they meet, and the light falling off away from the corner.
+CORNER = (
+    (0, "999999888888"),
+    (0, "9877889998877"),
+    (0, "9766677766"),
+    (0, "884467"),
+    (0, "886"),
+    (0, "886"),
+    (0, "876"),
+    (0, "875"),
+    (0, "775"),
+    (0, "766"),
+    (0, "766"),
+    (0, "776"),
+)
 
 
 def shaded(d):
