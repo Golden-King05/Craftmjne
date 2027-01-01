@@ -109,10 +109,35 @@ def _shred_rows():
     return ["".join(map(str, row)) for row in rows]
 
 
+# The detail laid inside those shreds, in half steps between the bark's own shades: each catches
+# the light at its head and falls into shade at its foot, and long ones carry a split fibre.
+CEDAR_BARK = ("#2a1f1b", "#32251f", "#392a24", "#423029", "#4a362e", "#533d34", "#5b433a", "#644b40",
+              "#6d5246", "#795c4f")
+
+
+def _fibred_rows():
+    coarse = _shred_rows()
+    out = [[2 * int(v) for v in row] for row in coarse]
+    for x in range(N):
+        column = [coarse[y][x] for y in range(N)]
+        for head in range(N):
+            if column[head] == column[head - 1]:
+                continue
+            length = next(k for k in range(1, N + 1) if column[(head + k) % N] != column[head])
+            level = 2 * int(column[head])
+            marks = {0: 1, length - 1: -1}
+            if length >= 5:
+                at = 2 + x % 2
+                marks.update({at: -1, at + 1: -1})
+            for k, step in marks.items():
+                out[(head + k) % N][x] = max(0, min(9, level + step))
+    return ["".join(map(str, row)) for row in out]
+
+
 def side(t, name):
     bark = WOODS[name][0]
     if name == "red_cedar":
-        return placed(t, _shred_rows(), *bark)
+        return placed(t, _fibred_rows(), *CEDAR_BARK)
     if name != "birch":
         return placed(t, _bark_rows(), *bark)
     skin, dark = pal(*BIRCH_PALE), pal(*BIRCH_DARK)
