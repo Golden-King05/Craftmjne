@@ -150,17 +150,70 @@ BROAD = [[(0, 0, 3), (1, 0, 2), (0, 1, 2), (1, 1, 1), (2, 1, 1)],
 NEEDLE = [[(0, -1, 3), (-1, 0, 2), (0, 0, 1), (1, 0, 2), (0, 1, 1)]]
 
 
-def _unevenness(p):
-    """How much the holes bunch up: a wall of the block shows it as stripes. Looks at the
-    share of holes in every 4-wide band, across and down (wrapping)."""
-    holes = [[not p[y * N + x][3] for x in range(N)] for y in range(N)]
-    share = sum(map(sum, holes)) / (N * N)
-    off = 0.0
-    for a in range(N):
-        across = sum(holes[y][(a + k) % N] for y in range(N) for k in range(4)) / (4 * N)
-        down = sum(holes[(a + k) % N][x] for x in range(N) for k in range(4)) / (4 * N)
-        off += (across - share) ** 2 + (down - share) ** 2
-    return off + (share - 0.32) ** 2 * 40  # and about a third open
+# What gives a tile away in a wall is a landmark: one big hole or bright clump that turns up
+# every sixteen pixels. So holes are kept small and the light is spread evenly.
+OPEN = 0.31  # share of a leaf tile that is see-through
+BIGGEST_HOLE = 4
+
+
+def _beside(i):
+    x, y = i % N, i // N
+    return [((y + dy) % N) * N + (x + dx) % N for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+
+
+def _holes(p):
+    """The connected see-through patches, wrapping at the edges."""
+    seen, found = set(), []
+    for start in range(N * N):
+        if p[start][3] or start in seen:
+            continue
+        patch, todo = [], [start]
+        seen.add(start)
+        while todo:
+            i = todo.pop()
+            patch.append(i)
+            for j in _beside(i):
+                if not p[j][3] and j not in seen:
+                    seen.add(j)
+                    todo.append(j)
+        found.append(patch)
+    return found
+
+
+def _window(i, reach=2):
+    x, y = i % N, i // N
+    return [((y + dy) % N) * N + (x + dx) % N for dy in range(-reach, reach + 1) for dx in range(-reach, reach + 1)]
+
+
+def _spread_holes(t, greens):
+    """Plugs the big holes and opens small ones where there are fewest."""
+    while True:
+        big = [patch for patch in _holes(t.p) if len(patch) > BIGGEST_HOLE]
+        if not big:
+            break
+        patch = max(big, key=len)
+        t.p[max(patch, key=lambda i: (sum(not t.p[j][3] for j in _beside(i)), i))] = greens[0]
+    tries = 0
+    while sum(not c[3] for c in t.p) < OPEN * N * N and tries < 2000:
+        tries += 1
+        # the emptiest of holes among a random handful, so they stay spread but not regular
+        some = [i for i in t.rng.sample(range(N * N), 12) if t.p[i][3]]
+        if not some:
+            continue
+        i = min(some, key=lambda i: sum(not t.p[j][3] for j in _window(i)))
+        was, t.p[i] = t.p[i], CLEAR
+        if any(len(patch) > BIGGEST_HOLE for patch in _holes(t.p)):
+            t.p[i] = was
+
+
+def _unevenness(p, greens):
+    """How much anything stands out: 5x5 patches, and whole rows and columns, that stray from
+    the average brightness (a solid row reads as a line across a wall)."""
+    light = [greens.index(c) + 2 if c[3] else 0 for c in p]
+    mean = sum(light) / len(light)
+    patches = sum((sum(light[j] for j in _window(i)) / 25 - mean) ** 2 for i in range(N * N))
+    lines = sum((sum(light[y * N:y * N + N]) / N - mean) ** 2 + (sum(light[y::N]) / N - mean) ** 2 for y in range(N))
+    return patches + lines * 6
 
 
 def _foliage(t, greens, needles):
@@ -172,8 +225,8 @@ def _foliage(t, greens, needles):
     for x, y in scatter(t.rng, 22 if needles else 21, gap=2.7):
         turn = t.rng.choice([-1, 1])
         for dx, dy, tone in t.rng.choice(shapes):
-            # a few leaves catch the sun, a few sit further in
-            lift = t.rng.choices([-1, 0, 1], [2, 6, 2])[0] if tone == 3 else 0
+            # a few leaves sit further in
+            lift = t.rng.choices([-1, 0], [3, 7])[0] if tone == 3 else 0
             t.set(x + turn * dx, y + dy, greens[tone + lift])
     return t
 
@@ -184,12 +237,13 @@ def leaves(t, name):
     greens = pal(*WOODS[name][2])
     needles = name == "spruce"
     best = None
-    for attempt in range(150):
+    for attempt in range(300):
         # The same seeds for every wood, so they share a shape as well as a method.
         trial = t.copy()
         trial.rng.seed(f"craftmjne:classic:leaves:{needles}:{attempt}")
         _foliage(trial, greens, needles)
-        score = _unevenness(trial.p)
+        _spread_holes(trial, greens)
+        score = _unevenness(trial.p, greens)
         if best is None or score < best[0]:
             best = (score, trial.p)
     t.p = best[1]

@@ -45,6 +45,7 @@ and add to it after every review.** It overrides the general rules below.
 | Log theory "looks really good"; four much darker dots on the cut ends | **Classic log template approved.** No speckle that stands out from its ring. Woods are mostly recolours for now; per-wood differences can come later |
 | Birch bark and all planks "look good, just need a little more shading" | give flat surfaces depth: each plank lit at the top and shaded to its foot, **joints softer than seams**; grooves get a lit lip below, marks a shadow |
 | Shaded planks and birch "look amazing" | **approved: the whole Classic log strategy** (bark, cut end, planks) in `studio/woods.py` |
+| You can see where some leaf tiles meet in a 3x3 | no landmarks: holes of 4 pixels at most and unevenly shaped, no lone bright specks, no solid rows. **Always check a 3x3 wall enlarged** (scale 8), not only at sheet size |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

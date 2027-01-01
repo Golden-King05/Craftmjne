@@ -16,3 +16,4 @@ Classic oak: bark, cut end, planks and leaves. Five takes, mixable by number and
 - Logs look really good. Remove four dark dots on the cut end; birch bark needs more work.
 - Birch bark and planks good, need a little more shading.
 - Shaded logs and planks approved. Leaves next.
+- Some leaves show where the tiles meet in a 3x3.
