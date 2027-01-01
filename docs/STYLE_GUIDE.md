@@ -66,6 +66,7 @@ and add to it after every review.** It overrides the general rules below.
 | Carved terracotta: "lacks depth on the inlaid parts" and colour diversity, "very flat and without texture" | a carving needs **wide light-to-dark range** (two rows of shadow inside a cut, bright far lips) and grain plus stains over every flat part, even when the material's own palette is nearly one colour |
 | Deepened carvings "a little bit too much contrast and saturation but much closer" | depth with restraint: about a fifth less range and colour than that pass |
 | Polished top and bottom for the carvings: "perfect" | **approved: the carved terracotta set** (arch, panel, cap) |
+| Terracotta bricks: repetition shows in a 3x3, "more on the pale parts"; the pale parts themselves are fine | spread grain and stains evenly in small pieces (try many layouts, keep the least patchy; pale clumps of 3 at most) rather than removing them |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

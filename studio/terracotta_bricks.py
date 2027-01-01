@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import carvings
 import png
 import preview
-from canvas import N, Tile, rgb
+from canvas import N, Tile, lum, rgb
 from classic import texture
 from stonework import PLAN
 
@@ -67,10 +67,49 @@ MOSS_ROWS = [
 MORTAR = ("#8b6e67", "#a2867d", "#a9948d")  # the classic brick's own
 
 
+PALE = 8  # this much brighter than the plan makes a pixel one of the pale ones
+BIGGEST = 3  # pale pixels touching; a bigger clump is what the eye picks out in a wall
+
+
+def _clumps(cells):
+    """The sizes of the connected groups of `cells`, wrapping at the tile's edges."""
+    left, sizes = set(cells), []
+    while left:
+        todo, size = [left.pop()], 0
+        while todo:
+            x, y = todo.pop()
+            size += 1
+            for q in (((x + 1) % N, y), ((x - 1) % N, y), (x, (y + 1) % N), (x, (y - 1) % N)):
+                if q in left:
+                    left.remove(q)
+                    todo.append(q)
+        sizes.append(size)
+    return sizes
+
+
+def repetition(t, level):
+    """How much the grain and stains would show a wall's tiles: any patch, row or column lighter
+    or darker than the rest, and any pale clump too big. `level` is the plan under them."""
+    extra = [[lum(t.get(x, y)) - lum(carvings.tone(carvings.TONES[level[y][x]])) for x in range(N)] for y in range(N)]
+    mean = sum(map(sum, extra)) / (N * N)
+    patches = sum((sum(extra[(y + dy) % N][(x + dx) % N] for dx in range(-2, 3) for dy in range(-2, 3)) / 25 - mean) ** 2
+                  for x in range(N) for y in range(N))
+    lines = sum((sum(extra[k]) / N - mean) ** 2 + (sum(row[k] for row in extra) / N - mean) ** 2 for k in range(N))
+    pale = [(x, y) for y in range(N) for x in range(N) if extra[y][x] > PALE]
+    return patches + lines * 6 + sum(max(0, size - BIGGEST) for size in _clumps(pale)) * 400
+
+
 def _paint(name, level):
-    t = Tile("terracotta:" + name)
-    carvings._stone(t, level)
-    return t
+    """Grain and stains as on the carvings, from whichever of many layouts of them repeats least."""
+    best = None
+    for attempt in range(250):
+        t = Tile("terracotta:" + name)
+        t.rng.seed(f"craftmjne:terracotta:{name}:{attempt}")
+        carvings._stone(t, level)
+        score = repetition(t, level)
+        if best is None or score < best[0]:
+            best = (score, t)
+    return best[1]
 
 
 def _seams(t):
@@ -97,7 +136,7 @@ def cracked_bricks():
         level[y][x] = carvings.CUT
     for x, y in cut:  # the lip beside each crack catches the light
         if (x + 1, y) not in cut and x < 14 and 3 < level[y][x + 1] < 8:
-            level[y][x + 1] = 8
+            level[y][x + 1] = 7
     return _seams(_paint("cracked", level))
 
 
