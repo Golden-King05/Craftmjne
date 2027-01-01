@@ -1,7 +1,7 @@
 """Carved terracotta, after a photo of a carved stone wall: arched niches with a fan above,
 framed hexagons below. Drawn here at 16x16; the two stack, and each repeats sideways.
 
-    python3 studio/carvings.py     # textures/classic/carved_terracotta_{arch,panel}.png
+    python3 studio/carvings.py     # textures/classic/carved_terracotta_{arch,panel,cap}.png
 """
 import os
 import sys
@@ -132,19 +132,47 @@ def panel():
     return t
 
 
-BLOCKS = {"carved_terracotta_arch": arch, "carved_terracotta_panel": panel}
+# The top and bottom: polished flat, like polished andesite. Each string is a row of the face, a
+# step up (+) or down (-) from its own shade, in sideways streaks.
+POLISH = [
+    "..--...+++....", "++....---.....", "......+....--.", "..---.....++..", ".+++...--.....",
+    "......++..---.", "--....--......", "...++......++.", "..---..+++....", "++.........--.",
+    "....--...++...", ".++.....--....", "......---..++.", "..--.++.......",
+]
+
+
+def cap():
+    t = Tile("carving:cap")
+    level = [[FACE - 1] * N for _ in range(N)]
+    for y, row in enumerate(POLISH):
+        for x, mark in enumerate(row):
+            level[y + 1][x + 1] += (mark == "+") - (mark == "-")
+    for k in range(N):  # a thin bevel: lit top and left, shaded foot and right
+        level[0][k] = level[k][0] = LIP - 1
+        level[15][k] = level[k][15] = 3
+    for y in range(N):
+        for x in range(N):
+            t.set(x, y, tone(TONES[level[y][x]]))
+    for x, y in ((3, 2), (9, 4), (5, 7), (12, 9), (2, 11), (8, 13)):  # the carvings' grey flecks
+        for dx in (0, 1):
+            t.set(x + dx, y, mix(t.get(x + dx, y), tone(STAIN), 0.5))
+    return t
+
+
+BLOCKS = {"carved_terracotta_arch": arch, "carved_terracotta_panel": panel, "carved_terracotta_cap": cap}
 for _name, _paint in BLOCKS.items():
     texture(_name)(lambda t, paint=_paint: paint())
 
 
 def sheet():
-    s = preview.Sheet(2 * 210 + 5 * 96 + 60, 2 * 210 + 10)
+    s = preview.Sheet(900 + 202, 2 * 210 + 10)
     for k, paint in enumerate((arch, panel)):
         t = paint()
         s.blit(t, 10, 10 + k * 210, 12)
-        s.cube(t, t, 225, 60 + k * 210, scale=3)
+        s.cube(cap(), t, 225, 60 + k * 210, scale=3)
         for i in range(5):
             s.blit(t, 400 + i * 96, 110 + k * 96, 6, checker=False)
+    s.blit(cap(), 900, 10, 12)
     out = os.path.join(ROOT, "docs", "carved-terracotta.png")
     s.save(out)
     return out
