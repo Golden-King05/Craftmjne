@@ -43,7 +43,8 @@ the download outside the repository); palettes hold colours and shares, never pi
 ## Shapes
 
 Before drawing a new block or item, read `shapes/LAYOUTS.md` and `shapes/README.md` for a shape
-it belongs to. `studio/shapes.py` remakes them, and grey reference pictures in `reference/`,
+it belongs to. `shapes/ACCENTS.md` lists the parts (moss, mortar, ore flecks) that keep their own colour
+when the rest is recoloured; `studio/accents.py` remakes it. `studio/shapes.py` remakes them, and grey reference pictures in `reference/`,
 from the game's textures folder. Those pictures are the game's art: show them to the person
 asking if useful, never commit or publish them, and never load their pixels into a painter.
 
