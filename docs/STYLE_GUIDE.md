@@ -54,6 +54,8 @@ and add to it after every review.** It overrides the general rules below.
 | Shadowed crates "way closer", refine | keep the structure; crisp lit and shaded edges (grain on faces only), one-pixel cast shadow, cross clearly lighter than the panel |
 | Some crates under-detailed, "bamboo for sure"; then "I like the last version a little bit better. Bamboo just needed ... the same texture as all the others" | one crate texture for every wood: no per-material builds, knots or widened palettes. If one wood hides the detail (bamboo), fix its colour steps only (`as_oak`) |
 | Only a stray pixel in the middle, "then they're perfect" | **approved: the crates** (`studio/crates.py`). No lone accent pixels such as a centre nail |
+| One white pixel at the very top of the diorite brick "stands out the most" | no single highlight in an even edge; `check.py` now looks along the outer ring for it |
+| Granite's top block "too monotonous"; andesite looks like stone brick, wants defined grout and its own colours | a big face needs clumps of the stone's colours on top of speckle; each stone leans on what only it has (granite pink and mica, andesite's greenish fleck), and a grout can be one unbroken line |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

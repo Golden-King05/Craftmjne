@@ -8,3 +8,5 @@ Granite, diorite and andesite bricks, with the tuff brick as the base. Painter: 
 (the large-course plan placed by hand; no pixels from the game).
 
 ## Feedback
+- One white pixel at the very top of the diorite brick stands out.
+- Granite's top block too monotonous. Andesite needs a defined grout and more andesite colours.

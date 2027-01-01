@@ -54,6 +54,25 @@ def lone(pixels):
     return found
 
 
+def edge_dots(pixels):
+    """A single pixel in an otherwise even stretch of the outer ring, and unlike what is just
+    inside it (the pale one on top of the diorite brick). Tiles with holes are left alone."""
+    if any(not c[3] for c in pixels):
+        return []
+    p, std = light(pixels), spread(light(pixels))
+    sides = (([(k, 0) for k in range(N)], (0, 1)), ([(k, N - 1) for k in range(N)], (0, -1)),
+             ([(0, k) for k in range(N)], (1, 0)), ([(N - 1, k) for k in range(N)], (-1, 0)))
+    found = []
+    for side, (ix, iy) in sides:
+        for k in range(2, N - 2):
+            x, y = side[k]
+            along = [at(p, *side[k + d]) for d in (-2, -1, 1, 2)]
+            here = at(p, x, y)
+            if max(along) - min(along) < 1 and abs(here - along[0]) > max(16, 0.6 * std) and abs(here - at(p, x + ix, y + iy)) > 16:
+                found.append((x, y))
+    return found
+
+
 def biggest_hole(pixels):
     seen, best = set(), 0
     for start in range(N * N):
@@ -103,7 +122,7 @@ HOLE, PATCH, LEAN = 6, 1.2, 0.3
 def check(pixels):
     """The warnings for one 16x16 tile, as sentences."""
     out = []
-    if found := lone(pixels):
+    if found := lone(pixels) + edge_dots(pixels):
         out.append(f"lone pixels that stand out at {found}")
     if biggest_hole(pixels) > HOLE:
         out.append(f"a hole of {biggest_hole(pixels)} pixels will repeat visibly")

@@ -30,9 +30,20 @@ class Checks(unittest.TestCase):
         p = flat()
         p[5 * 16 + 5] = DARK
         self.assertTrue(warns(p, "lone"))
+        # a rim that is busy anyway (a frame, a bark edge) may have such accents
         p = flat()
+        for x in range(0, 16, 2):
+            p[x] = (175, 145, 105, 255)
         p[5] = DARK
         self.assertFalse(warns(p, "lone"))
+
+    def test_one_pale_pixel_on_an_even_top_edge_is_flagged(self):
+        p = flat()
+        for x in range(16):
+            p[x] = (180, 150, 110, 255)
+        self.assertFalse(warns(p, "lone"))
+        p[7] = (230, 210, 170, 255)
+        self.assertTrue(warns(p, "lone"))
 
     def test_a_big_hole_is_flagged_and_small_ones_are_not(self):
         p = flat()

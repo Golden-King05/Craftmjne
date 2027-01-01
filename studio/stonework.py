@@ -16,9 +16,10 @@ from classic import texture
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+GROUT = "#46473f"  # andesite's, a dark of the same greenish grey
 # 0 the deepest seam, 3 and 4 the face, 6 the lit edge
 PLAN = [
-    "6655555655555520",
+    "6655555555555520",
     "5444344443344310",
     "5433443334443320",
     "4434333443334320",
@@ -48,6 +49,24 @@ STONES = {
 }
 
 
+# Granite's clumps as (x, y): two or three pixels each, so none reads as a stray. The top block
+# is the big one and looked flat with the speckle alone.
+GRANITE_PINK = [(2, 1), (9, 2), (13, 4), (5, 4), (11, 10)]
+GRANITE_PALE = [(6, 2), (11, 1), (2, 11)]
+GRANITE_MICA = [(3, 3), (7, 5), (11, 3), (12, 12)]
+# Andesite's own greenish fleck, which plain stone brick never has, in short dashes.
+ANDESITE_GREEN = [(2, 1), (3, 2), (8, 2), (10, 4), (5, 4), (13, 1), (1, 10), (2, 11), (10, 9), (13, 11), (4, 13), (11, 12)]
+
+
+def _clumps(t, level, spots, colour, shape=((0, 0), (1, 0))):
+    """Colour `shape` at each spot, on the faces only."""
+    for x, y in spots:
+        cells = [((x + dx) % N, (y + dy) % N) for dx, dy in shape]
+        if all(level[cy][cx] in (1, 2, 3, 4, 5) for cx, cy in cells):
+            for cx, cy in cells:
+                t.set(cx, cy, rgb(colour))
+
+
 def brick(stone):
     look = STONES[stone]
     ramp = [rgb(h) for h in look["ramp"]]
@@ -63,6 +82,21 @@ def brick(stone):
     for y in range(N):
         for x in range(N):
             t.set(x, y, ramp[level[y][x]])
+    if stone == "granite":
+        _clumps(t, level, GRANITE_PINK, "#b48877", ((0, 0), (1, 0), (0, 1)))
+        _clumps(t, level, GRANITE_PALE, "#b49b91")
+        _clumps(t, level, GRANITE_MICA, "#5f4034", ((0, 0), (1, 1), (1, 0)))
+    if stone == "andesite":
+        for k, spot in enumerate(ANDESITE_GREEN):  # two shapes and two strengths, not a row of dots
+            shape = ((0, 0), (1, 0)) if k % 3 else ((0, 0), (0, 1), (1, 1))
+            _clumps(t, level, [spot], "#969887" if k % 2 else "#a2a494", shape)
+        # a clear grout: one unbroken dark line between the blocks
+        for k in range(N):
+            t.set(k, 7, rgb(GROUT))
+            t.set(k, 15, rgb(GROUT))
+        for k in range(7):
+            t.set(15, k, rgb(GROUT))
+            t.set(7, 8 + k, rgb(GROUT))
     return t
 
 
