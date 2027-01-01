@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import png
 import preview
-from canvas import N, Tile, rgb, scatter
+from canvas import N, Tile, lum, rgb, scatter
 from classic import texture
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -49,26 +49,48 @@ STONES = {
 }
 
 
-# Granite's clumps as (x, y): two or three pixels each, so none reads as a stray. The top block
-# is the big one and looked flat with the speckle alone.
-GRANITE_PINK = [(2, 1), (9, 2), (13, 4), (5, 4), (11, 10)]
-GRANITE_PALE = [(6, 2), (11, 1), (2, 11)]
-GRANITE_MICA = [(3, 3), (7, 5), (11, 3), (12, 12)]
-# Andesite's own greenish fleck, which plain stone brick never has, in short dashes.
-ANDESITE_GREEN = [(2, 1), (3, 2), (8, 2), (10, 4), (5, 4), (13, 1), (1, 10), (2, 11), (10, 9), (13, 11), (4, 13), (11, 12)]
+# Depth comes from many near shades in small pieces, not from bright clumps. Granite's big top
+# block is placed by hand (rows 1 to 4, from column 1): a mica, b dark, c and d face, e and p
+# pink, g greyish.
+GRANITE_TONES = dict(a="#5f4034", b="#7f5646", c="#926251", d="#9f6b58", e="#a97764", p="#a57563", g="#9d766a")
+GRANITE_TOP = ["dcpbddegdadcd", "bddagcddpcbgd", "dgcddbpacddec", "cabdegcddbpcd"]
+# The lower blocks' and andesite's patches: pairs of two different shades, as ((x, y), colour).
+GRANITE_PAIRS = [((2, 10), "#a57563"), ((3, 10), "#9d766a"), ((4, 12), "#5f4034"), ((4, 13), "#7f5646"),
+                 ((11, 10), "#9d766a"), ((11, 11), "#a97764"), ((13, 12), "#5f4034"), ((12, 12), "#7f5646")]
+# cool and warm greys a small step above andesite's face (the two versions review preferred)
+COOL, COOLER, WARM, WARMER = "#8f8f95", "#95959b", "#929090", "#989694"
+ANDESITE_PAIRS = [((2, 1), COOL), ((3, 1), WARM), ((8, 2), WARMER), ((8, 3), COOL), ((12, 1), COOLER),
+                  ((11, 1), WARM), ((5, 4), WARM), ((4, 4), COOLER), ((11, 4), COOL), ((2, 10), WARMER),
+                  ((2, 11), COOL), ((12, 10), COOLER), ((11, 10), WARM), ((5, 13), COOL), ((4, 13), WARM),
+                  ((10, 12), WARMER), ((10, 13), COOL)]
+BIGGEST_PATCH = 3  # light pixels touching side by side; more reads as a blob
 
 
-# andesite's light patches, a small step above its face; a cool grey, after green stood out
-ANDESITE_LIGHT = ("#8f8f95", "#95959b")
+def _light_patches(t, cells, above):
+    """The connected groups of `cells` brighter than `above`."""
+    bright = {(x, y) for x, y in cells if lum(t.get(x, y)) > above}
+    while bright:
+        todo, patch = [bright.pop()], []
+        while todo:
+            x, y = todo.pop()
+            patch.append((x, y))
+            for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if q in bright:
+                    bright.remove(q)
+                    todo.append(q)
+        yield sorted(patch)
 
 
-def _clumps(t, level, spots, colour, shape=((0, 0), (1, 0))):
-    """Colour `shape` at each spot, on the faces only."""
-    for x, y in spots:
-        cells = [((x + dx) % N, (y + dy) % N) for dx, dy in shape]
-        if all(level[cy][cx] in (1, 2, 3, 4, 5) for cx, cy in cells):
-            for cx, cy in cells:
-                t.set(cx, cy, rgb(colour))
+def _break_up(t, face):
+    """Any patch of light bigger than allowed gets a face-coloured pixel through its middle."""
+    inside = [(x, y) for y in range(N) for x in range(N) if PLAN[y][x] in "34"]
+    while True:
+        big = [p for p in _light_patches(t, inside, lum(face) + 4) if len(p) > BIGGEST_PATCH]
+        if not big:
+            return
+        for patch in big:
+            middle = max(patch, key=lambda q: sum(abs(q[0] - x) + abs(q[1] - y) == 1 for x, y in patch))
+            t.set(*middle, face)
 
 
 def brick(stone):
@@ -87,13 +109,17 @@ def brick(stone):
         for x in range(N):
             t.set(x, y, ramp[level[y][x]])
     if stone == "granite":
-        _clumps(t, level, GRANITE_PINK, "#a57563", ((0, 0), (1, 0), (0, 1)))
-        _clumps(t, level, GRANITE_PALE, "#9d766a")
-        _clumps(t, level, GRANITE_MICA, "#5f4034", ((0, 0), (1, 1), (1, 0)))
+        for j, row in enumerate(GRANITE_TOP):
+            for i, tone in enumerate(row):
+                t.set(1 + i, 1 + j, rgb(GRANITE_TONES[tone]))
+        for spot, colour in GRANITE_PAIRS:
+            t.set(*spot, rgb(colour))
     if stone == "andesite":
-        for k, spot in enumerate(ANDESITE_GREEN):  # two shapes and two strengths, not a row of dots
-            shape = ((0, 0), (1, 0)) if k % 3 else ((0, 0), (0, 1), (1, 1))
-            _clumps(t, level, [spot], ANDESITE_LIGHT[k % 2], shape)
+        for spot, colour in ANDESITE_PAIRS:
+            t.set(*spot, rgb(colour))
+    if stone != "diorite":
+        _break_up(t, ramp[4])
+    if stone == "andesite":
         # a clear grout: one unbroken dark line between the blocks
         for k in range(N):
             t.set(k, 7, rgb(GROUT))

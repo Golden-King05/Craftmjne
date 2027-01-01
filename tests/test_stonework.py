@@ -29,6 +29,16 @@ class Stonework(unittest.TestCase):
             inside = [t.get(x, y) for y in range(1, 6) for x in range(1, 13)]
             self.assertLess(max(lum(c) for c in inside) - brightest_face, 16, stone)
 
+    def test_no_light_patch_is_big_and_granite_keeps_its_variety(self):
+        # review: a "large clump of what looks like 5 pixels" stood out; toned down it went flat
+        inside = [(x, y) for y in range(16) for x in range(16) if stonework.PLAN[y][x] in "34"]
+        for stone in ("granite", "andesite"):
+            face = rgb(stonework.STONES[stone]["ramp"][4])
+            patches = stonework._light_patches(stonework.brick(stone), inside, lum(face) + 4)
+            self.assertLessEqual(max(map(len, patches)), 3, stone)
+        top = stonework.brick("granite")
+        self.assertGreaterEqual(len({top.get(x, y) for x in range(1, 14) for y in range(1, 5)}), 6)
+
 
 if __name__ == "__main__":
     unittest.main()

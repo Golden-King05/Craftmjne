@@ -12,3 +12,4 @@ Granite, diorite and andesite bricks, with the tuff brick as the base. Painter: 
 - Granite's top block too monotonous. Andesite needs a defined grout and more andesite colours.
 - Light patches on granite and andesite stand out too starkly.
 - Andesite's greenish spots still stand out; try another light colour. Granite nearly right.
+- Granite's top block monotonous again; andesite 1 and 2 better but break the clumps up.
