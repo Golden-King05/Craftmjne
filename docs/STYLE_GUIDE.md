@@ -77,6 +77,7 @@ and add to it after every review.** It overrides the general rules below.
 | Boat item | every wood's is one shape: reuse it in the new colours, don't design one. It is the game's art, so the recolour goes to the owner and is never committed (`boat.py <textures>`) |
 | "I liked this one, it just needed more shading" | the red cedar craftsman door: more detail meant light and shadow on the same shapes. Adding casings, glazing bars and brackets was a redesign and was dropped. "Detailing" on an approved drawing is shading unless they name a thing to add |
 | Oak table saw model "looking very good"; wanted "shading and a tad more detail", saw "more circular" | shade where parts meet (under the top, the fence, the feet), add small fittings (mitre slot, rule, pegs, iron feet); a round part wants enough pixels to curve, so make room for it (`table_saw.py`) |
+| The saw: "still seeing clipping", "the saw shouldnt have spiked on top", "too saturated and catroony" | boxes may not run into each other (tested); the blade is a smooth round disc, no teeth; grey the wood and iron, narrow the contrast, drop bright specks |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

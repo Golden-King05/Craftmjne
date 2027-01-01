@@ -14,13 +14,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import png
 import woods
-from canvas import CLEAR, N, Tile, rgb
+from canvas import CLEAR, N, Tile, lum, rgb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "models", "table_saw", "assets", "yourmod")
 NS = "yourmod"
 
 OAK = ("#3f3020", "#5c4827", "#73592f", "#9a7b43", "#ab8a4d", "#b99757", "#c4a461")  # 0 to 6
+QUIET, CLOSE = 0.34, 0.8  # how far colour goes to grey, and how much of the light and dark stays
 IRON = {"a": "#3a3b3e", "b": "#5b5d61", "c": "#7c7e82", "d": "#9b9da0", "e": "#bfc0c2", "f": "#e0e0e0"}
 
 
@@ -52,6 +53,15 @@ def dots(t, points, colour):
     for x, y in points:
         t.set(x, y, rgb(OAK[colour] if isinstance(colour, int) else IRON[colour]))
     return t
+
+
+def muted(c):
+    """Less colour and less contrast, so the saw sits with stone and wood rather than shouting."""
+    if not c[3]:
+        return c
+    grey = round(lum(c))
+    level = 108 + (grey - 108) * CLOSE
+    return tuple(max(0, min(255, round(level + (v - grey) * (1 - QUIET)))) for v in c[:3]) + (c[3],)
 
 
 def textures():
@@ -101,12 +111,12 @@ def textures():
     board = paint("board", ["".join("3" if x in (0, 15) else "5" if (x + y * 5) % 9 < 3 else "6"
                                     for x in range(N)) for y in range(N)])
 
-    # the blade: the top half of a ten-wide wheel, teeth round its rim, rings down to the hub
+    # the blade: the top half of a smooth round disc, no teeth, rings down to the hub
     blade = paint("blade", ["." * 3 + row + "." * 3 for row in (
-        "..f.ff.f..",
-        ".feddddef.",
-        ".edccccde.",
-        "fdccbbccdf",
+        "...eeee...",
+        ".eeddddee.",
+        ".eddccdde.",
+        "eddcbbcdde",
         "edcbaabcde")] + ["." * N] * 11)
 
     metal = paint("metal", ["e" * N, "d" * N, "d" * N, "c" * N] * 4)
@@ -118,7 +128,7 @@ def textures():
         shade(top, x0, 10, x1, 10, -1)
         shade(top, x0, 1, x1, 1, 1)
         for x in range(N):  # the slot, and its lit far lip
-            top.set(x, 2, rgb(IRON["a"]))
+            top.set(x, 2, rgb(OAK[1]))
         shade(top, x0, 3, x1, 3, 2)
     shade(top_left, 10, 4, 15, 9, 1)  # the lit end
     shade(top_left, 13, 4, 15, 9, 1)
@@ -155,21 +165,24 @@ def textures():
             shade(t, x0, 9, x0 + 1, 9, 1)
     shade(drawer_front, 4, 10, 11, 10, -1)
     for t in (drawer_front, side_panel):
-        dots(t, [(1, 8), (14, 8)], "d")
+        dots(t, [(1, 8), (14, 8)], "c")
     dots(drawer_front, [(6, 8), (9, 8)], "b")  # the pull's screws
 
     # the fence: a steel rule along the top, ticked
     rule = metal.copy()
     for x in range(N):
         rule.set(x, 12, rgb(IRON["e"]))
-        rule.set(x, 13, rgb(IRON["a" if x % 4 == 0 else "c" if x % 2 else "d"]))
+        rule.set(x, 13, rgb(IRON["c" if x % 4 == 0 else "d"]))
     # its wooden face: lit under the steel, dark at the table
     fence = planks.copy()
     shade(fence, 0, 4, 15, 4, 1)
 
-    return {"edge": edge, "under": under, "rule": rule, "fence": fence, "top_left": top_left, "top_right": top_right, "planks": planks, "legs": legs,
+    made = {"edge": edge, "under": under, "rule": rule, "fence": fence, "top_left": top_left, "top_right": top_right, "planks": planks, "legs": legs,
             "drawer": drawer_front, "panel": side_panel, "wheel": wheel,
             "blade": blade, "metal": metal, "dust": dust, "board": board}
+    for tile in made.values():
+        tile.p = [muted(c) for c in tile.p]
+    return made
 
 
 def auto_uv(face, a, b):
@@ -185,7 +198,7 @@ def auto_uv(face, a, b):
 def boxes():
     legs = [((x, 0, z), (x + 2, 5, z + 2), "legs", {}) for x in (1, 29) for z in (1, 13)]
     return legs + [
-        ((2, 2, 2), (30, 3, 14), "under", {}),  # the shelf
+        ((3, 2, 2), (29, 3, 14), "under", {}),  # the shelf, between the legs
         ((1, 5, 1), (31, 9, 15), "planks", {"north": "front", "south": "front"}),
         ((0, 9, 0), (32, 11, 16), "edge", {"up": "top"}),
         ((0, 11, 12), (32, 12, 14), "fence", {}),  # the fence and its iron cap
@@ -220,7 +233,7 @@ def half(side):
         elements.append({"from": [3, 11, 8], "to": [13, 16, 8],
                          "faces": {f: {"uv": [3, 0, 13, 5], "texture": "#blade"} for f in ("north", "south")}})
         # the crank that raises the blade, standing proud of the front
-        elements.append({"from": [5, 4, 0], "to": [11, 10, 1],
+        elements.append({"from": [5, 3, 0.5], "to": [11, 9, 0.5],
                          "faces": {f: {"uv": [5, 5, 11, 11], "texture": "#wheel"} for f in ("north", "south")}})
     used = sorted({f["texture"][1:] for e in elements for f in e["faces"].values()})
     names = {n: f"{NS}:block/table_saw_{n}" for n in used}
