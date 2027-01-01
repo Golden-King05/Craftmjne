@@ -52,7 +52,7 @@ asking if useful, never commit or publish them, and never load their pixels into
 ## Presets
 
 An approved design worth reusing is saved under `presets/<name>/` and made in any material with
-`studio/presets.py <name> <palette>`. The first is the owner's cabinet.
+`studio/presets.py <name> <palette>`. There are two of the owner's: `cabinet` and `metal_trimmed_crate`; `all` as the palette makes every wood.
 
 ## Reading a critique
 

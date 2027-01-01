@@ -31,6 +31,23 @@ class Presets(unittest.TestCase):
                 presets.main(["cabinet", "wood/oak"], root=root)
             self.assertEqual(png.read(os.path.join(root, "textures", "custom", "cabinet", "oak_cabinet_front.png"))[2], own)
 
+    def test_the_metal_trimmed_crate_keeps_its_trim_and_gilds_it_on_nether_woods(self):
+        preset = presets.load("metal_trimmed_crate")
+        drawing = preset["pixels"]["side"]
+        iron, gold = preset["hardware"]["iron"], preset["hardware"]["gold"]
+        spots = [i for i, c in enumerate(drawing) if c in iron]
+        self.assertGreater(len(spots), 100)
+        woods = presets.every_wood(preset)
+        self.assertEqual(len(woods), 13)
+        for wood, faces in woods.items():
+            made = faces["side"].p
+            for i in range(256):
+                if i in spots:
+                    want = gold if wood in presets.NETHER else iron
+                    self.assertEqual(made[i], want[iron.index(drawing[i])], wood)
+                else:
+                    self.assertNotIn(made[i], iron, wood)
+
     def test_an_unknown_preset_or_finish_says_what_there_is(self):
         with self.assertRaisesRegex(SystemExit, "cabinet"):
             presets.load("wardrobe")

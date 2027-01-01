@@ -22,7 +22,6 @@ FACES = ("front", "side")
 NETHER = ("crimson", "warped")
 PRESET = presets.load("cabinet")
 HANDLE, GOLD = PRESET["hardware"]["grey"], PRESET["hardware"]["gold"]
-PINKER = {"cherry": 1.5}  # pale pinks turn dusty when deepened, so they get more colour back
 
 
 def recolour(colour, wood):
@@ -31,7 +30,7 @@ def recolour(colour, wood):
         return GOLD[HANDLE.index(colour)] if wood in NETHER else colour
     if wood == "oak" or not colour[3]:
         return colour
-    return presets.shade(colour, [rgb(h) for h in PLANKS[wood]], 145, PINKER.get(wood, presets.RICH))
+    return presets.shade(colour, [rgb(h) for h in PLANKS[wood]], 145, presets.RICHER.get(wood, presets.RICH))
 
 
 def cabinet(wood, face):

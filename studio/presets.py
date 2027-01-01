@@ -16,12 +16,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import palettes
 import png
+import preview
 from canvas import N, Tile, lum, mix, rgb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEPTH = 1.3  # a little more contrast than the drawing, as recolours read softer
 RICH = 1.15  # and a little more colour
 BRIGHTEST = 82  # the least a dark material's lightest shade is raised to, so its lines show
+RICHER = {"cherry": 1.5}  # pale pinks turn dusty when deepened, so they get more colour back
+NETHER = ("crimson", "warped")  # their hardware is gold
 
 
 def load(name, root=ROOT):
@@ -50,10 +53,11 @@ def shade(colour, own, drawn, rich=RICH):
     return tuple(max(0, min(255, round(v))) for v in out) + (colour[3],)
 
 
-def render(preset, own, hardware=None, rich=RICH, drawn=145):
+def render(preset, own, hardware=None, rich=RICH):
     """{face: Tile} in the material `own`. `hardware` names one of the preset's finishes."""
     was = preset["hardware"][preset["drawn_in"]]
     now = preset["hardware"][hardware or preset["drawn_in"]]
+    drawn = preset.get("drawn", 145)  # the brightness of the drawing's lightest material shade
     out = {}
     for face, pixels in preset["pixels"].items():
         t = Tile(f"preset:{preset['name']}:{face}")
@@ -62,25 +66,64 @@ def render(preset, own, hardware=None, rich=RICH, drawn=145):
     return out
 
 
+def every_wood(preset):
+    """{wood: {face: Tile}} for all the plank palettes, gold hardware on the Nether ones."""
+    out = {}
+    for name in palettes.find("wood/"):
+        wood = name.split("/")[1]
+        finish = "gold" if wood in NETHER and "gold" in preset["hardware"] else None
+        out[wood] = render(preset, palettes.colours(name), finish, RICHER.get(wood, RICH))
+    return out
+
+
+def save(preset, material, faces, root=ROOT):
+    folder = os.path.join(root, "textures", "custom", preset["name"])
+    os.makedirs(folder, exist_ok=True)
+    made = []
+    for face, tile in faces.items():
+        end = "" if len(faces) == 1 else "_" + face
+        made.append(os.path.join(folder, f"{material}_{preset['name']}{end}.png"))
+        if made[-1] in [os.path.join(root, f) for f in preset["faces"].values()]:
+            raise SystemExit("that would overwrite the preset's own drawing: pick another name with --as")
+        png.write(made[-1], N, N, tile.p)
+    return made
+
+
+def sheet(preset, woods, root=ROOT):
+    """All the woods side by side, numbered, each flat and as a block."""
+    import shapes
+    cw, ch = 16 * 7 + 10 + 64 + 24, 16 * 7 + 30
+    s = preview.Sheet(4 * cw + 10, ((len(woods) + 3) // 4) * ch + 10)
+    for k, faces in enumerate(woods.values()):
+        x, y = 14 + (k % 4) * cw, 10 + (k // 4) * ch
+        shapes.number(s, k + 1, x, y)
+        tile = next(iter(faces.values()))
+        s.blit(tile, x, y + 18, 7)
+        s.cube(tile, tile, x + 122, y + 40)
+    os.makedirs(os.path.join(root, "docs"), exist_ok=True)
+    out = os.path.join(root, "docs", preset["name"] + ".png")
+    s.save(out)
+    return out
+
+
 def main(argv=None, root=ROOT):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("preset")
-    p.add_argument("palette", help="such as wood/spruce or stone/breccia")
+    p.add_argument("palette", help="such as wood/spruce or stone/breccia, or all for every wood")
     p.add_argument("--hardware", help="a finish the preset has, such as gold")
     p.add_argument("--as", dest="name", help="what to call the material in the file names")
     a = p.parse_args(argv)
     preset = load(a.preset, root)
     if a.hardware and a.hardware not in preset["hardware"]:
         raise SystemExit(f"no hardware {a.hardware!r}; there is: {', '.join(preset['hardware'])}")
-    name = a.name or a.palette.split("/")[-1]
-    folder = os.path.join(root, "textures", "custom", preset["name"])
-    os.makedirs(folder, exist_ok=True)
-    made = []
-    for face, tile in render(preset, palettes.colours(a.palette), a.hardware).items():
-        made.append(os.path.join(folder, f"{name}_{preset['name']}_{face}.png"))
-        if os.path.exists(made[-1]) and made[-1] == os.path.join(root, preset["faces"][face]):
-            raise SystemExit("that would overwrite the preset's own drawing: pick another name with --as")
-        png.write(made[-1], N, N, tile.p)
+    if a.palette == "all":
+        woods = every_wood(preset)
+        made = [path for wood, faces in woods.items() for path in save(preset, wood, faces, root)]
+        made.append(sheet(preset, woods, root))
+    else:
+        name = a.name or a.palette.split("/")[-1]
+        faces = render(preset, palettes.colours(a.palette), a.hardware, RICHER.get(name, RICH))
+        made = save(preset, name, faces, root)
     print("\n".join(made))
     return made
 

@@ -1,0 +1,11 @@
+{
+ "name": "metal_trimmed_crate",
+ "about": "The owner's crate with an iron trim. The trim stays; only the wood changes (gold trim on the Nether woods).",
+ "faces": {"side": "presets/metal_trimmed_crate/drawing.png"},
+ "hardware": {
+  "iron": ["#5e5e5e", "#686868", "#7c7a76", "#99958c", "#cec7b7"],
+  "gold": ["#8a5209", "#a86c0b", "#c98a10", "#e9b115", "#fad64a"]
+ },
+ "drawn_in": "iron",
+ "drawn": 118
+}
