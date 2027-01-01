@@ -15,3 +15,4 @@ textures (colours only). Painter: studio/crates.py.
 - Some crates still under-detailed, bamboo for sure.
 - Preferred the previous version; bamboo only needs the same texture as the others, showing as well.
 - Remove the stray pixel in the middle, then they are perfect. Approved.
+- Poplar (added to the game in 26.3) was missing; added with the same recipe.

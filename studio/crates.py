@@ -146,7 +146,7 @@ def sheet():
                    8: "###/#.#/###/#.#/###", 9: "###/#.#/###/..#/###"})
     tiles = [crossed(w) for w in WOODS]
     cw, ch = 128 + 12 + 64 + 30, 128 + 38
-    s = preview.Sheet(4 * cw + 10, 3 * ch + 10)
+    s = preview.Sheet(4 * cw + 10, ((len(tiles) + 3) // 4) * ch + 10)
     for k, t in enumerate(tiles):
         x, y = 14 + (k % 4) * cw, 10 + (k // 4) * ch
         _number(s, k + 1, x, y)
