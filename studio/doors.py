@@ -82,43 +82,60 @@ class Door:
 
 
 def craftsman():
-    """Three tall lights over a ledge, two long panels below."""
+    """Three tall lights over a ledge, two long panels below. The owner's pick: its shapes stay,
+    and `shaded` only turns the light and dark up."""
     d = Door()
     d.frame()
-    d.rect(1, 2, 1, 29, 6)  # the stiles, each with a groove where the rails meet it
-    d.rect(14, 2, 14, 29, 4)
-    d.shift(2, 2, 13, 2, 1)
     for x in (3, 7, 11):
-        # each light is set in its own casing: lit head, shaded jamb, glazing bar across
-        d.rect(x - 1, 3, x + 2, 3, 8)
-        d.rect(x - 1, 4, x - 1, 11, 7)
-        d.rect(x + 2, 4, x + 2, 11, 3)
-        d.hole(x, 5, x + 1, 11)
-        d.rect(x, 7, x + 1, 7, 6)
+        d.hole(x, 4, x + 1, 11)
     d.rect(1, 13, 14, 13, 9)
-    d.rect(1, 14, 14, 14, 7)
+    d.rect(1, 14, 14, 14, 6)
     d.rect(1, 15, 14, 15, 1)
-    for x in (2, 6, 10):  # the brackets under the ledge, stepped
-        d.rect(x, 15, x + 2, 15, 7)
-        d.rect(x, 16, x + 1, 16, 5)
-        d.rect(x + 2, 16, x + 2, 16, 2)
-        d.rect(x, 17, x + 1, 17, 2)
-    for x0 in (2, 9):
-        x1 = x0 + 4
-        d.panel(x0, 19, x1, 28)
-        # the raised field, bevelled: lit above and left, shaded below and right
-        d.rect(x0 + 1, 20, x1 - 2, 20, 8)
-        d.rect(x0 + 1, 21, x0 + 1, 26, 7)
-        d.rect(x1 - 1, 21, x1 - 1, 27, 3)
-        d.rect(x0 + 2, 27, x1 - 1, 27, 3)
-        d.rect(x0 + 2, 21, x0 + 2, 23, 4)  # grain down the field
-        d.rect(x0 + 2, 25, x0 + 2, 26, 6)
-    d.rect(1, 30, 14, 30, 4)  # the kick board
-    d.shift(3, 30, 7, 30, 1)
+    for x in (3, 7, 11):  # the pegs under the ledge
+        d.rect(x, 15, x + 1, 15, 6)
+        d.rect(x, 16, x + 1, 16, 2)
+    d.panel(3, 18, 6, 28)
+    d.panel(9, 18, 12, 28)
+    shaded(d)
     d.hardware(15)
-    d.rect(12, 14, 13, 14, "c")  # a backplate behind the knob
-    d.rect(12, 17, 13, 17, "a")
     return d
+
+
+def shaded(d):
+    """Light from the top left: rounded uprights, deep shadow under the rails and the ledge, and
+    the foot of the door falling away. Only steps lighter or darker, so no shape moves."""
+    seams = [(x, y) for y, row in enumerate(d.g) for x, v in enumerate(row) if v == 1]
+    d.shift(1, 1, 6, 2, 2)  # the head rail, fading from the lit corner
+    d.shift(7, 1, 10, 2, 1)
+    d.shift(12, 2, 14, 2, -1)
+    d.shift(1, 3, 2, 11, 1)
+    for x in (5, 9):  # each bar between two lights: lit side, shaded side
+        d.shift(x, 4, x, 11, 2)
+        d.shift(x + 1, 4, x + 1, 11, -2)
+    d.shift(13, 3, 13, 11, -1)
+    d.shift(14, 3, 14, 11, -2)
+    d.shift(1, 12, 5, 12, 1)
+    d.shift(12, 13, 14, 14, -1)  # the end of the ledge
+    d.shift(1, 16, 14, 16, -1)  # what the ledge throws on the door, deepest just under it
+    d.shift(1, 17, 14, 17, -2)
+    d.shift(1, 18, 14, 18, -1)
+    d.shift(1, 19, 2, 24, 2)
+    d.shift(13, 19, 14, 28, -2)
+    d.shift(7, 19, 7, 27, 2)  # the upright between the panels
+    d.shift(8, 19, 8, 28, -2)
+    for x0 in (3, 9):  # each panel: lit high on the left, in shade low on the right
+        d.shift(x0 + 1, 20, x0 + 1, 23, 2)
+        d.shift(x0 + 2, 20, x0 + 2, 21, 1)
+        d.shift(x0 + 1, 25, x0 + 1, 27, -1)
+        d.shift(x0 + 2, 23, x0 + 2, 27, -2)
+    d.shift(1, 28, 2, 28, -1)
+    d.shift(1, 29, 14, 29, -2)
+    d.shift(1, 30, 14, 30, -2)
+    # no black spots: a shadow goes no deeper than the darkest plank colour
+    for y, row in enumerate(d.g):
+        for x, v in enumerate(row):
+            if v == 0 or (x, y) in seams:
+                d.g[y][x] = 1
 
 
 def tree():
@@ -171,8 +188,8 @@ DESIGNS = {"craftsman": craftsman, "tree": tree, "lodge": lodge}
 ITEMS = {
     "craftsman": (
         "................", "...8888888888...", "...7667667662...", "...7.6..6..62...", "...7.6..6..62...",
-        "...b665665662...", "...7.6..6..62...", "...9999999999...", "...7121121cc2...", "...7655665bb2...",
-        "...b612661262...", "...7657665762...", "...7657665762...", "...b688668862...", "...2222222222...",
+        "...b.6..6..62...", "...7.6..6..62...", "...9999999988...", "...6121121cc1...", "...7655665bb2...",
+        "...b612661262...", "...7657665762...", "...7657665762...", "...b577557751...", "...1111111111...",
         "................"),
     "tree": (
         "................", "...8888888888...", "...7652..7652...", "...7652..7652...", "...765....652...",

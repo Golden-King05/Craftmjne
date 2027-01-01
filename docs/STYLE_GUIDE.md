@@ -75,6 +75,7 @@ and add to it after every review.** It overrides the general rules below.
 | Saplings (studied the game's) | a small copy of the tree's outline, stem showing and flaring at the foot, a few greens in ragged clumps, no outline stroke; a conifer is a cone. Of four red cedars the owner liked the drooping and the bushy most; slim and open fans were "fine, not my preference" (`sapling.py`) |
 | Red cedar doors | of three, the craftsman (three lights) is "best but needs some more detailing": casings, glazing bars, brackets, bevelled panels. The lodge is loved too, the tree "by no means bad". All kept (`doors.py`, rules in `docs/DOORS.md`) |
 | Boat item | every wood's is one shape: reuse it in the new colours, don't design one. It is the game's art, so the recolour goes to the owner and is never committed (`boat.py <textures>`) |
+| "I liked this one, it just needed more shading" | the red cedar craftsman door: more detail meant light and shadow on the same shapes. Adding casings, glazing bars and brackets was a redesign and was dropped. "Detailing" on an approved drawing is shading unless they name a thing to add |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
