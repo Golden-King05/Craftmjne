@@ -1,0 +1,132 @@
+"""A two block tall cattail for the owner's mod: bottom and top textures, item, and model files.
+
+    python3 studio/cattail.py      # models/cattail/assets/yourmod/
+
+One 16x32 drawing cut in two, so stems and leaves carry on across the join. Light from the left.
+"""
+import json
+import os
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import png
+from canvas import CLEAR, N, Tile, rgb
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "models", "cattail", "assets", "yourmod")
+NS = "yourmod"
+GREEN = ("#2e3b1f", "#3f5129", "#526833", "#68803d", "#7f954a", "#99aa5c")  # 0 to 5
+BROWN = ("#33200f", "#4a2d15", "#623d1d", "#7c5027", "#976638")  # 0 to 4
+SPIKE = ("#8d7e4c", "#b3a266")
+
+# Leaves: (shade, points from the foot to the tip). Back ones first, darker.
+LEAVES = (
+    (1, ((5, 31), (4, 22), (3, 16), (1, 11))),
+    (1, ((9, 31), (10, 22), (12, 16), (14, 12))),
+    (3, ((3, 31), (2, 26), (1, 21), (0, 19))),
+    (2, ((11, 31), (13, 25), (14, 21), (15, 18))),
+    (3, ((6, 31), (6, 23), (5, 18), (5, 14))),
+    (0, ((9, 31), (9, 24), (9, 19))),
+)
+# Heads: (stalk column, where the head starts, how long, the spike above it)
+HEADS = ((7, 5, 8, 4), (11, 10, 6, 3), (3, 13, 5, 2))
+
+
+def line(a, b):
+    """The pixels from a to b, one a row."""
+    (x0, y0), (x1, y1) = a, b
+    return [(round(x0 + (x1 - x0) * (y0 - y) / max(1, y0 - y1)), y) for y in range(y0, y1 - 1, -1)]
+
+
+def drawing():
+    """{(x, y): colour} over 16 by 32."""
+    p = {}
+    green = lambda level: rgb(GREEN[max(0, min(5, level))])
+    for shade, points in LEAVES:
+        pixels = [q for a, b in zip(points, points[1:]) for q in line(a, b)]
+        top, foot = points[-1][1], points[0][1]
+        for x, y in pixels:
+            up = (foot - y) / max(1, foot - top)  # brighter toward the tip
+            p[x, y] = green(shade + (1 if up > 0.55 else 0) - (1 if up < 0.15 else 0))
+            # broad at the foot, a single pixel at the tip; the right side is in shade
+            if up < 0.82 and x + 1 < N:
+                p[x + 1, y] = green(shade - 1 + (1 if up > 0.3 else 0))
+    for x, start, length, spike in HEADS:
+        for y in range(start + length, 32):
+            p[x, y] = green(3 if y < 24 else 2)
+        for k in range(spike):
+            p[x, start - 1 - k] = rgb(SPIKE[1 if k < spike - 1 else 0])
+        # the head: two wide, rounded at both ends, lit on the left
+        for k in range(length):
+            y = start + k
+            end = k in (0, length - 1)
+            left = 2 if end else 4 if k == 1 else 3
+            p[x, y] = rgb(BROWN[left if k < length - 2 or end else 2])
+            p[x + 1, y] = rgb(BROWN[0 if end else 1 if k > length - 4 else 2])
+    return p
+
+
+def tile(p, y0, name):
+    t = Tile("cattail:" + name)
+    t.p = [p.get((x, y0 + y), CLEAR) for y in range(N) for x in range(N)]
+    return t
+
+
+def item():
+    """One head on its stalk with two leaves, leaning corner to corner."""
+    rows = (
+        "................",
+        ".............s..",
+        "............s...",
+        "..........dbs...",
+        ".........dcbb...",
+        "........dccba...",
+        ".......dccba....",
+        "....5..ccbba....",
+        ".....4.cbba.....",
+        ".....43.ba......",
+        "......32g....4..",
+        "......2gg..43...",
+        ".....gg23432....",
+        "....gg.1221.....",
+        "...gg...........",
+        "..gg............",
+    )
+    colours = {"s": SPIKE[1], "a": BROWN[0], "b": BROWN[2], "c": BROWN[3], "d": BROWN[4], "g": GREEN[2]}
+    colours.update({str(i): GREEN[i] for i in range(6)})
+    t = Tile("cattail:item")
+    t.p = [rgb(colours[c]) if c != "." else CLEAR for row in rows for c in row]
+    return t
+
+
+def textures():
+    p = drawing()
+    return {"block/cattail_top": tile(p, 0, "top"), "block/cattail_bottom": tile(p, N, "bottom"), "item/cattail": item()}
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(data, f, indent=1)
+
+
+def main():
+    for name, t in textures().items():
+        path = os.path.join(OUT, "textures", name + ".png")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        png.write(path, N, N, t.p)
+    for half in ("top", "bottom"):
+        write_json(os.path.join(OUT, "models", "block", f"cattail_{half}.json"),
+                   {"parent": "minecraft:block/cross", "render_type": "minecraft:cutout",
+                    "textures": {"cross": f"{NS}:block/cattail_{half}"}})
+    write_json(os.path.join(OUT, "models", "item", "cattail.json"),
+               {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/cattail"}})
+    write_json(os.path.join(OUT, "blockstates", "cattail.json"),
+               {"variants": {"half=lower": {"model": f"{NS}:block/cattail_bottom"},
+                             "half=upper": {"model": f"{NS}:block/cattail_top"}}})
+
+
+if __name__ == "__main__":
+    main()
