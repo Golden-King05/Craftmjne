@@ -29,6 +29,7 @@ LEAVES = (
     (2, ((11, 31), (13, 25), (14, 21), (15, 18))),
     (3, ((6, 31), (6, 23), (5, 18), (5, 14))),
     (0, ((9, 31), (9, 24), (9, 19))),
+    (1, ((8, 31), (8, 25), (8, 20), (9, 15))),  # fills the middle of the clump
 )
 # Heads: (stalk column, where the head starts, how long, the spike above it)
 HEADS = ((7, 5, 8, 4), (11, 10, 6, 3), (3, 13, 5, 2))
@@ -53,6 +54,10 @@ def drawing():
             # broad at the foot, a single pixel at the tip; the right side is in shade
             if up < 0.82 and x + 1 < N:
                 p[x + 1, y] = green(shade - 1 + (1 if up > 0.3 else 0))
+    # the middle of the clump is told apart blade by blade, or it runs together as one patch
+    for x, top, level in ((6, 21, 4), (7, 20, 1), (8, 19, 1), (9, 20, 3)):
+        for y in range(top, 32):
+            p[x, y] = green(level - (1 if y > 26 else 0) + (1 if y < top + 2 and level < 3 else 0))
     for x, start, length, spike in HEADS:
         for y in range(start + length, 32):
             p[x, y] = green(3 if y < 24 else 2)
@@ -75,29 +80,32 @@ def tile(p, y0, name):
 
 
 def item():
-    """One head on its stalk with two leaves, leaning corner to corner."""
-    rows = (
-        "................",
-        ".............s..",
-        "............s...",
-        "..........dbs...",
-        ".........dcbb...",
-        "........dccba...",
-        ".......dccba....",
-        "....5..ccbba....",
-        ".....4.cbba.....",
-        ".....43.ba......",
-        "......32g....4..",
-        "......2gg..43...",
-        ".....gg23432....",
-        "....gg.1221.....",
-        "...gg...........",
-        "..gg............",
-    )
-    colours = {"s": SPIKE[1], "a": BROWN[0], "b": BROWN[2], "c": BROWN[3], "d": BROWN[4], "g": GREEN[2]}
-    colours.update({str(i): GREEN[i] for i in range(6)})
+    """One head on its stalk with a leaf each side, corner to corner. Everything runs along the
+    diagonal, the head lit on its upper left and shaded on its lower right."""
     t = Tile("cattail:item")
-    t.p = [rgb(colours[c]) if c != "." else CLEAR for row in rows for c in row]
+    t.p = [CLEAR] * (N * N)
+    put = lambda x, y, colour: t.set(x, y, rgb(colour))
+    for x in range(1, 7):  # the stalk, with its shaded side
+        put(x, 15 - x, GREEN[3])
+        put(x + 1, 15 - x, GREEN[1])
+    # the leaves, both leaving the stalk low down: a lit edge and a shaded one
+    for level, points in ((4, ((3, 11), (3, 10), (2, 9), (2, 8), (2, 7))), (2, ((4, 11), (4, 10), (3, 9), (3, 8))),
+                          (4, ((6, 11), (7, 11), (8, 11), (9, 10), (10, 10), (11, 9))),
+                          (2, ((6, 12), (7, 12), (8, 12), (9, 11), (10, 11)))):
+        for x, y in points:
+            put(x, y, GREEN[level])
+    # the head: a fat sausage along the diagonal, solid, rounded at both ends, shaded across
+    tones = {13: 4, 14: 3, 15: 3, 16: 2, 17: 0}
+    for y in range(N):
+        for x in range(N):
+            across, along = x + y, x - y
+            if across in tones and -3 <= along <= 9 and (14 <= across <= 16 or -2 <= along <= 8):
+                level = tones[across]
+                if along >= 8 or along <= -2:
+                    level = max(0, level - 1)  # the ends turn away from the light
+                put(x, y, BROWN[level])
+    for x, y, colour in ((12, 2, SPIKE[1]), (13, 2, SPIKE[1]), (13, 1, SPIKE[1]), (14, 1, SPIKE[0]), (13, 3, SPIKE[0])):
+        put(x, y, colour)
     return t
 
 
