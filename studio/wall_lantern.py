@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plants
 import png
 import woods
-from canvas import N, Tile, rgb
+from canvas import N, Tile, mix, rgb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "models", "wall_lantern", "assets", "yourmod")
@@ -26,8 +26,8 @@ IRON = ("#1f222b", "#2b2f3a", "#3a3f4c", "#4b5160", "#626978")  # dark, as the l
 # it, and how much of the bracket the crust has reached (out of 16).
 COPPERS = {
     "copper": (("#5c2f22", "#7c3f2c", "#9d5439", "#bb6a47", "#d5855c"), None, 0),
-    "exposed_copper": (("#5a3c30", "#765041", "#93685a", "#ac7f6c", "#c29680"), ("#5f6f58", "#77866a", "#8e9b7a"), 4),
-    "weathered_copper": (("#4d4536", "#625a45", "#7a7054", "#908563", "#a69a74"), ("#4a7560", "#5e8d72", "#76a586"), 8),
+    "exposed_copper": (("#55403a", "#6e534a", "#89685c", "#a17d6e", "#b89282"), ("#78806a", "#8d957c", "#a2aa90"), 5),
+    "weathered_copper": (("#24403a", "#304f46", "#3d6053", "#4c7260", "#5f8670"), ("#636c46", "#767f52", "#8b9462"), 5),
     "oxidized_copper": (("#27584d", "#337063", "#43897a", "#55a08e", "#6cb6a1"), ("#3d8375", "#4f9c8a", "#68b39e"), 6),
 }
 
@@ -41,8 +41,10 @@ def metal(name, ramp=IRON, crust=None, reach=0):
             level = (3, 2, 2, 1)[x % 4]
             level += 1 if (y * 3 + (x // 4) * 5) % 11 < 2 else -1 if (y * 5 + x // 4) % 13 < 2 else 0
             level = max(0, min(4, level))
-            patch = ((y // 2) * 7 + (x // 2) * 11 + y // 5) % 16
-            t.set(x, y, rgb(crust[min(2, level // 2)] if patch < reach else ramp[level]))
+            # a faint mottling: strong patches on a bar two pixels wide read as stripes
+            patch = (x * 5 + (y // 2) * 7 + y // 3) % 16
+            colour = rgb(ramp[level])
+            t.set(x, y, mix(colour, rgb(crust[min(2, level // 2)]), 0.4) if patch < reach else colour)
     return t
 
 
