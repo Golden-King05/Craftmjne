@@ -67,10 +67,38 @@ def corners(t, x0, y0, x1, y1):
                 t.set(px, py, rgb(IRON[level]))
 
 
+def shaded(name, base=3):
+    """Leather with the light across it: brighter toward the back left, falling off to the front
+    right, the creases still showing."""
+    t = leather(name, base)
+    tones = [rgb(h) for h in LEATHER]
+    for y in range(N):
+        for x in range(N):
+            d = x + y
+            step = 1 if d < 10 else -1 if d > 20 else 0
+            t.set(x, y, tones[max(0, min(5, tones.index(t.get(x, y)) + step))])
+    return t
+
+
+def strap(t, x, y0, y1):
+    """A leather strap two wide, raised: lit edge, dark edge and the shadow it throws."""
+    for y in range(y0, y1 + 1):
+        t.set(x, y, rgb(LEATHER[4]))
+        t.set(x + 1, y, rgb(LEATHER[2]))
+        t.set(x + 2, y, rgb(LEATHER[1]))
+
+
 def textures():
     # the case sides show rows 11 to 15 below and rows 8 to 10 on the shut lid: plain hide with a
     # lit edge and a dark foot. No stitching: at this size it shouts.
     side = leather("side")
+    tones = [rgb(h) for h in LEATHER]
+    for y0, step in ((8, 1), (10, -1), (12, 1), (14, -1)):  # each half rounds from light to dark
+        for x in range(N):
+            side.set(x, y0, tones[max(0, min(5, tones.index(side.get(x, y0)) + step))])
+    for x in (1, 14):  # and the upright edges turn away
+        for y in range(8, 16):
+            side.set(x, y, tones[max(0, tones.index(side.get(x, y)) - 1)])
     for x in range(N):
         side.set(x, 11, rgb(LEATHER[5]))
         side.set(x, 15, rgb(LEATHER[1]))
@@ -82,21 +110,52 @@ def textures():
         for y in (13, 14):
             front.set(x, y, rgb(FELT[0] if x % 2 else LEATHER[2]))
     corners(front, 1, 11, 14, 15)
-    # the deck is the darker hide inside the case, with a lit rim
-    deck = leather("deck", 2)
+    # the deck is the darker hide inside the case: a lit rim, the record's shadow round the
+    # platter, and shade along the back where the lid stands over it
+    deck = shaded("deck", 2)
+    for y in range(N):
+        for x in range(N):
+            far = math.hypot(x + 0.5 - CENTRE, y + 0.5 - CENTRE)
+            if far < 5.9:
+                deck.set(x, y, rgb(LEATHER[1 if x + y > 11 else 2]))
     for x in range(1, 15):
         deck.set(x, 2, rgb(LEATHER[4]))
+        deck.set(x, 12, rgb(LEATHER[1]))
         deck.set(x, 13, rgb(LEATHER[4]))
-    # the lid's outside (x 1 to 15, z 2 to 14): a lit back edge, a shaded front and capped corners
-    lid = leather("lid")
+    for x in (13,):  # two screws
+        for y in (6, 7):
+            deck.set(x, y, rgb(IRON[3 if y == 6 else 1]))
+    # the lid's outside (x 1 to 15, z 2 to 14): two straps over it, a lit back edge, a shaded
+    # front and capped corners
+    lid = shaded("lid")
     for x in range(1, 15):
         lid.set(x, 2, rgb(LEATHER[5]))
         lid.set(x, 13, rgb(LEATHER[1]))
+    for x in (3, 10):
+        strap(lid, x, 2, 13)
+        for y, level in ((11, 4), (12, 2)):  # the iron keeper near the front end
+            lid.set(x, y, rgb(IRON[level]))
+            lid.set(x + 1, y, rgb(IRON[level - 1]))
     corners(lid, 1, 2, 14, 13)
-    # the lid's lining: dark felt, shaded toward the hinge
+    # the lid's front edge (rows 8 to 10 when shut): the straps come down it, a clasp between
+    lid_front = leather("lid_front")
+    lid_front.p = list(side.p)
+    for x in (3, 11):
+        for y in (8, 9, 10):
+            lid_front.set(x, y, rgb(LEATHER[4]))
+            lid_front.set(x + 1, y, rgb(LEATHER[2]))
+    for x, y, level in ((7, 9, 4), (8, 9, 3), (7, 10, 3), (8, 10, 2)):
+        lid_front.set(x, y, rgb(IRON[level]))
+    for x, level in ((7, 4), (8, 2)):  # the catch it drops onto
+        front.set(x, 11, rgb(IRON[level]))
+    # the lid's lining: dark felt shaded toward the hinge, with a pocket across it
     lining = tile("lining", lambda x, y: rgb(FELT[2 if y < 5 else 0 if y > 12 else 1]))
+    for x in range(2, 14):
+        lining.set(x, 7, rgb(LEATHER[3]))
+        lining.set(x, 8, rgb(LEATHER[1]))
+        lining.set(x, 9, rgb(FELT[0]))
     iron = tile("iron", lambda x, y: rgb(IRON[(4, 3, 2, 3)[x % 4] - (1 if (x + y * 3) % 7 == 0 else 0)]))
-    return {"side": side, "front": front, "deck": deck, "lid": lid, "lining": lining, "iron": iron,
+    return {"lid_front": lid_front, "side": side, "front": front, "deck": deck, "lid": lid, "lining": lining, "iron": iron,
             "record": tile("record", record)}
 
 
@@ -115,21 +174,21 @@ def plain_record():
 # to light; a to e iron; k felt; v, w, x vinyl; '.' clear.
 ICON = (
     "................",
-    "..d5555555555d..",
-    ".d333343333333d.",
-    ".c222222222222c.",
-    ".1111111111111c.",
+    "..d5525555254d..",
+    ".d554254443243d.",
+    ".c443143333132c.",
+    ".1111111ee11110.",
     "..kkkkkkkkkkkb..",
-    ".22222vvvv222b2.",
-    ".222vvwwwwvvee2.",
-    ".22vwwwddwwee22.",
-    ".222vvwwwwvv222.",
-    ".22222vvvv22222.",
-    ".55555555555555.",
-    ".d333333333333d.",
-    ".23k2k2k2k2k232.",
-    ".d222222222222d.",
-    ".a111111111111a.",
+    ".33222vvvv111b1.",
+    ".332vvwwwwvvee1.",
+    ".32vwxwddwwee11.",
+    ".222vvwwxxvv111.",
+    ".21111vvvv11111.",
+    ".5555555ee54443.",
+    ".d4433344333322.",
+    ".34k3k3k2k2k221.",
+    ".23k2k2k1k1k211.",
+    ".a111111111000a.",
 )
 
 
@@ -168,6 +227,8 @@ def body():
         box((12.75, 6.5, 4.5), (13.75, 7.25, 10.25), "iron", rotation=turned),
         box((12.5, 6.25, 3.5), (14, 7.25, 4.5), "iron", rotation=turned),
         box((13, 6, 3.75), (13.5, 6.25, 4.25), "iron", rotation=turned),
+        # a speed dial on the deck
+        box((12.75, 5, 3), (14.25, 5.5, 4.5), "iron"),
         # two knobs on the front
         box((2, 2, 1), (3, 3, 2), "iron"),
         box((13, 2, 1), (14, 3, 2), "iron"),
@@ -188,7 +249,7 @@ PROPPED = 45  # how far the lid stands open, in degrees
 
 def lid(opened):
     """The shut lid, or the same lid tipped up on its back hinge and held by a little iron stay."""
-    shut = box((1, 5, 2), (15, 8, 14), "side", {"up": "lid", "down": "lining"})
+    shut = box((1, 5, 2), (15, 8, 14), "side", {"up": "lid", "down": "lining", "north": "lid_front"})
     if not opened:
         return [shut]
     shut["rotation"] = {"origin": [8, 5, 14], "axis": "x", "angle": PROPPED}

@@ -61,3 +61,6 @@ send the person asking (never commit or publish it).
 
 Reviews come as block, part, what is wrong, and sometimes how much ("birch bark, knots, too
 even, a little"). Change only what was named: widening a fix has lost approved work before.
+
+**Shade and detail further than feels done.** The owner's standing note; see the top of
+`docs/STYLE_GUIDE.md`. Give every design one more pass for it before sending.

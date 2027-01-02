@@ -6,6 +6,7 @@
   "front": "yourmod:block/record_player_front",
   "iron": "yourmod:block/record_player_iron",
   "lid": "yourmod:block/record_player_lid",
+  "lid_front": "yourmod:block/record_player_lid_front",
   "lining": "yourmod:block/record_player_lining",
   "record": "yourmod:block/record_player_record",
   "side": "yourmod:block/record_player_side",
@@ -454,6 +455,65 @@
   },
   {
    "from": [
+    12.75,
+    5,
+    3
+   ],
+   "to": [
+    14.25,
+    5.5,
+    4.5
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      1.75,
+      10.5,
+      3.25,
+      11
+     ],
+     "texture": "#iron"
+    },
+    "south": {
+     "uv": [
+      12.75,
+      10.5,
+      14.25,
+      11
+     ],
+     "texture": "#iron"
+    },
+    "west": {
+     "uv": [
+      3,
+      10.5,
+      4.5,
+      11
+     ],
+     "texture": "#iron"
+    },
+    "east": {
+     "uv": [
+      11.5,
+      10.5,
+      13,
+      11
+     ],
+     "texture": "#iron"
+    },
+    "up": {
+     "uv": [
+      12.75,
+      3,
+      14.25,
+      4.5
+     ],
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "from": [
     2,
     2,
     1
@@ -607,7 +667,7 @@
       15,
       11
      ],
-     "texture": "#side"
+     "texture": "#lid_front"
     },
     "south": {
      "uv": [

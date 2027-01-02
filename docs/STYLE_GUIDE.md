@@ -5,6 +5,19 @@ games, the default here. **Hearth** (`studio/hearth.py`): the owner's own warmer
 style. Both are original art. Each file's `T` holds its textures, ready to build on:
 `style.T["cobblestone"]()`.
 
+## Standing note from the owner: shade and detail further than feels done
+
+"Most of the things you're designing look really, really good. The only flaw is usually that
+their shading and detailing is a little bit lower than what would be hoped for." Before sending
+anything, do one more pass for it, unasked:
+
+- every face gets light across it: a lit corner, a falling-off side, shadow where parts meet or
+  overhang (no face one flat mottle, sides and backs included);
+- one or two real fittings a thing of that kind would have (straps, a clasp, screws, a pocket);
+- item icons get the same: lit edge, shaded edge, a highlight and a cast shadow.
+
+Depth comes from more close shades placed with purpose, not from more contrast or saturation.
+
 ## Working loop
 
 Paint, build the sheet, look (big, tiled, cube), fix, repeat. Nearly every good texture took
@@ -83,6 +96,7 @@ and add to it after every review.** It overrides the general rules below.
 | Corn item "looks a little like a sword but way closer" | a long thin body with leaves sticking out crossways is a blade, guard and grip: make the ear fat and cup the husk up its sides (`corn.py`) |
 | Record player in oak: "maybe we can try leather instead... other than that, it looks really good" | a leather case with stitching and iron corner caps; the record is a round sheet (a platter of boxes gave it a jagged edge) (`record_player.py`) |
 | Leather record player: stitching "still a little bit too noticeable... I don't know if it needs stitching"; lid "only be like half open... propped" | at 16x, plain hide with a lit edge beats stitches; a lid propped at an angle on a stay reads better than one standing straight up |
+| Record player top and item "a little flat" | straps, keeper and clasp, light across lid and deck, the record's shadow, a dial and screws, a lining pocket (`record_player.py`) |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
