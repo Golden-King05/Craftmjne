@@ -12,7 +12,7 @@ import wall_lantern
 
 class WallLantern(unittest.TestCase):
     def test_every_version_stays_in_its_block_and_keeps_the_games_art_out(self):
-        for name in ("wall_lantern", "oak_wall_lantern", "soul_wall_lantern"):
+        for name, *_ in wall_lantern.VERSIONS:
             with open(os.path.join(wall_lantern.OUT, "models", "block", name + ".json")) as f:
                 model = json.load(f)
             for element in model["elements"]:
@@ -21,7 +21,7 @@ class WallLantern(unittest.TestCase):
             mine = model["textures"]["bracket"].split(":")[1]
             self.assertTrue(os.path.exists(os.path.join(wall_lantern.OUT, "textures", mine + ".png")))
         saved = os.listdir(os.path.join(wall_lantern.OUT, "textures", "block"))
-        self.assertEqual(sorted(saved), ["wall_lantern_iron.png", "wall_lantern_oak.png"])
+        self.assertEqual(sorted(saved), sorted(f"wall_lantern_{m}.png" for m in wall_lantern.textures()))
 
 
 if __name__ == "__main__":

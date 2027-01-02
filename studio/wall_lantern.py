@@ -22,14 +22,27 @@ NS = plants.NS
 IRON = ("#1f222b", "#2b2f3a", "#3a3f4c", "#4b5160", "#626978")  # dark, as the lantern's frame is
 
 
-def iron():
-    """Wrought iron: lit along one edge, shaded along the other, with a little wear."""
-    t = Tile("wall_lantern:iron")
+# The four ages of copper: its own shades dark to light, the shades of the crust that creeps over
+# it, and how much of the bracket the crust has reached (out of 16).
+COPPERS = {
+    "copper": (("#5c2f22", "#7c3f2c", "#9d5439", "#bb6a47", "#d5855c"), None, 0),
+    "exposed_copper": (("#5a3c30", "#765041", "#93685a", "#ac7f6c", "#c29680"), ("#5f6f58", "#77866a", "#8e9b7a"), 4),
+    "weathered_copper": (("#4d4536", "#625a45", "#7a7054", "#908563", "#a69a74"), ("#4a7560", "#5e8d72", "#76a586"), 8),
+    "oxidized_copper": (("#27584d", "#337063", "#43897a", "#55a08e", "#6cb6a1"), ("#3d8375", "#4f9c8a", "#68b39e"), 6),
+}
+
+
+def metal(name, ramp=IRON, crust=None, reach=0):
+    """A metal bar: lit along one edge, shaded along the other, with a little wear and, on old
+    copper, patches of crust a few pixels long."""
+    t = Tile(f"wall_lantern:{name}")
     for y in range(N):
         for x in range(N):
             level = (3, 2, 2, 1)[x % 4]
             level += 1 if (y * 3 + (x // 4) * 5) % 11 < 2 else -1 if (y * 5 + x // 4) % 13 < 2 else 0
-            t.set(x, y, rgb(IRON[max(0, min(4, level))]))
+            level = max(0, min(4, level))
+            patch = ((y // 2) * 7 + (x // 2) * 11 + y // 5) % 16
+            t.set(x, y, rgb(crust[min(2, level // 2)] if patch < reach else ramp[level]))
     return t
 
 
@@ -79,16 +92,21 @@ def textures():
     planks = woods.tiles("oak")[2]
     upright = planks.copy()  # grain running up the post
     upright.p = [planks.get(y, x) for y in range(N) for x in range(N)]
-    return {"iron": iron(), "oak": upright}
+    return {"iron": metal("iron"), "oak": upright} | {name: metal(name, *look) for name, look in COPPERS.items()}
+
+
+# (block name, bracket, the game's lantern). A waxed lantern looks the same as an unwaxed one, so
+# it reuses that model.
+VERSIONS = (("wall_lantern", "iron", "minecraft:block/lantern"), ("oak_wall_lantern", "oak", "minecraft:block/lantern"),
+            ("soul_wall_lantern", "iron", "minecraft:block/soul_lantern")) + tuple(
+    (f"{name}_wall_lantern", name, f"minecraft:block/{name}_lantern") for name in COPPERS)
 
 
 def main():
     for material, tile in textures().items():
         os.makedirs(os.path.join(OUT, "textures", "block"), exist_ok=True)
         png.write(os.path.join(OUT, "textures", "block", f"wall_lantern_{material}.png"), N, N, tile.p)
-    for name, material, lamp in (("wall_lantern", "iron", "minecraft:block/lantern"),
-                                 ("oak_wall_lantern", "oak", "minecraft:block/lantern"),
-                                 ("soul_wall_lantern", "iron", "minecraft:block/soul_lantern")):
+    for name, material, lamp in VERSIONS:
         plants.write_json(os.path.join(OUT, "models", "block", name + ".json"), model(material, lamp))
         plants.write_json(os.path.join(OUT, "models", "item", name + ".json"), {"parent": f"{NS}:block/{name}"})
         variants = {f"facing={facing}": {"model": f"{NS}:block/{name}", **({"y": turn} if turn else {})}
