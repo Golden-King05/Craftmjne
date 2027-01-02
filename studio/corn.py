@@ -125,13 +125,35 @@ def item():
     return t
 
 
+# A seed is a kernel: broad at the top, drawn to a pale tip where it sat on the cob. 0 to 4 the
+# yellows, w and v the tip.
+# flat on top, squared shoulders, drawing in to the pale tip; the right and foot edges dark
+SEED = ("23321.", "344310", "332210", ".2210.", "..wv..")
+LEANING = (".23321", ".34431", "23321.", "w210..", "v.....")  # one tipped over to the side
+SEEDS = ((SEED, 1, 2), (LEANING, 8, 1), (SEED, 9, 8), (LEANING, 2, 9))  # (which, x, y)
+
+
+def seeds():
+    """A small handful of kernels, spread out, each lit from the upper left."""
+    t = Tile("corn:seeds")
+    t.p = [CLEAR] * (N * N)
+    for shape, x0, y0 in SEEDS:
+        for y, row in enumerate(shape):
+            for x, c in enumerate(row):
+                if c != ".":
+                    t.set(x0 + x, y0 + y, rgb(STRAW[2] if c == "w" else STRAW[1] if c == "v" else KERNEL[int(c)]))
+    return t
+
+
 def textures():
     p = drawing()
-    return {"block/corn_top": tile(p, 0, "top"), "block/corn_bottom": tile(p, N, "bottom"), "item/corn": item()}
+    return {"block/corn_top": tile(p, 0, "top"), "block/corn_bottom": tile(p, N, "bottom"), "item/corn": item(), "item/corn_seeds": seeds()}
 
 
 def main():
     plants.write_files(OUT, "corn", textures())
+    plants.write_json(os.path.join(OUT, "models", "item", "corn_seeds.json"),
+                      {"parent": "minecraft:item/generated", "textures": {"layer0": f"{plants.NS}:item/corn_seeds"}})
 
 
 if __name__ == "__main__":
