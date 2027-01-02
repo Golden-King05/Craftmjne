@@ -19,7 +19,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "models", "record_player", "assets", "yourmod")
 NS = plants.NS
 LEATHER = ("#2a1a12", "#3f271a", "#563522", "#6d432b", "#835336", "#9a6644")  # dark to light
-STITCH = "#a07a55"
 IRON = ("#3a3b3e", "#5b5d61", "#7c7e82", "#9b9da0", "#bfc0c2", "#dcddde")
 VINYL = ("#0e0e10", "#17171a", "#202025", "#2d2d34", "#43434c")
 FELT = ("#2c1a1d", "#3b2226", "#49292e")
@@ -69,15 +68,12 @@ def corners(t, x0, y0, x1, y1):
 
 
 def textures():
-    # the case sides show rows 11 to 15 below and rows 8 to 10 on the shut lid: a lit edge, a
-    # row of stitching under it, and a dark foot
+    # the case sides show rows 11 to 15 below and rows 8 to 10 on the shut lid: plain hide with a
+    # lit edge and a dark foot. No stitching: at this size it shouts.
     side = leather("side")
     for x in range(N):
         side.set(x, 11, rgb(LEATHER[5]))
         side.set(x, 15, rgb(LEATHER[1]))
-        if x % 3 != 2:
-            for y in (9, 12):
-                side.set(x, y, rgb(STITCH))
     # the front: a cloth-backed speaker grille and the caps on its corners
     front = leather("front")
     front.p = list(side.p)
@@ -91,19 +87,11 @@ def textures():
     for x in range(1, 15):
         deck.set(x, 2, rgb(LEATHER[4]))
         deck.set(x, 13, rgb(LEATHER[4]))
-    # the lid's outside (x 1 to 15, z 2 to 14): stitched all round inside the edge, capped corners
+    # the lid's outside (x 1 to 15, z 2 to 14): a lit back edge, a shaded front and capped corners
     lid = leather("lid")
     for x in range(1, 15):
         lid.set(x, 2, rgb(LEATHER[5]))
         lid.set(x, 13, rgb(LEATHER[1]))
-    for x in range(3, 13):
-        if x % 3 != 2:
-            lid.set(x, 4, rgb(STITCH))
-            lid.set(x, 11, rgb(STITCH))
-    for y in range(5, 11):
-        if y % 3 != 1:
-            lid.set(3, y, rgb(STITCH))
-            lid.set(12, y, rgb(STITCH))
     corners(lid, 1, 2, 14, 13)
     # the lid's lining: dark felt, shaded toward the hinge
     lining = tile("lining", lambda x, y: rgb(FELT[2 if y < 5 else 0 if y > 12 else 1]))
@@ -164,20 +152,22 @@ def standing(elements):
     return elements
 
 
-def lid(opened):
+PROPPED = 45  # how far the lid stands open, in degrees; the game allows 22.5 or 45
+
+
+def lid(opened, angle=PROPPED):
+    """The shut lid, or the same lid tipped up on its back hinge and held by a little iron stay."""
+    shut = box((1, 5, 2), (15, 8, 14), "side", {"up": "lid", "down": "lining"})
     if not opened:
-        return [box((1, 5, 2), (15, 8, 14), "side", {"up": "lid"})]
-    inside = {"north": "lining"}
-    return [
-        box((1, 5, 13), (15, 16, 14), "side", {"north": "lining", "south": "lid"}),
-        box((1, 5, 11), (2, 16, 13), "side", {"east": "lining"}),
-        box((14, 5, 11), (15, 16, 13), "side", {"west": "lining"}),
-        box((2, 15, 11), (14, 16, 13), "side", {"down": "lining"} | inside),
-    ]
+        return [shut]
+    shut["rotation"] = {"origin": [8, 5, 14], "axis": "x", "angle": angle}
+    # the stay stands halfway back, just tall enough to reach the lid's underside
+    height = round(5 + 6 * math.tan(math.radians(angle)), 2)
+    return [shut, box((1.25, 5, 7.75), (1.75, min(height, 11), 8.25), "iron")]
 
 
-def model(opened):
-    elements = standing(body()) + lid(opened)
+def model(opened, angle=PROPPED):
+    elements = standing(body()) + lid(opened, angle)
     used = sorted({f["texture"][1:] for e in elements for f in e["faces"].values()})
     names = {n: f"{NS}:block/record_player_{n}" for n in used}
     names["particle"] = f"{NS}:block/record_player_side"

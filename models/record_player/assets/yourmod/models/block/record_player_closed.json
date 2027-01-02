@@ -6,6 +6,7 @@
   "front": "yourmod:block/record_player_front",
   "iron": "yourmod:block/record_player_iron",
   "lid": "yourmod:block/record_player_lid",
+  "lining": "yourmod:block/record_player_lining",
   "record": "yourmod:block/record_player_record",
   "side": "yourmod:block/record_player_side",
   "particle": "yourmod:block/record_player_side"
@@ -651,7 +652,7 @@
       15,
       14
      ],
-     "texture": "#side"
+     "texture": "#lining"
     }
    }
   }

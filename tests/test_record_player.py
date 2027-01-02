@@ -25,6 +25,10 @@ class RecordPlayer(unittest.TestCase):
                                 same = a[end][k] == b[end][k] and names[k] in a["faces"] and names[k] in b["faces"]
                                 self.assertFalse(same, (opened, a["from"], b["from"], names[k]))
 
+    def test_the_propped_lid_keeps_its_lining(self):
+        lid = [e for e in record_player.model(True)["elements"] if "rotation" in e and e["to"][1] == 8]
+        self.assertEqual(lid[0]["faces"]["down"]["texture"], "#lining")
+
     def test_the_record_is_round(self):
         disc = record_player.plain_record()
         shape = [bool(c[3]) for c in disc.p]
