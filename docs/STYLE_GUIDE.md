@@ -79,6 +79,7 @@ and add to it after every review.** It overrides the general rules below.
 | Oak table saw model "looking very good"; wanted "shading and a tad more detail", saw "more circular" | shade where parts meet (under the top, the fence, the feet), add small fittings (mitre slot, rule, pegs, iron feet); a round part wants enough pixels to curve, so make room for it (`table_saw.py`) |
 | The saw: "still seeing clipping", "the saw shouldnt have spiked on top", "too saturated and catroony" | boxes may not run into each other (tested); the blade is a smooth round disc, no teeth; grey the wood and iron, narrow the contrast, drop bright specks |
 | Cattail: "gap right in the middle is kind of rough"; item "a little rough", one blob of one colour | a plant clump has no see-through channel down its middle, and neighbouring blades differ in shade; an item has no flat patch where parts meet: give each part a lit edge and a shaded one (`cattail.py`) |
+| Cattail "lines read a little flat and plasticy" | break long blades into runs of lighter and warmer, darker and cooler (3 to 5 pixels), grain the seed heads, dry a few tips; runs of 2 to 3 at full strength turned blades into speckle (`cattail.textured`) |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

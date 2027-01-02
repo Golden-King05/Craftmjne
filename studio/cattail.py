@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import png
-from canvas import CLEAR, N, Tile, rgb
+from canvas import CLEAR, N, Tile, mix, rgb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "models", "cattail", "assets", "yourmod")
@@ -41,6 +41,41 @@ def line(a, b):
     return [(round(x0 + (x1 - x0) * (y0 - y) / max(1, y0 - y1)), y) for y in range(y0, y1 - 1, -1)]
 
 
+# What keeps the blades from reading as plastic strips: short runs of lighter and darker up each
+# column, in half steps, never the same run side by side. Read at a different place per column.
+RIPPLE = "000+++0000---000++00000--000+++00---0"
+OLIVE, SHADOW = "#a39a4e", "#1f3327"  # lit runs lean yellow, shaded runs lean blue
+DRY = ("#8f8a4a", "#a8a05a")  # the browned tips of some leaves
+
+
+def between(ramp, at):
+    """The ramp's colour `at` a level, which may fall between two of its shades."""
+    at = max(0.0, min(len(ramp) - 1.0, at))
+    low = int(at)
+    return mix(rgb(ramp[low]), rgb(ramp[min(low + 1, len(ramp) - 1)]), at - low)
+
+
+def textured(p, along):
+    """`p` {(x, y): colour} with its greens rippled and its heads furred. `along` says how far up
+    its part a pixel is."""
+    greens = [rgb(h) for h in GREEN]
+    browns = [rgb(h) for h in BROWN]
+    out = dict(p)
+    for (x, y), c in p.items():
+        mark = RIPPLE[(along(x, y) + x * 13) % len(RIPPLE)]
+        step = {"+": 0.75, "-": -0.75, "0": 0.0}[mark]
+        if c in greens:
+            made = between(GREEN, greens.index(c) + step)
+            if mark != "0":
+                made = mix(made, rgb(OLIVE if mark == "+" else SHADOW), 0.16)
+            out[x, y] = made
+        elif c in browns:
+            # the fuzz: a finer, closer grain than the leaves have
+            grain = (along(x, y) * 3 + x * 5) % 7
+            out[x, y] = between(BROWN, browns.index(c) + {0: 1.0, 3: -0.9, 5: 0.5, 2: -0.4}.get(grain, 0.0))
+    return out
+
+
 def drawing():
     """{(x, y): colour} over 16 by 32."""
     p = {}
@@ -62,7 +97,7 @@ def drawing():
         for y in range(start + length, 32):
             p[x, y] = green(3 if y < 24 else 2)
         for k in range(spike):
-            p[x, start - 1 - k] = rgb(SPIKE[1 if k < spike - 1 else 0])
+            p[x, start - 1 - k] = rgb(SPIKE[(k + x) % 2 if k < spike - 1 else 0])
         # the head: two wide, rounded at both ends, lit on the left
         for k in range(length):
             y = start + k
@@ -70,6 +105,11 @@ def drawing():
             left = 2 if end else 4 if k == 1 else 3
             p[x, y] = rgb(BROWN[left if k < length - 2 or end else 2])
             p[x + 1, y] = rgb(BROWN[0 if end else 1 if k > length - 4 else 2])
+    p = textured(p, lambda x, y: 31 - y)
+    for i, (_, points) in enumerate(LEAVES):  # every other leaf has dried at its tip
+        x, y = points[-1]
+        if i % 2 == 0 and (x, y) in p:
+            p[x, y], p[x, y + 1] = rgb(DRY[1]), rgb(DRY[0])
     return p
 
 
@@ -105,6 +145,11 @@ def item():
                     level = max(0, level - 1)  # the ends turn away from the light
                 put(x, y, BROWN[level])
     for x, y, colour in ((12, 2, SPIKE[1]), (13, 2, SPIKE[1]), (13, 1, SPIKE[1]), (14, 1, SPIKE[0]), (13, 3, SPIKE[0])):
+        put(x, y, colour)
+    made = textured({(x, y): t.get(x, y) for y in range(N) for x in range(N) if t.get(x, y)[3]}, lambda x, y: x - y + 15)
+    for (x, y), c in made.items():
+        t.set(x, y, c)
+    for x, y, colour in ((2, 7, DRY[1]), (2, 8, DRY[0]), (11, 9, DRY[1]), (10, 10, DRY[0])):
         put(x, y, colour)
     return t
 
