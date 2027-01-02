@@ -1,5 +1,5 @@
 """Draws a Minecraft block model (boxes with a texture on each face) so it can be looked at
-without the game. Element rotation is not handled."""
+without the game. Element rotation is handled about the x or y axis, without rescaling."""
 import math
 
 from canvas import N
@@ -18,6 +18,22 @@ def _corners(face, a, b):
         "up": ((x0, y1, z0), (x1 - x0, 0, 0), (0, 0, z1 - z0)),
         "down": ((x0, y0, z1), (x1 - x0, 0, 0), (0, 0, z0 - z1)),
     }[face]
+
+
+def _turned(point, rotation, shift):
+    """The point turned about the element's axis, as the game turns it."""
+    ox, oy, oz = rotation["origin"]
+    ox += shift
+    x, y, z = point[0] - ox, point[1] - oy, point[2] - oz
+    a = math.radians(rotation["angle"])
+    c, s = math.cos(a), math.sin(a)
+    if rotation["axis"] == "y":
+        x, z = x * c + z * s, z * c - x * s
+    elif rotation["axis"] == "x":
+        y, z = y * c - z * s, z * c + y * s
+    else:
+        raise ValueError("only x and y rotations are drawn")
+    return [x + ox, y + oy, z + oz]
 
 
 def render(sheet, models, textures, cx, cy, scale, yaw, pitch=30):
@@ -48,6 +64,8 @@ def render(sheet, models, textures, cx, cy, scale, yaw, pitch=30):
                     for i in range(across):
                         s = (i + 0.5) / across
                         point = [origin[k] + du[k] * s + dv[k] * t for k in range(3)]
+                        if "rotation" in element:
+                            point = _turned(point, element["rotation"], shift)
                         c = tile.get(min(N - 1, int(u0 + (u1 - u0) * s)), min(N - 1, int(v0 + (v1 - v0) * t)))
                         if not c[3]:
                             continue
