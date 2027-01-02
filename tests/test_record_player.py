@@ -29,6 +29,9 @@ class RecordPlayer(unittest.TestCase):
         lid = [e for e in record_player.model(True)["elements"] if "rotation" in e and e["to"][1] == 8]
         self.assertEqual(lid[0]["faces"]["down"]["texture"], "#lining")
 
+    def test_the_item_has_its_own_full_size_icon(self):
+        self.assertEqual([len(row) for row in record_player.ICON], [16] * 16)
+
     def test_the_record_is_round(self):
         disc = record_player.plain_record()
         shape = [bool(c[3]) for c in disc.p]

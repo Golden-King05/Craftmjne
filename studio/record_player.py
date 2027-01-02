@@ -111,6 +111,37 @@ def plain_record():
     return t
 
 
+# The player as an item: half open, seen from the front and a little above. Digits leather dark
+# to light; a to e iron; k felt; v, w, x vinyl; '.' clear.
+ICON = (
+    "................",
+    "..d5555555555d..",
+    ".d333343333333d.",
+    ".c222222222222c.",
+    ".1111111111111c.",
+    "..kkkkkkkkkkkb..",
+    ".22222vvvv222b2.",
+    ".222vvwwwwvvee2.",
+    ".22vwwwddwwee22.",
+    ".222vvwwwwvv222.",
+    ".22222vvvv22222.",
+    ".55555555555555.",
+    ".d333333333333d.",
+    ".23k2k2k2k2k232.",
+    ".d222222222222d.",
+    ".a111111111111a.",
+)
+
+
+def icon():
+    colours = {str(i): c for i, c in enumerate(LEATHER)}
+    colours.update(zip("abcde", IRON[1:]))
+    colours.update({"k": FELT[0], "v": VINYL[1], "w": VINYL[3], "x": VINYL[4]})
+    t = Tile("record_player:icon")
+    t.p = [rgb(colours[c]) if c != "." else CLEAR for row in ICON for c in row]
+    return t
+
+
 def box(a, b, texture, faces=None, rotation=None):
     """A box; `faces` overrides the texture of some sides. Each face shows the part of its texture
     that sits where it does in the block."""
@@ -152,22 +183,22 @@ def standing(elements):
     return elements
 
 
-PROPPED = 45  # how far the lid stands open, in degrees; the game allows 22.5 or 45
+PROPPED = 45  # how far the lid stands open, in degrees
 
 
-def lid(opened, angle=PROPPED):
+def lid(opened):
     """The shut lid, or the same lid tipped up on its back hinge and held by a little iron stay."""
     shut = box((1, 5, 2), (15, 8, 14), "side", {"up": "lid", "down": "lining"})
     if not opened:
         return [shut]
-    shut["rotation"] = {"origin": [8, 5, 14], "axis": "x", "angle": angle}
+    shut["rotation"] = {"origin": [8, 5, 14], "axis": "x", "angle": PROPPED}
     # the stay stands halfway back, just tall enough to reach the lid's underside
-    height = round(5 + 6 * math.tan(math.radians(angle)), 2)
+    height = round(5 + 6 * math.tan(math.radians(PROPPED)), 2)
     return [shut, box((1.25, 5, 7.75), (1.75, min(height, 11), 8.25), "iron")]
 
 
-def model(opened, angle=PROPPED):
-    elements = standing(body()) + lid(opened, angle)
+def model(opened):
+    elements = standing(body()) + lid(opened)
     used = sorted({f["texture"][1:] for e in elements for f in e["faces"].values()})
     names = {n: f"{NS}:block/record_player_{n}" for n in used}
     names["particle"] = f"{NS}:block/record_player_side"
@@ -181,10 +212,11 @@ def main():
         png.write(path, N, N, t.p)
     os.makedirs(os.path.join(OUT, "textures", "item"), exist_ok=True)
     png.write(os.path.join(OUT, "textures", "item", "plain_record.png"), N, N, plain_record().p)
+    png.write(os.path.join(OUT, "textures", "item", "record_player.png"), N, N, icon().p)
     for state, opened in (("open", True), ("closed", False)):
         plants.write_json(os.path.join(OUT, "models", "block", f"record_player_{state}.json"), model(opened))
     plants.write_json(os.path.join(OUT, "models", "item", "record_player.json"),
-                      {"parent": f"{NS}:block/record_player_closed"})
+                      {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/record_player"}})
     plants.write_json(os.path.join(OUT, "models", "item", "plain_record.json"),
                       {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/plain_record"}})
     variants = {}

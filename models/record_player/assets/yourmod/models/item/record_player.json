@@ -1,3 +1,6 @@
 {
- "parent": "yourmod:block/record_player_closed"
+ "parent": "minecraft:item/generated",
+ "textures": {
+  "layer0": "yourmod:item/record_player"
+ }
 }
