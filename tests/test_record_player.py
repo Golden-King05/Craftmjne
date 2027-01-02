@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(ROOT, "studio"))
 import discs
 import png
 import record_player
+import true_discs
 
 
 class RecordPlayer(unittest.TestCase):
@@ -42,7 +43,13 @@ class RecordPlayer(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(record_player.OUT, "models", "block", name + ".json")), name)
         for disc in discs.DISCS:
             path = os.path.join(record_player.OUT, "textures", "block", f"record_player_record_{disc}.png")
-            self.assertEqual(png.read(path)[2], discs.draw(disc).p, disc)
+            self.assertEqual(png.read(path)[2], true_discs.draw(disc).p, disc)
+
+    def test_our_own_records_are_kept_for_the_game(self):
+        self.assertEqual(set(discs.DISCS), set(true_discs.DISCS))
+        for disc in discs.DISCS:
+            _, _, pixels = png.read(os.path.join(discs.OUT, f"record_{disc}.png"))
+            self.assertEqual(pixels, discs.draw(disc, 8, 8, 6.6).p, disc)
 
     def test_the_record_is_round(self):
         disc = record_player.plain_record()

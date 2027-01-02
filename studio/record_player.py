@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import discs
 import plants
 import png
+import true_discs
 from canvas import CLEAR, N, Tile, rgb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -288,7 +289,7 @@ def main():
     for disc in discs.DISCS:
         path = os.path.join(OUT, "textures", "block", f"record_player_record_{disc}.png")
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        png.write(path, N, N, discs.draw(disc, CENTRE, CENTRE).p)
+        png.write(path, N, N, true_discs.draw(disc).p)
         plants.write_json(os.path.join(OUT, "models", "block", f"record_player_open_{disc}.json"), with_disc(disc))
     for name, t in textures().items():
         path = os.path.join(OUT, "textures", "block", f"record_player_{name}.png")

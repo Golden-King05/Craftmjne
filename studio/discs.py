@@ -1,9 +1,20 @@
-"""The record on the player for each of the game's music discs: our own drawing of a record, in
-that disc's colours (label, second colour, and the body for the few that aren't black).
+"""Our own records, one in each music disc's colours (label, second colour, and the body for the
+few that aren't black). Kept for the owner's own game: the mod's record player shows records
+drawn to look like the base game's (true_discs.py).
+
+    python3 studio/discs.py      # textures/custom/records/
 """
 import math
+import os
+import sys
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import png
 from canvas import CLEAR, N, Tile, mix, rgb
+
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "textures", "custom", "records")
 
 BLACK_BODY = "#202025"
 # disc id: (label, its second colour, the body)
@@ -59,3 +70,13 @@ def draw(disc, cx=7.0, cz=7.0, radius=5.0):
         for x, y in ((9, 7), (9, 8), (8, 8)):
             t.set(x, y, rgb("#6d6d72"))
     return t
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    for disc in DISCS:
+        png.write(os.path.join(OUT, f"record_{disc}.png"), N, N, draw(disc, 8, 8, 6.6).p)
+
+
+if __name__ == "__main__":
+    main()
