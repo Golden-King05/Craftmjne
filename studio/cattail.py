@@ -4,19 +4,18 @@
 
 One 16x32 drawing cut in two, so stems and leaves carry on across the join. Light from the left.
 """
-import json
 import os
 import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import png
-from canvas import CLEAR, N, Tile, mix, rgb
+import plants
+from plants import textured
+from canvas import CLEAR, N, Tile, rgb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "models", "cattail", "assets", "yourmod")
-NS = "yourmod"
 GREEN = ("#2e3b1f", "#3f5129", "#526833", "#68803d", "#7f954a", "#99aa5c")  # 0 to 5
 BROWN = ("#33200f", "#4a2d15", "#623d1d", "#7c5027", "#976638")  # 0 to 4
 SPIKE = ("#8d7e4c", "#b3a266")
@@ -41,39 +40,7 @@ def line(a, b):
     return [(round(x0 + (x1 - x0) * (y0 - y) / max(1, y0 - y1)), y) for y in range(y0, y1 - 1, -1)]
 
 
-# What keeps the blades from reading as plastic strips: short runs of lighter and darker up each
-# column, in half steps, never the same run side by side. Read at a different place per column.
-RIPPLE = "000+++0000---000++00000--000+++00---0"
-OLIVE, SHADOW = "#a39a4e", "#1f3327"  # lit runs lean yellow, shaded runs lean blue
 DRY = ("#8f8a4a", "#a8a05a")  # the browned tips of some leaves
-
-
-def between(ramp, at):
-    """The ramp's colour `at` a level, which may fall between two of its shades."""
-    at = max(0.0, min(len(ramp) - 1.0, at))
-    low = int(at)
-    return mix(rgb(ramp[low]), rgb(ramp[min(low + 1, len(ramp) - 1)]), at - low)
-
-
-def textured(p, along):
-    """`p` {(x, y): colour} with its greens rippled and its heads furred. `along` says how far up
-    its part a pixel is."""
-    greens = [rgb(h) for h in GREEN]
-    browns = [rgb(h) for h in BROWN]
-    out = dict(p)
-    for (x, y), c in p.items():
-        mark = RIPPLE[(along(x, y) + x * 13) % len(RIPPLE)]
-        step = {"+": 0.75, "-": -0.75, "0": 0.0}[mark]
-        if c in greens:
-            made = between(GREEN, greens.index(c) + step)
-            if mark != "0":
-                made = mix(made, rgb(OLIVE if mark == "+" else SHADOW), 0.16)
-            out[x, y] = made
-        elif c in browns:
-            # the fuzz: a finer, closer grain than the leaves have
-            grain = (along(x, y) * 3 + x * 5) % 7
-            out[x, y] = between(BROWN, browns.index(c) + {0: 1.0, 3: -0.9, 5: 0.5, 2: -0.4}.get(grain, 0.0))
-    return out
 
 
 def drawing():
@@ -105,7 +72,7 @@ def drawing():
             left = 2 if end else 4 if k == 1 else 3
             p[x, y] = rgb(BROWN[left if k < length - 2 or end else 2])
             p[x + 1, y] = rgb(BROWN[0 if end else 1 if k > length - 4 else 2])
-    p = textured(p, lambda x, y: 31 - y)
+    p = textured(p, lambda x, y: 31 - y, GREEN, (BROWN,))
     for i, (_, points) in enumerate(LEAVES):  # every other leaf has dried at its tip
         x, y = points[-1]
         if i % 2 == 0 and (x, y) in p:
@@ -146,7 +113,7 @@ def item():
                 put(x, y, BROWN[level])
     for x, y, colour in ((12, 2, SPIKE[1]), (13, 2, SPIKE[1]), (13, 1, SPIKE[1]), (14, 1, SPIKE[0]), (13, 3, SPIKE[0])):
         put(x, y, colour)
-    made = textured({(x, y): t.get(x, y) for y in range(N) for x in range(N) if t.get(x, y)[3]}, lambda x, y: x - y + 15)
+    made = textured({(x, y): t.get(x, y) for y in range(N) for x in range(N) if t.get(x, y)[3]}, lambda x, y: x - y + 15, GREEN, (BROWN,))
     for (x, y), c in made.items():
         t.set(x, y, c)
     for x, y, colour in ((2, 7, DRY[1]), (2, 8, DRY[0]), (11, 9, DRY[1]), (10, 10, DRY[0])):
@@ -159,26 +126,8 @@ def textures():
     return {"block/cattail_top": tile(p, 0, "top"), "block/cattail_bottom": tile(p, N, "bottom"), "item/cattail": item()}
 
 
-def write_json(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        json.dump(data, f, indent=1)
-
-
 def main():
-    for name, t in textures().items():
-        path = os.path.join(OUT, "textures", name + ".png")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        png.write(path, N, N, t.p)
-    for half in ("top", "bottom"):
-        write_json(os.path.join(OUT, "models", "block", f"cattail_{half}.json"),
-                   {"parent": "minecraft:block/cross", "render_type": "minecraft:cutout",
-                    "textures": {"cross": f"{NS}:block/cattail_{half}"}})
-    write_json(os.path.join(OUT, "models", "item", "cattail.json"),
-               {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/cattail"}})
-    write_json(os.path.join(OUT, "blockstates", "cattail.json"),
-               {"variants": {"half=lower": {"model": f"{NS}:block/cattail_bottom"},
-                             "half=upper": {"model": f"{NS}:block/cattail_top"}}})
+    plants.write_files(OUT, "cattail", textures())
 
 
 if __name__ == "__main__":
