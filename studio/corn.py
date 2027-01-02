@@ -90,30 +90,36 @@ def tile(p, y0, name):
     return t
 
 
-# the husk leaf on the ear's upper left, (x, y, shade, 0 dark to 4 lit). Its twin on the lower
-# right is the same shape mirrored, two shades down; those on the diagonal are the stub.
-HUSK_LEAF = ((3, 6, 4), (3, 7, 4), (4, 7, 3), (3, 8, 4), (4, 8, 3), (3, 9, 4), (4, 9, 3), (5, 9, 2), (3, 10, 4),
-             (4, 10, 3), (5, 10, 2), (3, 11, 3), (4, 11, 2), (3, 12, 2), (2, 13, 3), (1, 14, 2), (1, 13, 3), (2, 12, 3))
+# The item, measured along the diagonal from bottom left to top right and across it. Half widths:
+# how fat the ear is, and for the husk the band it covers (from, to) at each step along.
+EAR = {-5: 2, -4: 3, -3: 4, -2: 4, -1: 4, 0: 4, 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4, 7: 4, 8: 3, 9: 3, 10: 2, 11: 1}
+HUSK_BAND = {-13: (0, 0), -12: (0, 1), -11: (0, 0), -10: (0, 1), -9: (0, 2), -8: (0, 3), -7: (0, 3), -6: (0, 4), -5: (0, 4), -4: (2, 4),
+             -3: (3, 5), -2: (3, 5), -1: (4, 5), 0: (4, 5), 1: (4, 5), 2: (5, 5), 3: (5, 5)}
 
 
 def item():
-    """One ear, corner to corner: rows of kernels, the husk peeled back at its foot."""
+    """A fat ear with its husk cupped round the foot, the leaves running up its sides. Leaves
+    that stick out crossways read as the guard of a sword."""
     p = {}
     for y in range(N):
         for x in range(N):
-            across, along = x + y - 15, x - y  # off the diagonal, and up it
-            if abs(across) <= 3 and -5 <= along <= 11 and not (abs(across) == 3 and (along > 7 or along < -3)) \
-                    and not (along > 9 and abs(across) > 1):
-                level = 3 - (across + 2) // 3  # lit on the upper left
+            across, along = x + y - 15, x - y
+            if abs(across) <= EAR.get(along, -1):
+                level = 3 if across < -1 else 2 if across < 2 else 1
                 level += 1 if x % 2 == 0 and y % 2 == 0 else -1 if x % 2 and y % 2 else 0  # each kernel
                 p[x, y] = rgb(KERNEL[max(0, min(4, level))])
-    for x, y, level in HUSK_LEAF:
-        p[x, y] = rgb(HUSK[level])
-        if x + y < 15:
-            p[plants.mirrored(x, y)] = rgb(HUSK[max(0, level - 2)])
-    for q, tone in (((14, 1), 0), ((13, 1), 1), ((14, 0), 1)):  # the silk, straight off the tip
+            low, high = HUSK_BAND.get(along, (1, 0))
+            if low <= abs(across) <= high:
+                if across < 0:
+                    level = 4 if abs(across) == high else 3
+                else:
+                    level = 2 if abs(across) < high else 1
+                if across == 0 or (abs(across) == 2 and -8 <= along <= -5):
+                    level = 2 if across <= 0 else 1  # the folds between the leaves
+                p[x, y] = rgb(HUSK[level])
+    for q, tone in (((13, 2), 1), ((14, 1), 1), ((13, 1), 1), ((12, 1), 1), ((13, 0), 0)):  # the silk
         p[q] = rgb(SILK[tone])
-        p[plants.mirrored(*q)] = rgb(SILK[0])
+        p[plants.mirrored(*q)] = rgb(SILK[0 if sum(q) < 15 else tone])
     t = Tile("corn:item")
     t.p = [p.get((x, y), CLEAR) for y in range(N) for x in range(N)]
     return t
