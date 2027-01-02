@@ -1,0 +1,6 @@
+{
+ "parent": "yourmod:block/record_player_open",
+ "textures": {
+  "record": "yourmod:block/record_player_record_relic"
+ }
+}

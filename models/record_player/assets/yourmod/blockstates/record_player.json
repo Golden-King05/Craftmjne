@@ -1,33 +1,378 @@
 {
  "variants": {
-  "facing=north,open=true": {
-   "model": "yourmod:block/record_player_open"
-  },
   "facing=north,open=false": {
    "model": "yourmod:block/record_player_closed"
   },
-  "facing=east,open=true": {
-   "model": "yourmod:block/record_player_open",
-   "y": 90
+  "facing=north,open=true,record=none": {
+   "model": "yourmod:block/record_player_open"
+  },
+  "facing=north,open=true,record=11": {
+   "model": "yourmod:block/record_player_open_11"
+  },
+  "facing=north,open=true,record=13": {
+   "model": "yourmod:block/record_player_open_13"
+  },
+  "facing=north,open=true,record=5": {
+   "model": "yourmod:block/record_player_open_5"
+  },
+  "facing=north,open=true,record=blocks": {
+   "model": "yourmod:block/record_player_open_blocks"
+  },
+  "facing=north,open=true,record=bounce": {
+   "model": "yourmod:block/record_player_open_bounce"
+  },
+  "facing=north,open=true,record=cat": {
+   "model": "yourmod:block/record_player_open_cat"
+  },
+  "facing=north,open=true,record=chirp": {
+   "model": "yourmod:block/record_player_open_chirp"
+  },
+  "facing=north,open=true,record=creator": {
+   "model": "yourmod:block/record_player_open_creator"
+  },
+  "facing=north,open=true,record=creator_music_box": {
+   "model": "yourmod:block/record_player_open_creator_music_box"
+  },
+  "facing=north,open=true,record=far": {
+   "model": "yourmod:block/record_player_open_far"
+  },
+  "facing=north,open=true,record=flurry": {
+   "model": "yourmod:block/record_player_open_flurry"
+  },
+  "facing=north,open=true,record=lava_chicken": {
+   "model": "yourmod:block/record_player_open_lava_chicken"
+  },
+  "facing=north,open=true,record=mall": {
+   "model": "yourmod:block/record_player_open_mall"
+  },
+  "facing=north,open=true,record=mellohi": {
+   "model": "yourmod:block/record_player_open_mellohi"
+  },
+  "facing=north,open=true,record=otherside": {
+   "model": "yourmod:block/record_player_open_otherside"
+  },
+  "facing=north,open=true,record=pigstep": {
+   "model": "yourmod:block/record_player_open_pigstep"
+  },
+  "facing=north,open=true,record=precipice": {
+   "model": "yourmod:block/record_player_open_precipice"
+  },
+  "facing=north,open=true,record=relic": {
+   "model": "yourmod:block/record_player_open_relic"
+  },
+  "facing=north,open=true,record=stal": {
+   "model": "yourmod:block/record_player_open_stal"
+  },
+  "facing=north,open=true,record=strad": {
+   "model": "yourmod:block/record_player_open_strad"
+  },
+  "facing=north,open=true,record=tears": {
+   "model": "yourmod:block/record_player_open_tears"
+  },
+  "facing=north,open=true,record=wait": {
+   "model": "yourmod:block/record_player_open_wait"
+  },
+  "facing=north,open=true,record=ward": {
+   "model": "yourmod:block/record_player_open_ward"
   },
   "facing=east,open=false": {
    "model": "yourmod:block/record_player_closed",
    "y": 90
   },
-  "facing=south,open=true": {
+  "facing=east,open=true,record=none": {
    "model": "yourmod:block/record_player_open",
-   "y": 180
+   "y": 90
+  },
+  "facing=east,open=true,record=11": {
+   "model": "yourmod:block/record_player_open_11",
+   "y": 90
+  },
+  "facing=east,open=true,record=13": {
+   "model": "yourmod:block/record_player_open_13",
+   "y": 90
+  },
+  "facing=east,open=true,record=5": {
+   "model": "yourmod:block/record_player_open_5",
+   "y": 90
+  },
+  "facing=east,open=true,record=blocks": {
+   "model": "yourmod:block/record_player_open_blocks",
+   "y": 90
+  },
+  "facing=east,open=true,record=bounce": {
+   "model": "yourmod:block/record_player_open_bounce",
+   "y": 90
+  },
+  "facing=east,open=true,record=cat": {
+   "model": "yourmod:block/record_player_open_cat",
+   "y": 90
+  },
+  "facing=east,open=true,record=chirp": {
+   "model": "yourmod:block/record_player_open_chirp",
+   "y": 90
+  },
+  "facing=east,open=true,record=creator": {
+   "model": "yourmod:block/record_player_open_creator",
+   "y": 90
+  },
+  "facing=east,open=true,record=creator_music_box": {
+   "model": "yourmod:block/record_player_open_creator_music_box",
+   "y": 90
+  },
+  "facing=east,open=true,record=far": {
+   "model": "yourmod:block/record_player_open_far",
+   "y": 90
+  },
+  "facing=east,open=true,record=flurry": {
+   "model": "yourmod:block/record_player_open_flurry",
+   "y": 90
+  },
+  "facing=east,open=true,record=lava_chicken": {
+   "model": "yourmod:block/record_player_open_lava_chicken",
+   "y": 90
+  },
+  "facing=east,open=true,record=mall": {
+   "model": "yourmod:block/record_player_open_mall",
+   "y": 90
+  },
+  "facing=east,open=true,record=mellohi": {
+   "model": "yourmod:block/record_player_open_mellohi",
+   "y": 90
+  },
+  "facing=east,open=true,record=otherside": {
+   "model": "yourmod:block/record_player_open_otherside",
+   "y": 90
+  },
+  "facing=east,open=true,record=pigstep": {
+   "model": "yourmod:block/record_player_open_pigstep",
+   "y": 90
+  },
+  "facing=east,open=true,record=precipice": {
+   "model": "yourmod:block/record_player_open_precipice",
+   "y": 90
+  },
+  "facing=east,open=true,record=relic": {
+   "model": "yourmod:block/record_player_open_relic",
+   "y": 90
+  },
+  "facing=east,open=true,record=stal": {
+   "model": "yourmod:block/record_player_open_stal",
+   "y": 90
+  },
+  "facing=east,open=true,record=strad": {
+   "model": "yourmod:block/record_player_open_strad",
+   "y": 90
+  },
+  "facing=east,open=true,record=tears": {
+   "model": "yourmod:block/record_player_open_tears",
+   "y": 90
+  },
+  "facing=east,open=true,record=wait": {
+   "model": "yourmod:block/record_player_open_wait",
+   "y": 90
+  },
+  "facing=east,open=true,record=ward": {
+   "model": "yourmod:block/record_player_open_ward",
+   "y": 90
   },
   "facing=south,open=false": {
    "model": "yourmod:block/record_player_closed",
    "y": 180
   },
-  "facing=west,open=true": {
+  "facing=south,open=true,record=none": {
    "model": "yourmod:block/record_player_open",
-   "y": 270
+   "y": 180
+  },
+  "facing=south,open=true,record=11": {
+   "model": "yourmod:block/record_player_open_11",
+   "y": 180
+  },
+  "facing=south,open=true,record=13": {
+   "model": "yourmod:block/record_player_open_13",
+   "y": 180
+  },
+  "facing=south,open=true,record=5": {
+   "model": "yourmod:block/record_player_open_5",
+   "y": 180
+  },
+  "facing=south,open=true,record=blocks": {
+   "model": "yourmod:block/record_player_open_blocks",
+   "y": 180
+  },
+  "facing=south,open=true,record=bounce": {
+   "model": "yourmod:block/record_player_open_bounce",
+   "y": 180
+  },
+  "facing=south,open=true,record=cat": {
+   "model": "yourmod:block/record_player_open_cat",
+   "y": 180
+  },
+  "facing=south,open=true,record=chirp": {
+   "model": "yourmod:block/record_player_open_chirp",
+   "y": 180
+  },
+  "facing=south,open=true,record=creator": {
+   "model": "yourmod:block/record_player_open_creator",
+   "y": 180
+  },
+  "facing=south,open=true,record=creator_music_box": {
+   "model": "yourmod:block/record_player_open_creator_music_box",
+   "y": 180
+  },
+  "facing=south,open=true,record=far": {
+   "model": "yourmod:block/record_player_open_far",
+   "y": 180
+  },
+  "facing=south,open=true,record=flurry": {
+   "model": "yourmod:block/record_player_open_flurry",
+   "y": 180
+  },
+  "facing=south,open=true,record=lava_chicken": {
+   "model": "yourmod:block/record_player_open_lava_chicken",
+   "y": 180
+  },
+  "facing=south,open=true,record=mall": {
+   "model": "yourmod:block/record_player_open_mall",
+   "y": 180
+  },
+  "facing=south,open=true,record=mellohi": {
+   "model": "yourmod:block/record_player_open_mellohi",
+   "y": 180
+  },
+  "facing=south,open=true,record=otherside": {
+   "model": "yourmod:block/record_player_open_otherside",
+   "y": 180
+  },
+  "facing=south,open=true,record=pigstep": {
+   "model": "yourmod:block/record_player_open_pigstep",
+   "y": 180
+  },
+  "facing=south,open=true,record=precipice": {
+   "model": "yourmod:block/record_player_open_precipice",
+   "y": 180
+  },
+  "facing=south,open=true,record=relic": {
+   "model": "yourmod:block/record_player_open_relic",
+   "y": 180
+  },
+  "facing=south,open=true,record=stal": {
+   "model": "yourmod:block/record_player_open_stal",
+   "y": 180
+  },
+  "facing=south,open=true,record=strad": {
+   "model": "yourmod:block/record_player_open_strad",
+   "y": 180
+  },
+  "facing=south,open=true,record=tears": {
+   "model": "yourmod:block/record_player_open_tears",
+   "y": 180
+  },
+  "facing=south,open=true,record=wait": {
+   "model": "yourmod:block/record_player_open_wait",
+   "y": 180
+  },
+  "facing=south,open=true,record=ward": {
+   "model": "yourmod:block/record_player_open_ward",
+   "y": 180
   },
   "facing=west,open=false": {
    "model": "yourmod:block/record_player_closed",
+   "y": 270
+  },
+  "facing=west,open=true,record=none": {
+   "model": "yourmod:block/record_player_open",
+   "y": 270
+  },
+  "facing=west,open=true,record=11": {
+   "model": "yourmod:block/record_player_open_11",
+   "y": 270
+  },
+  "facing=west,open=true,record=13": {
+   "model": "yourmod:block/record_player_open_13",
+   "y": 270
+  },
+  "facing=west,open=true,record=5": {
+   "model": "yourmod:block/record_player_open_5",
+   "y": 270
+  },
+  "facing=west,open=true,record=blocks": {
+   "model": "yourmod:block/record_player_open_blocks",
+   "y": 270
+  },
+  "facing=west,open=true,record=bounce": {
+   "model": "yourmod:block/record_player_open_bounce",
+   "y": 270
+  },
+  "facing=west,open=true,record=cat": {
+   "model": "yourmod:block/record_player_open_cat",
+   "y": 270
+  },
+  "facing=west,open=true,record=chirp": {
+   "model": "yourmod:block/record_player_open_chirp",
+   "y": 270
+  },
+  "facing=west,open=true,record=creator": {
+   "model": "yourmod:block/record_player_open_creator",
+   "y": 270
+  },
+  "facing=west,open=true,record=creator_music_box": {
+   "model": "yourmod:block/record_player_open_creator_music_box",
+   "y": 270
+  },
+  "facing=west,open=true,record=far": {
+   "model": "yourmod:block/record_player_open_far",
+   "y": 270
+  },
+  "facing=west,open=true,record=flurry": {
+   "model": "yourmod:block/record_player_open_flurry",
+   "y": 270
+  },
+  "facing=west,open=true,record=lava_chicken": {
+   "model": "yourmod:block/record_player_open_lava_chicken",
+   "y": 270
+  },
+  "facing=west,open=true,record=mall": {
+   "model": "yourmod:block/record_player_open_mall",
+   "y": 270
+  },
+  "facing=west,open=true,record=mellohi": {
+   "model": "yourmod:block/record_player_open_mellohi",
+   "y": 270
+  },
+  "facing=west,open=true,record=otherside": {
+   "model": "yourmod:block/record_player_open_otherside",
+   "y": 270
+  },
+  "facing=west,open=true,record=pigstep": {
+   "model": "yourmod:block/record_player_open_pigstep",
+   "y": 270
+  },
+  "facing=west,open=true,record=precipice": {
+   "model": "yourmod:block/record_player_open_precipice",
+   "y": 270
+  },
+  "facing=west,open=true,record=relic": {
+   "model": "yourmod:block/record_player_open_relic",
+   "y": 270
+  },
+  "facing=west,open=true,record=stal": {
+   "model": "yourmod:block/record_player_open_stal",
+   "y": 270
+  },
+  "facing=west,open=true,record=strad": {
+   "model": "yourmod:block/record_player_open_strad",
+   "y": 270
+  },
+  "facing=west,open=true,record=tears": {
+   "model": "yourmod:block/record_player_open_tears",
+   "y": 270
+  },
+  "facing=west,open=true,record=wait": {
+   "model": "yourmod:block/record_player_open_wait",
+   "y": 270
+  },
+  "facing=west,open=true,record=ward": {
+   "model": "yourmod:block/record_player_open_ward",
    "y": 270
   }
  }

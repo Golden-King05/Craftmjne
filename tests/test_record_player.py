@@ -6,6 +6,8 @@ sys.dont_write_bytecode = True
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "studio"))
 
+import discs
+import png
 import record_player
 
 
@@ -31,6 +33,16 @@ class RecordPlayer(unittest.TestCase):
 
     def test_the_item_has_its_own_full_size_icon(self):
         self.assertEqual([len(row) for row in record_player.ICON], [16] * 16)
+
+    def test_every_disc_has_a_texture_a_model_and_a_state(self):
+        models = {v["model"].split("/")[1] for v in record_player.blockstate()["variants"].values()}
+        self.assertEqual(len(discs.DISCS), 23)
+        self.assertEqual(len(record_player.blockstate()["variants"]), 4 * (len(discs.DISCS) + 2))
+        for name in models:
+            self.assertTrue(os.path.exists(os.path.join(record_player.OUT, "models", "block", name + ".json")), name)
+        for disc in discs.DISCS:
+            path = os.path.join(record_player.OUT, "textures", "block", f"record_player_record_{disc}.png")
+            self.assertEqual(png.read(path)[2], discs.draw(disc).p, disc)
 
     def test_the_record_is_round(self):
         disc = record_player.plain_record()

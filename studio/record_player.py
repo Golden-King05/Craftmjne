@@ -11,6 +11,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import discs
 import plants
 import png
 from canvas import CLEAR, N, Tile, rgb
@@ -266,7 +267,29 @@ def model(opened):
     return {"parent": "block/block", "render_type": "minecraft:cutout", "textures": names, "elements": elements}
 
 
+def with_disc(disc):
+    """The open player showing that disc: the same model, one texture changed."""
+    return {"parent": f"{NS}:block/record_player_open", "textures": {"record": f"{NS}:block/record_player_record_{disc}"}}
+
+
+def blockstate():
+    """Facing, shut or open, and when open which record is on: "none" is the plain one."""
+    variants = {}
+    for facing, turn in (("north", 0), ("east", 90), ("south", 180), ("west", 270)):
+        turned = {"y": turn} if turn else {}
+        variants[f"facing={facing},open=false"] = {"model": f"{NS}:block/record_player_closed", **turned}
+        for disc in ("none", *discs.DISCS):
+            model_name = "record_player_open" if disc == "none" else f"record_player_open_{disc}"
+            variants[f"facing={facing},open=true,record={disc}"] = {"model": f"{NS}:block/{model_name}", **turned}
+    return {"variants": variants}
+
+
 def main():
+    for disc in discs.DISCS:
+        path = os.path.join(OUT, "textures", "block", f"record_player_record_{disc}.png")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        png.write(path, N, N, discs.draw(disc, CENTRE, CENTRE).p)
+        plants.write_json(os.path.join(OUT, "models", "block", f"record_player_open_{disc}.json"), with_disc(disc))
     for name, t in textures().items():
         path = os.path.join(OUT, "textures", "block", f"record_player_{name}.png")
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -280,12 +303,7 @@ def main():
                       {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/record_player"}})
     plants.write_json(os.path.join(OUT, "models", "item", "plain_record.json"),
                       {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/plain_record"}})
-    variants = {}
-    for facing, turn in (("north", 0), ("east", 90), ("south", 180), ("west", 270)):
-        for opened, state in (("true", "open"), ("false", "closed")):
-            variants[f"facing={facing},open={opened}"] = {"model": f"{NS}:block/record_player_{state}",
-                                                          **({"y": turn} if turn else {})}
-    plants.write_json(os.path.join(OUT, "blockstates", "record_player.json"), {"variants": variants})
+    plants.write_json(os.path.join(OUT, "blockstates", "record_player.json"), blockstate())
 
 
 if __name__ == "__main__":
