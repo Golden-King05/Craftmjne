@@ -9,21 +9,20 @@ import math
 from canvas import CLEAR, N, Tile, mix, rgb
 
 WHITE, DARK = rgb("#ffffff"), rgb("#000000")
-CX = CZ = 7.0
-RADIUS = 5.0
+CX = CZ = 6.5  # the middle of a pixel, so the spindle is one pixel and not a square of four
+RADIUS = 5.5
 GREY = "#494949"
 
-# the label, six by six on the record's middle, a little wider than tall as the game's are: a and
-# b its two colours, h the hole
-RING = ("......", ".aaaa.", "aahhaa", "aahhaa", ".aaaa.", "......")
-CORNER = ("......", ".aaab.", "aahhbb", "abhhbb", ".bbbb.", "......")  # split corner to corner
-HALVES = ("......", ".aaaa.", "aahhaa", "bbhhbb", ".bbbb.", "......")  # top and bottom
-SIDES = ("......", ".aabb.", "aahhbb", "aahhbb", ".aabb.", "......")  # left and right
-PINWHEEL = ("......", ".abbb.", "aahhbb", "aahhbb", ".aaab.", "......")
-STRIPES = ("......", ".abab.", "bahhab", "bahhab", ".abab.", "......")
-INNER = ("......", ".aaaa.", "abhhba", "abhhba", ".aaaa.", "......")  # a second colour beside the hole
-PETALS = ("......", ".abba.", "bahhab", "bahhab", ".abba.", "......")
-BEAM = ("..a...", ".bab..", ".bhhb.", ".bhhb.", ".bab..", "..a...")  # a line of light through it
+# the label, five by five and round: a and b its two colours, h the spindle
+RING = (".aaa.", "aaaaa", "aahaa", "aaaaa", ".aaa.")
+CORNER = (".aaa.", "aaaab", "aahbb", "abbbb", ".bbb.")  # split corner to corner
+HALVES = (".aaa.", "aaaaa", "aahbb", "bbbbb", ".bbb.")  # top and bottom
+SIDES = (".aab.", "aaabb", "aahbb", "aabbb", ".abb.")  # left and right
+PINWHEEL = (".abb.", "aabbb", "aahaa", "bbbaa", ".bba.")
+STRIPES = (".bab.", "ababa", "abhba", "ababa", ".bab.")
+INNER = (".aaa.", "abbba", "abhba", "abbba", ".aaa.")  # a ring within a ring
+PETALS = (".aba.", "aabaa", "bbhbb", "aabaa", ".aba.")
+BEAM = (".bab.", "bbabb", "bbhbb", "bbabb", ".bab.")  # a line of light through it
 
 # disc: (pattern, a, b, body, band). The band is (left colour, right colour) round the near edge.
 DISCS = {
@@ -62,36 +61,36 @@ def draw(disc):
         for x in range(N):
             dx, dy = x + 0.5 - CX, y + 0.5 - CZ
             far = math.hypot(dx, dy)
-            if far > RADIUS + 0.15:
+            if far > RADIUS + 0.1:
                 continue
             lit = dx + dy < 0
-            # the vinyl: a dark rim, a mottle of short marks, the light crossing it
+            # the vinyl: a rim, a dark groove between it and the label, and two wedges of sheen
             colour = body
-            if far > RADIUS - 0.9:
-                colour = mix(body, WHITE, 0.08) if lit and dy < 0 else mix(body, DARK, 0.45 if dy > 0 else 0.3)
-            elif (x // 2 * 5 + y * 3) % 7 == 0:
-                colour = mix(body, WHITE, 0.1)
-            elif (x * 3 + y // 2 * 7) % 9 == 0:
-                colour = mix(body, DARK, 0.15)
-            if abs(dx + dy) > far * 1.2 and 2.6 < far <= RADIUS - 0.9:
-                colour = mix(colour, WHITE, 0.09 if lit else 0.05)
-            if band and far > RADIUS - 1.0 and dy > 0.9:
+            if far > RADIUS - 1.0:
+                colour = mix(body, WHITE, 0.1) if lit else mix(body, DARK, 0.4)
+            elif far > 3.0:
+                if far < 4.0:
+                    colour = mix(body, DARK, 0.32)  # the groove
+                if abs(dx + dy) > far * 1.15:
+                    colour = mix(colour, WHITE, 0.17 if lit else 0.1)
+            if band and far > RADIUS - 1.1 and dy > 1.0:
                 colour = rgb(band[0] if dx < 0 else band[1])
-                if abs(dx) > 2.6:
+                if abs(dx) > 3.0:
                     colour = mix(colour, DARK, 0.3)  # the band turns away at its ends
             # the label
             px, py = x - 4, y - 4
-            if 0 <= px < 6 and 0 <= py < 6 and pattern[py][px] != ".":
+            if 0 <= px < 5 and 0 <= py < 5 and pattern[py][px] != ".":
                 mark = pattern[py][px]
-                if mark == "h":  # a dark hole, the iron spindle catching light in it
-                    colour = rgb("#a8abb0") if (px, py) == (2, 2) else rgb("#1b1b1e")
+                if mark == "h":  # the iron spindle, dark on a pale label
+                    colour = rgb("#5f6165" if min(a[:3]) > 150 else "#b4b6ba")
                 else:
                     colour = a if mark == "a" else b
-                    if max(colour[:3]) > 40:
-                        colour = mix(colour, WHITE, 0.14) if lit else mix(colour, DARK, 0.16)
+                    if max(colour[:3]) > 40:  # lit top left, shaded bottom right
+                        edge = px + py
+                        colour = mix(colour, WHITE, 0.2) if edge <= 2 else mix(colour, DARK, 0.22) if edge >= 6 else colour
             t.set(x, y, colour)
     if disc == "bounce":  # the spots scattered over it
-        for x, y in ((5, 3), (9, 4), (3, 7), (10, 7), (6, 10)):
+        for x, y in ((5, 2), (9, 4), (2, 6), (10, 7), (6, 10)):
             t.set(x, y, rgb("#a9a86c"))
     if disc == "11":  # a wedge snapped out, and the piece lying just off it
         for y in range(N):
@@ -99,9 +98,10 @@ def draw(disc):
                 if x >= 7 and y >= 7 and x + y >= 16:
                     t.set(x, y, CLEAR)
         broken = mix(rgb(DISCS["11"][3]), DARK, 0.5)
-        for x, y in ((11, 7), (10, 7), (9, 7), (8, 8), (7, 9), (7, 10), (7, 11)):
+        for x, y in ((11, 4), (9, 6), (8, 7), (7, 8), (7, 9), (7, 10), (11, 5), (10, 5)):
             if t.get(x, y)[3]:
                 t.set(x, y, broken)  # the broken edges
-        for x, y, tone in ((10, 10, 1), (11, 10, 0), (9, 11, 1), (10, 11, 0), (11, 11, 2), (11, 9, 1)):
-            t.set(x, y, mix(mix(rgb(DISCS["11"][3]), WHITE, 0.16 * tone if tone < 2 else 0.0), DARK, 0.35 if tone == 2 else 0.05))
+        for x, y, tone in ((10, 9, 0.2), (9, 10, 0.12), (10, 10, 0.06), (11, 10, -0.2), (10, 11, -0.3), (9, 11, 0.0)):
+            piece = rgb(DISCS["11"][3])
+            t.set(x, y, mix(piece, WHITE, tone) if tone > 0 else mix(piece, DARK, -tone))
     return t

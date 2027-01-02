@@ -98,6 +98,7 @@ and add to it after every review.** It overrides the general rules below.
 | Leather record player: stitching "still a little bit too noticeable... I don't know if it needs stitching"; lid "only be like half open... propped" | at 16x, plain hide with a lit edge beats stitches; a lid propped at an angle on a stay reads better than one standing straight up |
 | Record player top and item "a little flat" | straps, keeper and clasp, light across lid and deck, the record's shadow, a dial and screws, a lining pocket (`record_player.py`) |
 | Records on the mod's player: "you're still drawing all your own. You're just using the Minecraft disk as the reference" | for a thing the base game has, look at theirs first and draw ours to match its marks and colours, without its pixels (`true_discs.py`). The first, own-invented set is kept "for our own game" (`textures/custom/records/`) |
+| Records "look more like eyes right now" | a pointed oval label with a dark hole and a glint is an eye. Round label, one small spindle, groove rings in the vinyl (`true_discs.py`) |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.

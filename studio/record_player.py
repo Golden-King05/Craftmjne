@@ -24,7 +24,8 @@ LEATHER = ("#2a1a12", "#3f271a", "#563522", "#6d432b", "#835336", "#9a6644")  # 
 IRON = ("#3a3b3e", "#5b5d61", "#7c7e82", "#9b9da0", "#bfc0c2", "#dcddde")
 VINYL = ("#0e0e10", "#17171a", "#202025", "#2d2d34", "#43434c")
 FELT = ("#2c1a1d", "#3b2226", "#49292e")
-CENTRE = 7.0  # the spindle, in x and z
+CENTRE = 6.5  # the spindle's pixel in the record textures
+RECORD = [1, 1, 12, 12]  # the part of a record texture that is the record
 
 
 def tile(name, colour):
@@ -34,12 +35,12 @@ def tile(name, colour):
     return t
 
 
-def record(x, y, cx=CENTRE, cz=CENTRE, radius=5.0):
+def record(x, y, cx=CENTRE, cz=CENTRE, radius=5.5):
     """A plain black record seen from above: a rim, a groove, a soft slant of light, a grey label
     and the spindle. Nothing outside the circle."""
     dx, dy = x + 0.5 - cx, y + 0.5 - cz
     far = math.hypot(dx, dy)
-    if far > radius + 0.15:
+    if far > radius + 0.1:
         return None
     lit = dx + dy < 0  # the side toward the light
     if far < 0.8:
@@ -219,7 +220,7 @@ def box(a, b, texture, faces=None, rotation=None):
 
 def body():
     turned = {"origin": [13.25, 7, 10.25], "axis": "y", "angle": 22.5}
-    disc = {"from": [2, 6, 2], "to": [12, 6, 12], "faces": {"up": {"uv": [2, 2, 12, 12], "texture": "#record"}}}
+    disc = {"from": [1.5, 6, 2], "to": [12.5, 6, 13], "faces": {"up": {"uv": list(RECORD), "texture": "#record"}}}
     return [
         box((1, 0, 2), (15, 5, 14), "side", {"north": "front", "up": "deck"}),
         box((4, 5, 4), (10, 5.75, 10), "iron"),  # the platter, under the record
