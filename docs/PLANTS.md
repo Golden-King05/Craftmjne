@@ -21,6 +21,9 @@ Learned on the red cedar sapling and the cattail, from the owner's reviews. Read
 - One part of the plant, corner to corner, solid (no blank pixels inside), with the same colours.
 - Every part of it has a lit edge and a shaded one; where parts meet must not be one flat blob.
 - Things at the tip sit straight on it, not off to one side.
+- **Mirrored on the diagonal** (`plants.mirrored`): the same outline both sides, the far side only
+  darker. A leaf standing up on one side and reaching further out on the other "looks weirdly
+  aligned". Tested.
 
 ## Saplings
 A small copy of the grown tree: its outline, the stem showing and flaring at the foot, a few

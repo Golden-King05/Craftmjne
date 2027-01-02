@@ -86,21 +86,25 @@ def tile(p, y0, name):
     return t
 
 
+# the item's upper leaf, (x, y, shade)
+LEAF_ITEM = ((2, 5, 5), (2, 6, 5), (2, 7, 4), (2, 8, 4), (2, 9, 4), (3, 9, 3), (3, 10, 4), (3, 11, 3), (4, 10, 3))
+
+
 def item():
     """One head on its stalk with a leaf each side, corner to corner. Everything runs along the
     diagonal, the head lit on its upper left and shaded on its lower right."""
     t = Tile("cattail:item")
     t.p = [CLEAR] * (N * N)
     put = lambda x, y, colour: t.set(x, y, rgb(colour))
-    for x in range(1, 7):  # the stalk, with its shaded side
+    for x in range(1, 7):  # the stalk down the diagonal, lit one side and shaded the other
         put(x, 15 - x, GREEN[3])
-        put(x + 1, 15 - x, GREEN[1])
-    # the leaves, both leaving the stalk low down: a lit edge and a shaded one
-    for level, points in ((4, ((3, 11), (3, 10), (2, 9), (2, 8), (2, 7))), (2, ((4, 11), (4, 10), (3, 9), (3, 8))),
-                          (4, ((6, 11), (7, 11), (8, 11), (9, 10), (10, 10), (11, 9))),
-                          (2, ((6, 12), (7, 12), (8, 12), (9, 11), (10, 11)))):
-        for x, y in points:
-            put(x, y, GREEN[level])
+        if x < 6:
+            put(x, 14 - x, GREEN[4])
+            put(x + 1, 15 - x, GREEN[1])
+    # a leaf each side, the same shape mirrored: the upper one lit, its twin in shade
+    for x, y, level in LEAF_ITEM:
+        put(x, y, GREEN[level])
+        put(*plants.mirrored(x, y), GREEN[level - 2])
     # the head: a fat sausage along the diagonal, solid, rounded at both ends, shaded across
     tones = {13: 4, 14: 3, 15: 3, 16: 2, 17: 0}
     for y in range(N):
@@ -111,13 +115,16 @@ def item():
                 if along >= 8 or along <= -2:
                     level = max(0, level - 1)  # the ends turn away from the light
                 put(x, y, BROWN[level])
-    for x, y, colour in ((12, 2, SPIKE[1]), (13, 2, SPIKE[1]), (13, 1, SPIKE[1]), (14, 1, SPIKE[0]), (13, 3, SPIKE[0])):
-        put(x, y, colour)
+    for q, tone in (((13, 2), 1), ((14, 1), 1), ((12, 2), 1)):  # the spike, straight off the tip
+        put(*q, SPIKE[tone])
+        if sum(q) < 15:
+            put(*plants.mirrored(*q), SPIKE[0])
     made = textured({(x, y): t.get(x, y) for y in range(N) for x in range(N) if t.get(x, y)[3]}, lambda x, y: x - y + 15, GREEN, (BROWN,))
     for (x, y), c in made.items():
         t.set(x, y, c)
-    for x, y, colour in ((2, 7, DRY[1]), (2, 8, DRY[0]), (11, 9, DRY[1]), (10, 10, DRY[0])):
+    for x, y, colour in ((2, 5, DRY[1]), (2, 6, DRY[0])):
         put(x, y, colour)
+        put(*plants.mirrored(x, y), colour)
     return t
 
 

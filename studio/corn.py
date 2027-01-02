@@ -90,11 +90,10 @@ def tile(p, y0, name):
     return t
 
 
-# the husk over the ear's foot, by row: (first column, shades), 0 dark to 4 lit; one leaf stands
-# up the left side, the other runs out to the right, and the stub sits under both
-HUSKS = {6: ((4, "4"),), 7: ((3, "43"),), 8: ((3, "432"),), 9: ((3, "432"),), 10: ((3, "4321"),),
-         11: ((3, "4321"), (12, "4")), 12: ((3, "44321"), (9, "433")), 13: ((3, "3433333322"),),
-         14: ((2, "3222111"),), 15: ((1, "210"),)}
+# the husk leaf on the ear's upper left, (x, y, shade, 0 dark to 4 lit). Its twin on the lower
+# right is the same shape mirrored, two shades down; those on the diagonal are the stub.
+HUSK_LEAF = ((3, 6, 4), (3, 7, 4), (4, 7, 3), (3, 8, 4), (4, 8, 3), (3, 9, 4), (4, 9, 3), (5, 9, 2), (3, 10, 4),
+             (4, 10, 3), (5, 10, 2), (3, 11, 3), (4, 11, 2), (3, 12, 2), (2, 13, 3), (1, 14, 2), (1, 13, 3), (2, 12, 3))
 
 
 def item():
@@ -108,12 +107,13 @@ def item():
                 level = 3 - (across + 2) // 3  # lit on the upper left
                 level += 1 if x % 2 == 0 and y % 2 == 0 else -1 if x % 2 and y % 2 else 0  # each kernel
                 p[x, y] = rgb(KERNEL[max(0, min(4, level))])
-    for y, runs in HUSKS.items():
-        for x0, shades in runs:
-            for k, level in enumerate(shades):
-                p[x0 + k, y] = rgb(HUSK[int(level)])
-    for q, tone in (((13, 1), 1), ((14, 1), 0), ((14, 0), 1), ((15, 1), 0), ((13, 0), 1)):
+    for x, y, level in HUSK_LEAF:
+        p[x, y] = rgb(HUSK[level])
+        if x + y < 15:
+            p[plants.mirrored(x, y)] = rgb(HUSK[max(0, level - 2)])
+    for q, tone in (((14, 1), 0), ((13, 1), 1), ((14, 0), 1)):  # the silk, straight off the tip
         p[q] = rgb(SILK[tone])
+        p[plants.mirrored(*q)] = rgb(SILK[0])
     t = Tile("corn:item")
     t.p = [p.get((x, y), CLEAR) for y in range(N) for x in range(N)]
     return t

@@ -47,6 +47,12 @@ def line(a, b):
     return [(round(x0 + (x1 - x0) * k / steps), round(y0 + (y1 - y0) * k / steps)) for k in range(steps + 1)]
 
 
+def mirrored(x, y):
+    """The pixel's twin across an item's diagonal, bottom left to top right. An item drawn the same
+    on both sides of it sits straight; one side standing up further than the other looks crooked."""
+    return N - 1 - y, N - 1 - x
+
+
 def write_json(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:

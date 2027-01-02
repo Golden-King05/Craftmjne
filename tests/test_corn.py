@@ -7,6 +7,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "studio"))
 
 import corn
+import plants
 import png
 
 
@@ -18,6 +19,12 @@ class Corn(unittest.TestCase):
             self.assertEqual(pixels, tile.p, name)
         for x in (7, 8):
             self.assertTrue(made["block/corn_top"].get(x, 15)[3] and made["block/corn_bottom"].get(x, 0)[3], x)
+
+    def test_the_item_sits_straight_on_its_diagonal(self):
+        item = corn.item()
+        for y in range(16):
+            for x in range(16):
+                self.assertEqual(bool(item.get(x, y)[3]), bool(item.get(*plants.mirrored(x, y))[3]), (x, y))
 
 
 if __name__ == "__main__":
