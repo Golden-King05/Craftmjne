@@ -81,6 +81,7 @@ and add to it after every review.** It overrides the general rules below.
 | Cattail: "gap right in the middle is kind of rough"; item "a little rough", one blob of one colour | a plant clump has no see-through channel down its middle, and neighbouring blades differ in shade; an item has no flat patch where parts meet: give each part a lit edge and a shaded one (`cattail.py`) |
 | Cattail "lines read a little flat and plasticy" | break long blades into runs of lighter and warmer, darker and cooler (3 to 5 pixels), grain the seed heads, dry a few tips; runs of 2 to 3 at full strength turned blades into speckle (`cattail.textured`) |
 | Corn item "looks a little like a sword but way closer" | a long thin body with leaves sticking out crossways is a blade, guard and grip: make the ear fat and cup the husk up its sides (`corn.py`) |
+| Record player in oak: "maybe we can try leather instead... other than that, it looks really good" | a leather case with stitching and iron corner caps; the record is a round sheet (a platter of boxes gave it a jagged edge) (`record_player.py`) |
 
 In short: detail comes from structure and many close shades, saturation stays low, and a wall
 of the block is judged as much as the single tile.
