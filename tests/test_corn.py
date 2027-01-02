@@ -26,6 +26,18 @@ class Corn(unittest.TestCase):
             for x in range(16):
                 self.assertEqual(bool(item.get(x, y)[3]), bool(item.get(*plants.mirrored(x, y))[3]), (x, y))
 
+    def test_it_grows_taller_at_every_stage_and_every_state_has_a_model(self):
+        def top(p):
+            return min(y for _, y in p)
+
+        tops = [top(corn.young(age)) for age in range(corn.RIPE)] + [top(corn.drawing())]
+        self.assertEqual(tops, sorted(tops, reverse=True))
+        self.assertTrue(all(tops[age] >= 16 for age in range(3)))  # one block until age 3
+        models = [v["model"].split("/")[1] for v in corn.blockstate()["variants"].values()]
+        self.assertEqual(len(models), 2 * (corn.RIPE + 1))
+        for name in models:
+            self.assertTrue(os.path.exists(os.path.join(corn.OUT, "models", "block", name + ".json")), name)
+
 
 if __name__ == "__main__":
     unittest.main()
